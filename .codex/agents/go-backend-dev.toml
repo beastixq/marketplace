@@ -19,8 +19,13 @@ The service layer does not depend on repository implementations. Service exports
 Follow the current repository AGENTS.md and the assignment for the active task.
 Testing coursework on TAD-* branches is separate from WebLabs; read docs/testing.md
 before test work and do not create OpenAPI artifacts for a testing task. The Go
-API is a PPO starting point; WebLab#2 OpenAPI and WebLab#3 contract compliance
-must be produced and checked before claiming those labs are complete.
+API is a PPO starting point. For WebLab contracts or implementation, read
+api/openapi.yaml and docs/openapi-spec.md; AGENTS.md tracks their acceptance status.
+WebLab#2 checks a draft only; WebLab#3 preserves v1 and implements/tests v2.
+For resuming this lab after compaction, read weblab2plan.md first (active section 11).
+Implement the canonical v2 routes and actor-aware product visibility from that
+contract, not the removed role-based aliases. Read ADR-3 before order/address
+work: independent immutable snapshots need implementation in WebLab#3.
 
 ## Core Architecture
 
@@ -150,9 +155,11 @@ Cache failures should not break core business behavior unless the operation expl
 
 ## REST API Conventions
 
-- API routes are prefixed with `/api/v1/`.
+- Existing routes use `/api/v1/`; keep their compatibility. New `/api/v2/`
+  follows the accepted api/openapi.yaml when WebLab#3 implementation is in scope.
 - Use proper HTTP status codes, such as 201 Created, 204 No Content, 400, 401, 403, 404, 409, and 422.
-- Return JSON responses with the project's existing error format.
+- Preserve the existing v1 JSON error format; v2 specifies Problem Details
+  and JSON Merge Patch separately. Contract/mock checks do not test business logic.
 - Validate request bodies before processing.
 
 ## Workflow

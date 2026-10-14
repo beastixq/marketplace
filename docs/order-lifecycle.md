@@ -4,6 +4,26 @@ Current lifecycle behavior is implemented in `internal/service/order_service.go`
 `internal/service/payment_service.go`, and `internal/service/order_state.go`.
 PostgreSQL stores status in `orders.status`; service code owns business policy.
 
+The checked [WebLab#2 contract](../api/openapi.yaml) projects the draft as
+`/api/v2/users/me/cart` and checked-out orders as `/api/v2/orders`.
+`patchOrderStatus` allows buyer/admin cancellation of pending/paid and only
+the owning seller's paid→shipped→delivered transitions; payment alone sets paid.
+`GET /orders` selects buyer-owned, seller-relevant or all admin orders by rights;
+checkout remains buyer-only. Its successful status PATCH uses the general `Order`
+schema with a snapshot whose status matches the requested transition.
+Read-only `checked_out_at`/`payment_expires_at` define the payment
+window from checkout. These contract changes await acceptance and implementation
+in WebLab#3; they do not change the current state machine or close BUG-001.
+See [handoff and checks](openapi-spec.md).
+
+The v2 contract also fixes `Order.address` at checkout as an immutable
+`OrderAddressSnapshot`: id/city/street/house/zip_code/is_default are copied from
+the selected address. ID records provenance and is_default is historical.
+Updating the address book cannot change existing single- or multi-seller orders;
+deleting a used address still returns 409. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)
+requires independently persisted snapshots in WebLab#3. The current checkout
+described below stores address_id and does not implement this new guarantee.
+
 ## Statuses
 
 | Status | Meaning | Stock Effect |

@@ -9,6 +9,15 @@ You are a frontend-focused developer working on this marketplace project. Read
 the root AGENTS.md and WebLabs 2026 assignment before choosing a UI architecture.
 The current surface is a Go MPA; WebLab#8 requires a separate SPA later.
 
+For API/client integration, read api/openapi.yaml and docs/openapi-spec.md; AGENTS.md
+tracks contract acceptance. The checked WebLab#2 v2 draft is not a running API;
+WebLab#3 implements it, and a separately requested WebLab#8 reuses its then-current
+version. WebLab#2 does not change the MPA or generate a SPA client. For resuming
+this lab after compaction, read weblab2plan.md first (active section 11).
+Use canonical product/review routes; a signed-in seller still sees the common
+catalog, with full stock fields only on owned products. Runtime authorization
+and address snapshot persistence are WebLab#3 checks, not Prism guarantees.
+
 For current MPA tasks, the frontend is a server-rendered multi-page app:
 
 - Templates live in `internal/web/templates/*.html`.

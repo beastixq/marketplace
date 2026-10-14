@@ -17,9 +17,21 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 
 ## Active Coursework Context
 
-- `TAD-Lab2` is the current Testing and Debugging preparation branch. It contains
-  the testing work committed in `84df6ad` and the WebLab#1 project updates merged
-  from `lab1` at `1e503b4`.
+- Active Web task: WebLab#2 on `lab2`, external REST contract `/api/v2` and
+  the complete AI-track workflow; implementation is authorized, final contract
+  acceptance remains separate; the student authorized the three-commit plan
+  and exact 25-file set in section 11 of the ledger. After compaction, read
+  [the plan/progress ledger](weblab2plan.md) before continuing. Read
+  [API design, scenario mapping and checks](docs/openapi-spec.md) for this task.
+  Preserve the existing `/api/v1`, MPA and unrelated local changes; no server,
+  migration, SPA or deferred diagram work belongs to WebLab#2.
+- This checkout continues the WebLabs work on `lab1` or later WebLab branches.
+  On 2026-10-06, `lab1` was fast-forwarded from `1e503b4` to `ec1d828`, importing
+  the synchronized `TAD-Lab2` version: testing work from `84df6ad` together with
+  the accepted WebLab#1 updates. This synchronization does not start WebLab#2.
+- `TAD-*` branches are the separate Testing and Debugging coursework track.
+  Select the active assignment from the student's task and branch, not merely
+  from the presence of testing tools in this shared project.
 - Testing Lab1 provides component-organized unit tests, tagged PostgreSQL
   integration tests, generated service mocks, and the report/coverage workflow
   in [docs/testing.md](docs/testing.md). Test source files are component-owned;
@@ -27,9 +39,9 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 - Testing Lab2 is not WebLab#2. Its implementation has not started: read its
   assignment before selecting scenarios or changing the test infrastructure.
   Do not create OpenAPI, SPA, or later WebLabs artifacts for a testing task.
-- The WebLabs context and accepted decisions below are retained as product and
-  architecture context. Historical acceptance/check records are not new checks
-  on the merged testing branch.
+- The WebLabs context and accepted decisions below remain active for WebLabs
+  tasks. Historical acceptance/check records are not new checks on the
+  synchronized project; imported tests do not prove completion of WebLab#2.
 
 ## Goal, Scope, And Current State
 
@@ -48,11 +60,18 @@ Do not recreate duplicate layer instructions as incidental cleanup.
   and a server-rendered MPA under `/`; `cmd/techui` is a console client of the
   service layer. The MPA is the legacy interface for WebLab#4. A separately
   deployed SPA and its generated browser API client belong to WebLab#8.
-- Current state has no approved WebLab OpenAPI YAML. The student selected two
-  WebLab#1 architectural decisions, recorded in `docs/ADR.md`. The existing API
-  inventory and PPO diagrams are inputs to WebLab#1/#2; verify them before
-  treating them as accepted results. Treat unverified requirements and future
-  designs as plans.
+- WebLab#2 has a checked OpenAPI 3.1.0 draft at `api/openapi.yaml`, version 2.0.0;
+  final student acceptance is pending; Git versioning follows the authorized
+  historical draft → Money correction → canonical contract plan. `docs/openapi-spec.md`
+  records resources, all four scenario maps, HTTP rationale, check commands and
+  the WebLab#3 handoff. Actual checks, independent review and accepted corrections
+  are recorded in `AI_REVIEW.md` and `weblab2plan.md` (active section 11).
+  `/api/v2` is not implemented; monetary totals/persistence
+  need reconciliation with the wider v2 Money range in WebLab#3.
+  `docs/ADR.md` retains the two WebLab#1 decisions and the accepted v2 address
+  snapshot decision; v2 uses canonical resources with role/ownership-dependent
+  product views, not duplicated admin/seller CRUD paths. The v1 inventory
+  and PPO diagrams remain implementation inputs, not the new contract.
 - Scope changes only with the task. For documentation tasks, do not implement
   laboratory features. For later labs, follow the relevant WebLabs deliverable
   and update this context before changing code.
@@ -69,6 +88,7 @@ API or interservice specification, not a route inventory.
 | [WebLabs 2026 assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf) | Normative requirements for WebLab#1–#9 and the AI track. |
 | [PPO technical assignment](docs/tz.md) and [project README](README.md) | Historical PPO product context; reconcile with WebLabs before reuse. |
 | [Current API inventory](docs/api-contracts.md) | Implemented JSON routes and conventions; not the approved OpenAPI 3.1 YAML required in WebLab#2. |
+| [WebLab#2 contract draft](api/openapi.yaml) and [handoff](docs/openapi-spec.md) | Checked external `/api/v2` design, scenarios, review and reproducible checks; acceptance pending, implementation belongs to WebLab#3. |
 | [Current architecture](docs/architecture.md), [project map](docs/project-map.md), [order lifecycle](docs/order-lifecycle.md) | Verified PPO implementation context. |
 | [WebLab#1 ADRs](docs/ADR.md) | Student-selected stock reservation and draft-cart decisions, with alternatives and consequences. |
 
@@ -119,8 +139,9 @@ Keep artifact acceptance distinct from source checks and future runtime checks.
 Agree the exact file list before any Git commit; preserve
 unrelated worktree changes and do not implement application code or later labs
 as part of finishing WebLab#1.
-Reuse existing PPO material only after checking it. WebLab#2 then creates and
-validates OpenAPI 3.1+ YAML; WebLab#3 implements and contract-tests the API;
+Reuse existing PPO material only after checking it. WebLab#2 creates and
+validates OpenAPI 3.1+ YAML; its checked draft is linked above. WebLab#3 preserves
+`/api/v1`, implements `/api/v2` from the accepted contract and tests both APIs;
 WebLab#4 adds the routing/deployment stand and preserves this MPA at `/legacy`;
 WebLab#5 adds measured load, balancing, mirroring, and monitoring; WebLab#6
 splits independently deployable services. If later requested, WebLab#7 produces
@@ -162,8 +183,16 @@ PostgreSQL database and `DATABASE_URL`; use `make test-repository-integration`.
 `git diff --check` checks patch whitespace.
 See [setup](docs/setup.md) and [testing](docs/testing.md) for exact prerequisites
 and focused commands. These are current PPO commands, not checks for unbuilt
-OpenAPI, SPA, proxy, load stand, or services; record those commands only after
+SPA, proxy, load stand, or services; record those commands only after
 their labs create and verify them.
+
+WebLab#2: `make openapi-tools` restores pinned tools from the lockfile;
+`make openapi-check` runs lint, validator tests, schema examples, scenario
+coverage and a multi-step Prism mock. Individual targets and actual results are
+in [docs/openapi-spec.md](docs/openapi-spec.md). Mock proves contract/examples only, not
+role enforcement, stock atomicity, ETag races, JWT revocation or payment logic.
+Imported Go tests and NF targets are not WebLab#2 checks. Tool audit findings
+are disclosed there; keep the mock on loopback and use trusted demo data.
 
 WebLab#1 checks performed: Compose config and entry-point help/build checks,
 targeted source/document review, scenario-link preparation, XML/graph validation
@@ -207,6 +236,7 @@ Use the project docs as the first stop for task-specific context.
 | Local startup, config, migrations, app commands        | [docs/setup.md](docs/setup.md)                                                                                             |
 | Unit/integration/web test workflow                     | [docs/testing.md](docs/testing.md)                                                                                         |
 | JSON API routes, status codes, DTO/error conventions   | [docs/api-contracts.md](docs/api-contracts.md)                                                                             |
+| External v2 design, scenario mapping, contract checks, WebLab#3/#8 handoff | [api/openapi.yaml](api/openapi.yaml), [docs/openapi-spec.md](docs/openapi-spec.md); [weblab2plan.md](weblab2plan.md) after compaction |
 | Schema, migrations, triggers, DB roles                 | [docs/database.md](docs/database.md), then [docs/db-schema.md](docs/db-schema.md)                                          |
 | Go style, web UI style, SQL style, documentation style | [docs/style-guide.md](docs/style-guide.md)                                                                                 |
 | Common local failures                                  | [docs/troubleshooting.md](docs/troubleshooting.md)                                                                         |
@@ -302,6 +332,8 @@ The service layer does not depend on repository implementations. Service exports
 | `config/`, `docker-compose.yml` | Current local configuration and PostgreSQL/Redis dependencies |
 | `diagrams/src/`        | Editable PPO diagrams and DBML for review in WebLab#1            |
 | `WEB_labs/`            | WebLabs 2026 assignment; requirements rather than code           |
+| `api/openapi.yaml`     | WebLab#2 external v2 contract draft; not implemented Go routes    |
+| `tools/openapi/`       | Isolated contract checks and stateless mock tools                |
 | `docs/`, `README.md`   | Current PPO documentation and future WebLab design context       |
 | `.codex/`             | Codex defaults and scoped specialist definitions                 |
 
@@ -388,7 +420,12 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Handlers must not access repositories directly.
 - Handlers must not perform cache invalidation.
 - Handlers must not know database details.
-- API routes are prefixed with `/api/v1/`. Error responses use `{"error":"message"}`.
+- Current PPO routes use `/api/v1/` and `{"error":"message"}`; preserve them.
+  The WebLab#2 `/api/v2` draft specifies separate DTOs, JSON Merge Patch and
+  Problem Details. Implement those only when WebLab#3 is requested, using the
+  accepted source YAML and its handoff rather than changing v1 conventions.
+  For v2, the service/use case decides whether the caller may see stock/reserve;
+  handlers serialize the permitted public/managed DTO, not decide the policy.
 
 ## Web UI Layer
 
@@ -429,6 +466,9 @@ Cache failures should not break core business behavior unless the operation expl
 - Buyer can review only products from `delivered` orders.
 - An order can contain a product only once; quantity changes update the existing item.
 - `price_at_purchase` is fixed when draft becomes `pending`.
+- Target v2 only: checkout fixes an immutable delivery-address snapshot;
+  subsequent address-book edits do not change the order. ADR-3 is a contract
+  decision, not a claim that the PPO schema already stores this snapshot.
 - Product price history may be enforced by a database trigger as an audit/data-integrity guarantee.
 - Service logic must still explicitly enforce business rules such as fixing `price_at_purchase`.
 - `get_seller_statistics(seller_id, date_from, date_to)` returns:

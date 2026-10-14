@@ -86,6 +86,30 @@ build-release:
 
 lab1: test-artifacts
 
+# WebLab#2 contract checks, independent of the TAD lab1 test-report workflow.
+.PHONY: openapi-tools openapi-lint openapi-examples openapi-coverage openapi-mock openapi-smoke openapi-check
+
+openapi-tools:
+	npm --prefix tools/openapi ci --include=dev --ignore-scripts
+
+openapi-lint:
+	npm --prefix tools/openapi run lint
+
+openapi-examples:
+	npm --prefix tools/openapi run examples
+
+openapi-coverage:
+	npm --prefix tools/openapi run coverage
+
+openapi-mock:
+	npm --prefix tools/openapi run mock
+
+openapi-smoke:
+	npm --prefix tools/openapi run smoke
+
+openapi-check:
+	npm --prefix tools/openapi run check
+
 clean-test-artifacts:
 	rm -rf artifacts/lab1
 

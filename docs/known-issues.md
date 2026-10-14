@@ -31,7 +31,10 @@ Options:
 - Обновлять `created_at` при checkout только как временный компромисс.
 
 Decision:
-TBD.
+В плане WebLab#2 студент выбрал окно от успешного checkout с явными read-only
+`checked_out_at` и `payment_expires_at` в [контракте v2](../api/openapi.yaml).
+Исправление хранения/worker и проверки обеих ветвей checkout — WebLab#3;
+текущий дефект остаётся открытым. [Передача](openapi-spec.md).
 
 ## TD-001 ER Chen Missing Entity Relationships
 
@@ -122,7 +125,15 @@ Options:
   свежий `reserved_quantity`/available stock.
 
 Decision:
-TBD.
+В плане WebLab#2 студент выбрал абсолютное значение с optimistic concurrency:
+strong ETag и обязательный If-Match для всех Product PATCH/DELETE, 428 при
+отсутствии условия и 412 при устаревшей версии или weak-only условии. Lists
+сравниваются по strong comparison; `*` отклоняется с 400 отдельной политикой
+конкретной версии, а не как некорректный HTTP-синтаксис. GET выбирает public/full
+представление по правам с разными сильными ETag. [Контракт v2](../api/openapi.yaml)
+проверен на примерах; атомарный compare-and-mutate, изменения через v1 и MPA
+предстоит проверить в WebLab#3. Текущая реализация/форма не исправлены,
+дефект остаётся открытым. [Передача](openapi-spec.md).
 
 ## BUG-003 Category Search Resets Product Creation Form Fields
 
@@ -146,3 +157,21 @@ Options:
 
 Decision:
 TBD.
+
+## WebLab#3 Contract Handoff
+
+Следующие обязательства v2 ещё не реализованы; проверки YAML/mock не закрывают
+их и не подтверждают исправление существующего v1:
+
+- [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2): независимо
+  сохранять адрес checkout. Изменение адресной книги не меняет существующие
+  single/multi-seller заказы; сохранить delete-used-address 409.
+- Money допускает корректный Price="9999999999.99" × Quantity=2147483647 =
+  "21474836469978525163.53". Текущее `orders.total_amount NUMERIC(12,2)` требует
+  согласования диапазона и хранения totals без возвращения отвергнутого
+  произвольного предела 18 цифр.
+- Password maxLength=72 считает символы, bcrypt — 72 байта. При реализации
+  согласовать проверку Unicode-паролей и совместимость; алгоритм в ЛР2 не меняется.
+
+Полный [handoff, правила доступа и проверки](openapi-spec.md) — источник
+обязательств следующей лабораторной, а не дополнительная задача реализации ЛР2.

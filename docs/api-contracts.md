@@ -6,6 +6,20 @@ by WebLab#2, nor evidence of contract-test coverage from WebLab#3. Design the
 external REST contract from accepted WebLab#1 scenarios and decisions; update
 this inventory when the implementation changes.
 
+WebLab#2 produced a separately checked [OpenAPI 3.1.0 draft for `/api/v2`](../api/openapi.yaml).
+[Design, scenario mapping, checks and the WebLab#3 handoff](openapi-spec.md) explain
+the intentional differences. Student acceptance is separate from checks and Git versioning;
+the Go server does not implement `/api/v2` yet. WebLab#3 must preserve `/api/v1`
+and its existing error/DTO conventions while implementing the new contract.
+
+The v2 design uses canonical products/users/sellers/reviews resources and one
+role-scoped `/orders` list. Product GET selects public or managed fields by
+rights, without turning a seller's global catalog into an own-only list.
+Review creation is `POST /products/{product_id}/reviews`; `/me` profile aliases
+are GET-only. The new immutable checkout address snapshot is documented in
+[ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2).
+These are contract decisions for WebLab#3; all routes below remain the current v1.
+
 ## Base Contract
 
 The JSON API is mounted under:

@@ -1,0 +1,13 @@
+extends:
+  - recommended
+rules:
+  no-invalid-media-type-examples: error
+  no-invalid-parameter-examples: error
+  no-invalid-schema-examples: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-description: error
+  security-defined: error
+  # Local-only coursework stand; no invented production URL or licence.
+  no-server-example.com: off
+  info-license: off

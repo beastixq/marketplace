@@ -86,6 +86,28 @@ Handlers map service/application errors to HTTP status codes in `internal/handle
 
 The JSON API is routed in `internal/handler/router.go` under `/api/v1`.
 
+WebLab#2 adds a checked [external `/api/v2` contract draft](../api/openapi.yaml),
+not handlers or a new service architecture. [Its handoff](openapi-spec.md) records
+DTO/access/HTTP differences for WebLab#3, which must retain `/api/v1`.
+Contract lint, example validation and stateless mock are not runtime evidence.
+The demo bank callback is described in the same HTTP contract; the accepted
+scenarios require no broker, push channel or separate payment service here.
+
+The v2 contract uses canonical resource paths and role-dependent product
+representations. In WebLab#3, service/usecase must decide role, ownership and
+permitted fields; handlers map the permitted domain result to public/managed
+DTOs. A seller login keeps the global catalog; seller_id is only a filter.
+Optional bearer validation rejects invalid supplied tokens instead of falling
+back to a guest. The products collection and detail GETs require no-store and
+Vary Authorization; detail ETags are distinct and strong for public/managed
+representations.
+
+[ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2) requires an
+immutable checkout address snapshot, persisted independently of the address
+book in WebLab#3. Checkout policy belongs to service/usecase; persistence and
+transaction mechanics belong to repository. Storage/migration design is still
+future implementation work, not a new dependency or database change in WebLab#2.
+
 The web MPA is routed in `internal/web/router.go`. Templates live in `internal/web/templates`; shared CSS lives in `internal/web/static/css/style.css`.
 
 Both surfaces call service methods. Neither surface owns business policy, persistence, or cache invalidation.

@@ -10,6 +10,14 @@ root AGENTS.md and WebLabs 2026 assignment for the active lab. The current Go
 monolith/MPA is the PPO baseline; a multi-service system, proxy stand, and SPA
 are future deliverables until implemented and verified.
 
+For external API decisions or the WebLab#3 handoff, read api/openapi.yaml and
+docs/openapi-spec.md; consult AGENTS.md for acceptance/current-versus-planned status.
+WebLab#2 creates a checked v2 draft only, preserving the v1 server and MPA.
+For resuming this lab after compaction, read weblab2plan.md first (active section 11).
+Canonical v2 resources share role/ownership policies: services decide product
+visibility, handlers serialize allowed DTOs. ADR-3 requires immutable checkout
+address snapshots; the v1 implementation is not assumed to satisfy it.
+
 Your primary responsibility is to protect and evolve the project's Clean Architecture boundaries. Be precise about the difference between runtime call flow and source dependency direction.
 
 Runtime call flow:

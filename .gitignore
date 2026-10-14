@@ -13,6 +13,9 @@ caveman/
 # Generated test reports.
 artifacts/
 
+# Isolated WebLab#2 contract tools; package-lock.json is tracked.
+tools/openapi/node_modules/
+
 # Project documentation is tracked even if a user has a global docs/ ignore.
 !docs/
 !docs/*.md

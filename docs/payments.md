@@ -4,6 +4,22 @@ The current payment implementation is a mock-bank flow for local development and
 coursework demos. It does not persist payment records and does not talk to a
 real bank.
 
+The checked [WebLab#2 draft](../api/openapi.yaml) keeps the same demo boundary:
+`GET /api/v2/orders/{order_id}/payment-link` → Mock Bank HTML →
+`POST /api/v2/payment-callbacks/mock-bank`. The padded URL-safe base64 token is
+unsigned, not payment authentication; its decoded payload has schema examples.
+GET neither creates a payment nor extends the deadline. The contract exposes
+`payment_expires_at` from checkout, unlike the current draft-created-at TTL bug.
+Implementation/fault/idempotency checks belong to WebLab#3; [mock checks](openapi-spec.md)
+only validate examples and do not confirm payment processing or fix BUG-001.
+
+The v2 order uses one canonical `/orders` collection with role-scoped reads.
+Payment callbacks only update payment state; they do not rewrite the immutable
+checkout address snapshot ([ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)).
+Status PATCH returns the general `Order` schema and the requested transition's
+result; pending→paid remains a callback effect, not a client PATCH value.
+These are WebLab#3 implementation obligations, not current v1 behavior.
+
 ## Components
 
 | Component | Path | Responsibility |

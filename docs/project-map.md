@@ -66,6 +66,8 @@ must not import repositories.
 | `internal/mocks/` | Generated gomock mocks. Do not edit manually. |
 | `migrations/` | Goose migrations for schema, indexes, roles, triggers, functions, and constraints. |
 | `config/` | Default local YAML config. |
+| `api/openapi.yaml` | Checked WebLab#2 external `/api/v2` contract draft; not an implemented server route inventory. |
+| `tools/openapi/` | Isolated pinned lint/schema/coverage/Prism checks; not Go runtime dependencies. |
 | `docs/` | Maintenance documentation. Keep it synchronized with current code. |
 | `WEB_labs/` | WebLabs 2026 assignment; requirements, not implemented artifacts. |
 | `diagrams/src/` | Editable PPO diagrams and DBML; verify and extend for WebLab#1. |
@@ -87,9 +89,18 @@ report-specific `DBCourseWork/AGENTS.md` remains separate.
 The existing `/api/v1/` route list is in [`docs/api-contracts.md`](api-contracts.md).
 The two student-selected WebLab#1 decisions are recorded in
 [`docs/ADR.md`](ADR.md): stock reservation at checkout and the draft order as
-the buyer's cart. There is no approved WebLab#2 OpenAPI YAML yet. The current
+the buyer's cart. The [WebLab#2 draft](../api/openapi.yaml) has been checked;
+[design/scenarios/handoff](openapi-spec.md) and [progress](../weblab2plan.md) distinguish
+completed artifact checks from pending student acceptance and WebLab#3 runtime
+implementation. The current
 web surface is an MPA; the WebLab#4 `/legacy` route and WebLab#8 SPA are future
 work, so their paths are not part of the runtime map above.
+
+The v2 design consolidates products/users/sellers/reviews and the role-scoped
+orders list under canonical resource paths; product GET chooses public/full
+fields by rights. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)
+adds an immutable checkout address snapshot to the contract, with independent
+persistence deferred to WebLab#3. None of these decisions adds current Go routes.
 
 ## Main Use-Case Map
 
@@ -169,7 +180,7 @@ Any additional diagram files need agreement before committing.
 Commit messages are Russian and describe completed changes, not plans;
 see the root AGENTS and the style guide.
 Product-category writes are a confirmed gap in the current JSON
-API; their contract is future WebLab#2 work, not an implementation task or a
+API; their contract is now specified by WebLab#2, with implementation in WebLab#3, not a
 required architecture choice in WebLab#1. BPMN count and ADR selection are
 closed. The detailed contradiction review and
 scenario → requirement/entity/screen links are in the
