@@ -1,0 +1,2564 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Marketplace — внешний REST API
+  version: 2.0.0
+  description: |
+    Контракт WebLab#2 для реализации в WebLab#3, не инвентаризация PPO.
+    Существующий /api/v1 сохраняется. Публичная внешняя граница не означает
+    анонимный доступ: bearer JWT, актуальная роль и владение проверяются сервером.
+    Все цены и суммы — decimal strings RUB; серверные поля не принимаются в PATCH.
+    PATCH — JSON Merge Patch: отсутствие сохраняет, null удаляет необязательное
+    значение, массив заменяется целиком. Пустой patch/удаление обязательного поля — 422.
+    Защищённые ответы — Cache-Control: no-store. Стандартные 405 содержат Allow;
+    неподдерживаемый request Content-Type — 415. Без бизнес-изменений при отказе.
+    Идемпотентность checkout действует только с Idempotency-Key; mock stateless,
+    не доказывает транзакции, актуальную роль, отзыв токена или повтор платежа.
+servers:
+  - url: http://localhost:8080
+    description: Будущий сервер v2; текущий PPO реализует только v1
+  - url: http://127.0.0.1:4010
+    description: Локальный stateless Prism mock
+security:
+  - bearerAuth: []
+tags:
+  - {name: Identity, description: 'Регистрация, текущий пользователь и токены'}
+  - {name: Catalog, description: Публичный каталог и справочники}
+  - {name: Sellers, description: Профили продавцов и управление своими товарами}
+  - {name: Buyer, description: 'Собственные адреса, draft-корзина и отзывы'}
+  - {name: Orders, description: 'Checkout, чтение и допустимые переходы статуса'}
+  - {name: Payments, description: Учебная HTTP-интеграция Mock Bank}
+  - {name: Admin, description: Административное управление и модерация}
+  - {name: Reports, description: Авторизованные агрегированные отчёты}
+paths:
+  /api/v2/users:
+    post:
+      operationId: registerUser
+      tags: [Identity]
+      summary: Зарегистрировать покупателя или продавца
+      description: Саморегистрация не позволяет выбрать admin/analyst. Пароль никогда не возвращается.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserRegistration'}
+            examples:
+              buyer: {value: {email: buyer@example.test, password: DemoPassword42!, full_name: Учебный покупатель, role: buyer}}
+      responses:
+        '201':
+          description: Пользователь создан; Location указывает на /api/v2/users/me, доступный после входа.
+          headers:
+            Location: {$ref: '#/components/headers/CurrentUserLocation'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+              examples:
+                buyer: {$ref: '#/components/examples/Buyer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/tokens:
+    post:
+      operationId: issueToken
+      tags: [Identity]
+      summary: Выдать текущему пользователю JWT
+      description: Проверяет email/пароль и активность учётной записи. JWT применяется как bearer token, не cookie-сессия.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+            examples:
+              buyer: {value: {email: buyer@example.test, password: DemoPassword42!}}
+      responses:
+        '201':
+          description: Новый токен выдан; Location обозначает ресурс предъявленного текущего токена.
+          headers:
+            Location: {$ref: '#/components/headers/CurrentTokenLocation'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Token'}
+              examples:
+                buyer: {value: {access_token: demo-token-not-a-real-jwt, token_type: Bearer, expires_at: '2026-10-13T13:00:00Z'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/tokens/current:
+    delete:
+      operationId: revokeCurrentToken
+      tags: [Identity]
+      summary: Отозвать предъявленный JWT
+      description: |
+        Немедленно запрещает дальнейшие защищённые запросы именно с этим JWT.
+        Другие токены пользователя остаются действующими. Повтор тем же отозванным
+        токеном получает 401; эффект DELETE остаётся идемпотентным.
+      x-access: [buyer, seller, admin, analyst]
+      x-requirements: [F-2, F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [Identity]
+      summary: Прочитать свой профиль
+      description: Роль соответствует актуальному состоянию пользователя, не устаревшему claim JWT.
+      x-access: [buyer, seller, admin, analyst]
+      x-requirements: [F-2, F-5]
+      responses:
+        '200':
+          description: Собственный профиль без password_hash
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+              examples:
+                buyer: {$ref: '#/components/examples/Buyer'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchCurrentUser
+      tags: [Identity]
+      summary: Частично изменить свой профиль
+      description: Email, имя, телефон; роль/ID/password не принимаются. null очищает только телефон.
+      x-access: [buyer, seller, admin, analyst]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/UserPatch'}
+            examples:
+              clearPhone: {value: {phone: null}}
+      responses:
+        '200': {$ref: '#/components/responses/UserUpdated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCurrentUser
+      tags: [Identity]
+      summary: Удалить свою учётную запись
+      description: Логическое удаление немедленно запрещает авторизацию; исторические заказы не удаляются каскадом.
+      x-access: [buyer, seller, admin, analyst]
+      x-requirements: [F-2, F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/password:
+    patch:
+      operationId: changeCurrentPassword
+      tags: [Identity]
+      summary: Изменить собственный пароль
+      description: Требуется текущий пароль; этот patch не меняет профиль/роль и не обещает отзыв остальных JWT.
+      x-access: [buyer, seller, admin, analyst]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/PasswordPatch'}
+            examples:
+              change: {value: {current_password: DemoPassword42!, new_password: NewDemoPassword43!}}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/categories:
+    get:
+      operationId: listCategories
+      tags: [Catalog]
+      summary: Список категорий
+      description: Публичное чтение; сортировка id ASC. Пустой список — 200.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1, F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Страница категорий
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CategoryPage'}
+              examples:
+                electronics: {value: {items: [{id: 1, name: Электроника}], page: 1, limit: 20, has_more: false}}
+                empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createCategory
+      tags: [Admin]
+      summary: Создать категорию
+      description: Только admin; имя категории уникально.
+      x-access: [admin]
+      x-requirements: [F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CategoryCreate'}
+            examples:
+              electronics: {value: {name: Электроника}}
+      responses:
+        '201':
+          description: Категория создана
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/categories/1}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Category'}
+              examples:
+                electronics: {value: {id: 1, name: Электроника}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/categories/{category_id}:
+    parameters:
+      - {$ref: '#/components/parameters/CategoryId'}
+    get:
+      operationId: getCategory
+      tags: [Catalog]
+      summary: Прочитать категорию
+      description: Публичное чтение одной категории.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1]
+      responses:
+        '200':
+          description: Категория
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Category'}
+              examples:
+                electronics: {value: {id: 1, name: Электроника}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchCategory
+      tags: [Admin]
+      summary: Переименовать категорию
+      description: Только admin; id не меняется, name нельзя удалить.
+      x-access: [admin]
+      x-requirements: [F-5]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/CategoryCreate'}
+            examples:
+              rename: {value: {name: Электроника и аксессуары}}
+      responses:
+        '200':
+          description: Обновлённая категория
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Category'}
+              examples:
+                renamed: {value: {id: 1, name: Электроника и аксессуары}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCategory
+      tags: [Admin]
+      summary: Удалить категорию
+      description: Только admin; удаление не удаляет товары и не меняет историю заказов.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/products:
+    get:
+      operationId: listProducts
+      tags: [Catalog]
+      summary: Каталог активных товаров
+      description: |
+        Публичное представление без полного stock/reserve. Сортировка id ASC.
+        Категории фильтруются по ID (OR внутри списка); остальные фильтры AND.
+        Min/max price включительно; min_price <= max_price, иначе 400.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: name, in: query, description: Поиск по подстроке имени, schema: {type: string, minLength: 1, maxLength: 200}, example: Смартфон}
+        - {name: category_ids, in: query, description: ID хотя бы одной категории, style: form, explode: false, schema: {type: array, minItems: 1, uniqueItems: true, items: {$ref: '#/components/schemas/Id'}}, example: [1]}
+        - {name: seller_id, in: query, description: Товары указанного продавца, schema: {$ref: '#/components/schemas/Id'}, example: 10}
+        - {name: min_price, in: query, description: Нижняя граница цены RUB, schema: {$ref: '#/components/schemas/Money'}, example: '0.00'}
+        - {name: max_price, in: query, description: Верхняя граница цены RUB, schema: {$ref: '#/components/schemas/Money'}, example: '5000.00'}
+      responses:
+        '200':
+          description: Страница товаров, включая пустую
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProductPage'}
+              examples:
+                checkoutCatalog: {$ref: '#/components/examples/CheckoutCatalog'}
+                empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/products/{product_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: getProduct
+      tags: [Catalog]
+      summary: Публичная карточка активного товара
+      description: Возвращает цену, категории, рейтинг и available_quantity, но не stock_quantity/reserved_quantity.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1]
+      responses:
+        '200':
+          description: Публичное представление товара
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicProduct'}
+              examples:
+                phone: {$ref: '#/components/examples/Phone'}
+                case: {$ref: '#/components/examples/Case'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/products/{product_id}/price-history:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: listProductPriceHistory
+      tags: [Catalog]
+      summary: История изменений цены
+      description: Публичное чтение; сортировка changed_at DESC, id DESC. История не изменяется клиентом.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1, F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Страница истории цены
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PriceHistoryPage'}
+              examples:
+                reduction: {value: {items: [{id: 1, old_price: '5000.00', new_price: '3500.00', changed_at: '2026-10-13T12:00:00Z'}], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/products/{product_id}/reviews:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: listProductReviews
+      tags: [Catalog]
+      summary: Публичные отзывы о товаре
+      description: Сортировка created_at DESC, id DESC; email/телефон автора не выдаются.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1, F-6]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers:
+    post:
+      operationId: createSellerProfile
+      tags: [Sellers]
+      summary: Создать профиль своей компании
+      description: Seller с активной учётной записью; не более одного профиля на пользователя. user_id/rating задаёт сервер.
+      x-access: [seller]
+      x-requirements: [F-5]
+      requestBody: {$ref: '#/components/requestBodies/SellerCreate'}
+      responses:
+        '201':
+          description: Профиль продавца создан
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/sellers/10}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Seller'}
+              examples:
+                seller: {$ref: '#/components/examples/Seller'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/me:
+    get:
+      operationId: getCurrentSeller
+      tags: [Sellers]
+      summary: Прочитать собственный профиль продавца
+      description: Только seller; отсутствие профиля — 404, чтение его не создаёт.
+      x-access: [seller]
+      x-requirements: [F-5]
+      responses:
+        '200': {$ref: '#/components/responses/SellerDetails'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchCurrentSeller
+      tags: [Sellers]
+      summary: Изменить собственный профиль компании
+      description: Только company_name/description, без user_id/rating. null очищает description.
+      x-access: [seller]
+      x-requirements: [F-5]
+      requestBody: {$ref: '#/components/requestBodies/SellerPatch'}
+      responses:
+        '200': {$ref: '#/components/responses/SellerDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCurrentSeller
+      tags: [Sellers]
+      summary: Удалить собственный профиль продавца
+      description: Только seller; исторические заказы сохраняются. Зависимости, препятствующие удалению, дают 409.
+      x-access: [seller]
+      x-requirements: [F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/{seller_id}:
+    parameters:
+      - {$ref: '#/components/parameters/SellerId'}
+    get:
+      operationId: getSeller
+      tags: [Catalog]
+      summary: Публичный профиль продавца
+      description: Компания, описание и рейтинг; не раскрывает email/телефон владельца.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-1]
+      responses:
+        '200': {$ref: '#/components/responses/SellerDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/me/products:
+    get:
+      operationId: listSellerProducts
+      tags: [Sellers]
+      summary: Список собственных активных товаров
+      description: Seller с собственным профилем; полный stock/reserve, сортировка id ASC. Пустой список — 200.
+      x-access: [seller]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createSellerProduct
+      tags: [Sellers]
+      summary: Опубликовать собственный товар
+      description: Seller_id задаёт сервер по текущему профилю. Категории должны существовать; reserve/rating read-only.
+      x-access: [seller]
+      x-requirements: [F-5]
+      requestBody: {$ref: '#/components/requestBodies/ProductCreate'}
+      responses:
+        '201':
+          description: Товар создан, ETag получен для последующих PATCH/DELETE
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/sellers/me/products/101}
+            ETag: {$ref: '#/components/headers/ProductETag'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedProduct'}
+              examples:
+                created: {$ref: '#/components/examples/ManagedPhone'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/me/products/{product_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: getSellerProduct
+      tags: [Sellers]
+      summary: Полное представление своего товара с ETag
+      description: Только владелец seller; полный stock/reserve. Полученный сильный ETag предъявляется в If-Match.
+      x-access: [seller]
+      x-requirements: [F-5]
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchSellerProduct
+      tags: [Sellers]
+      summary: Частично обновить свой товар
+      description: |
+        Атомарный Merge Patch только владельца seller с сильным If-Match.
+        stock_quantity — абсолютное значение, не ниже актуального reserve (409).
+        Изменение цены пишет историю; цены оформленных позиций не меняются.
+        category_ids заменяется целиком, null допустим только для description.
+      x-access: [seller]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody: {$ref: '#/components/requestBodies/ProductPatch'}
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductUpdated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteSellerProduct
+      tags: [Sellers]
+      summary: Удалить свой товар с проверкой версии
+      description: Логическое удаление владельцем seller; сохранение истории заказов. Сильный If-Match обязателен.
+      x-access: [seller]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/addresses:
+    get:
+      operationId: listCurrentAddresses
+      tags: [Buyer]
+      summary: Собственная адресная книга
+      description: Только buyer; сортировка id ASC, empty 200. Чужие адреса не включаются.
+      x-access: [buyer]
+      x-requirements: [F-2, F-3]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Страница собственных адресов
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AddressPage'}
+              examples:
+                own: {value: {items: [{id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}], page: 1, limit: 20, has_more: false}}
+                empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createCurrentAddress
+      tags: [Buyer]
+      summary: Добавить собственный адрес
+      description: Только buyer; user_id задаёт сервер. Адрес можно выбрать при checkout.
+      x-access: [buyer]
+      x-requirements: [F-2, F-3]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddressCreate'}
+            examples:
+              defaultAddress: {value: {city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}}
+      responses:
+        '201':
+          description: Адрес создан
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/users/me/addresses/501}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Address'}
+              examples:
+                defaultAddress: {$ref: '#/components/examples/Address'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/addresses/{address_id}:
+    parameters:
+      - {$ref: '#/components/parameters/AddressId'}
+    get:
+      operationId: getCurrentAddress
+      tags: [Buyer]
+      summary: Прочитать собственный адрес
+      description: Только buyer, проверка владения; отсутствующий адрес — 404.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      responses:
+        '200': {$ref: '#/components/responses/AddressDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchCurrentAddress
+      tags: [Buyer]
+      summary: Изменить собственный адрес
+      description: Только buyer, без переназначения user_id/id. Обязательные части адреса нельзя удалить через null.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/AddressPatch'}
+            examples:
+              changeHouse: {value: {house: '2'}}
+      responses:
+        '200': {$ref: '#/components/responses/AddressDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCurrentAddress
+      tags: [Buyer]
+      summary: Удалить собственный адрес
+      description: Только buyer; используемый историческим заказом адрес нельзя каскадно удалить, конфликт — 409.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/cart:
+    get:
+      operationId: getCurrentCart
+      tags: [Buyer]
+      summary: Прочитать единственный собственный draft
+      description: |
+        Только buyer. Чтение не создаёт draft: если его нет, 404 cart_not_found.
+        После multi-seller checkout старый draft отсутствует; после single-seller
+        тот же DB ID уже принадлежит pending-заказу. Цены draft предварительные,
+        фиксируются заново только в checkout. Items сортируются product_id ASC.
+      x-access: [buyer]
+      x-requirements: [F-2, F-3]
+      responses:
+        '200':
+          description: Собственная корзина
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Cart'}
+              examples:
+                beforeQuantity:
+                  value:
+                    id: 700
+                    status: draft
+                    currency: RUB
+                    total_amount: '3800.00'
+                    items:
+                      - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
+                      - {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00'}
+                ready: {$ref: '#/components/examples/ReadyCart'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/cart/items:
+    post:
+      operationId: createCartItem
+      tags: [Buyer]
+      summary: Добавить новую позицию в собственную корзину
+      description: |
+        Только buyer; создаёт draft при первом добавлении. Не резервирует stock.
+        Один product_id встречается в корзине один раз; повтор POST уже имеющейся
+        позиции — 409 cart_item_exists, изменение количества выполняется PATCH.
+        Конкурентные добавления не создают второй draft или вторую позицию.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CartItemCreate'}
+            examples:
+              phone: {value: {product_id: 101, quantity: 1}}
+              case: {value: {product_id: 202, quantity: 1}}
+      responses:
+        '201':
+          description: Позиция добавлена; для cart ID используется GET текущей корзины
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/users/me/cart/items/101}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartItem'}
+              examples:
+                phone: {$ref: '#/components/examples/PhoneCartItem'}
+                case: {$ref: '#/components/examples/CaseCartItem'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/cart/items/{product_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    patch:
+      operationId: patchCartItem
+      tags: [Buyer]
+      summary: Установить количество существующей позиции
+      description: Только buyer; quantity абсолютное положительное, ноль/удаление через null не принимается. Для удаления — DELETE.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/QuantityPatch'}
+            examples:
+              threeCases: {value: {quantity: 3}}
+      responses:
+        '200':
+          description: Обновлённая позиция корзины
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CartItem'}
+              examples:
+                threeCases: {value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCartItem
+      tags: [Buyer]
+      summary: Удалить позицию собственной draft-корзины
+      description: Только buyer; отсутствие позиции/draft — 404. Не изменяет reserve/stock.
+      x-access: [buyer]
+      x-requirements: [F-2]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/orders:
+    get:
+      operationId: listCurrentOrders
+      tags: [Orders]
+      summary: Список оформленных собственных заказов покупателя
+      description: Только buyer; draft не включается. Сортировка created_at DESC, id DESC, фильтр по status.
+      x-access: [buyer]
+      x-requirements: [F-3, F-4, F-6]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/OrderStatus'}
+      responses:
+        '200': {$ref: '#/components/responses/OrderList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: checkoutCart
+      tags: [Orders]
+      summary: Атомарно оформить draft в заказы по продавцам
+      description: |
+        Только buyer, свой cart_id и address_id. Резервирует available quantity,
+        фиксирует price_at_purchase, создаёт ровно один pending-заказ на seller.
+        Single seller может сохранить draft ID; multi seller удаляет draft.
+        Любая ошибка — без частичных заказов/резервов/изменения draft этим запросом.
+        Ответ orders[] одинаков для одной/нескольких групп, сортировка seller_id ASC.
+        payment_expires_at рассчитывается от успешного checkout, не draft.created_at.
+        Idempotency-Key обязателен: scope user+operation, retention 24 часа от
+        завершения. Тот же нормализованный payload после успеха возвращает тот же
+        201 и сохранённое тело (в том числе уже изменившиеся далее статусы).
+        Сначала проверяется replay, затем наличие draft. Новый key — новая попытка;
+        изменённый payload/запрос в работе — разные 409. Ошибки до commit не
+        сохраняются как успешный результат. Не обещает dedup за пределами 24 часов.
+      x-access: [buyer]
+      x-requirements: [F-3]
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutRequest'}
+            examples:
+              twoSellers: {value: {cart_id: 700, address_id: 501}}
+      responses:
+        '201':
+          description: |
+            Создана коллекция pending-заказов; Location не задаётся, потому что
+            одного канонического созданного заказа нет. Каждый ID читается через GET /orders/{id}.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CheckoutResult'}
+              examples:
+                twoSellers: {$ref: '#/components/examples/TwoSellerCheckout'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/CheckoutConflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/orders/{order_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getOrder
+      tags: [Orders]
+      summary: Прочитать заказ с позициями и доставочным адресом
+      description: Buyer own, seller own relevant, admin any; analyst не получает персональные данные заказов. Draft читается только как cart.
+      x-access: [buyer, seller, admin]
+      x-requirements: [F-3, F-4, F-6]
+      responses:
+        '200': {$ref: '#/components/responses/OrderDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchOrderStatus
+      tags: [Orders]
+      summary: Выполнить разрешённый переход заказа
+      description: |
+        Buyer own/admin: pending|paid -> cancelled, release reserve без списания stock.
+        Seller own/admin: paid -> shipped (stock+reserve уменьшаются ровно один раз),
+        shipped -> delivered (без списания). Delivered — отметка продавца, не доказательство доставки.
+        Только status; paid/draft/pending назначает не клиент. Неверный/повторный
+        переход — 409 order_transition_invalid, не повторное списание. Отказ/ошибка
+        сохранения откатывает весь переход. PATCH не объявляется идемпотентным методом;
+        повтор эффекта запрещён бизнес-правилом, результаты повторного запроса различаются.
+      x-access: [buyer, seller, admin]
+      x-requirements: [F-4]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/OrderStatusPatch'}
+            examples:
+              ship: {value: {status: shipped}}
+              deliver: {value: {status: delivered}}
+              cancel: {value: {status: cancelled}}
+      responses:
+        '200': {$ref: '#/components/responses/OrderDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/OrderConflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/me/orders:
+    get:
+      operationId: listSellerOrders
+      tags: [Sellers, Orders]
+      summary: Собственные заказы продавца
+      description: Только seller; один seller на заказ, draft исключён. Сортировка created_at DESC, id DESC.
+      x-access: [seller]
+      x-requirements: [F-4, F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/OrderStatus'}
+      responses:
+        '200': {$ref: '#/components/responses/OrderList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/orders/{order_id}/payment-link:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getOrderPaymentLink
+      tags: [Payments]
+      summary: Получить учебную ссылку оплаты собственного pending-заказа
+      description: |
+        Только buyer own. GET безопасен: не создаёт сохранённый платёж/попытку,
+        не продлевает TTL и не изменяет заказ. Ссылка содержит неподписанный
+        base64 token; это демонстрация Mock Bank, не защищённая банковская интеграция.
+        expires_at совпадает с payment_expires_at; истёкший deadline — 410.
+      x-access: [buyer]
+      x-requirements: [F-4]
+      responses:
+        '200':
+          description: Ссылка на HTML-интерфейс Mock Bank
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PaymentLink'}
+              examples:
+                phone: {value: {order_id: 9001, payment_url: 'http://localhost:8080/mock_bank/payment?token=eyJvcmRlcl9pZCI6OTAwMSwiYW1vdW50IjoiMzUwMC4wMCIsInN1Y2Nlc3MiOnRydWV9', expires_at: '2026-10-13T12:02:00Z'}}
+                case: {value: {order_id: 9002, payment_url: 'http://localhost:8080/mock_bank/payment?token=eyJvcmRlcl9pZCI6OTAwMiwiYW1vdW50IjoiOTAwLjAwIiwic3VjY2VzcyI6dHJ1ZX0%3D', expires_at: '2026-10-13T12:02:00Z'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/OrderConflict'}
+        '410': {$ref: '#/components/responses/PaymentExpired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/payment-callbacks/mock-bank:
+    post:
+      operationId: processMockBankCallback
+      tags: [Payments]
+      summary: Принять результат учебной оплаты
+      description: |
+        Техническая публичная граница только демонстрационного Mock Bank, без JWT
+        и без криптографической аутентификации. Base64 token содержит order_id,
+        amount и success. Pending: проверяются сумма, успех и deadline, затем paid.
+        Decline/amount mismatch — 422, deadline — 410; ошибка не оплачивает заказ.
+        Уже paid или cancelled — 204 без изменения, это acknowledgment, не доказательство оплаты.
+        Для shipped/delivered — 409; повтор POST не обещает универсальной идемпотентности,
+        но не должен повторно менять stock/reserve или оплачивать cancelled.
+      security: []
+      x-access: [mock-bank]
+      x-requirements: [F-4]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PaymentCallback'}
+            examples:
+              phone: {value: {token: eyJvcmRlcl9pZCI6OTAwMSwiYW1vdW50IjoiMzUwMC4wMCIsInN1Y2Nlc3MiOnRydWV9}}
+              case: {value: {token: 'eyJvcmRlcl9pZCI6OTAwMiwiYW1vdW50IjoiOTAwLjAwIiwic3VjY2VzcyI6dHJ1ZX0='}}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/OrderConflict'}
+        '410': {$ref: '#/components/responses/PaymentExpired'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/PaymentRejected'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/reviews:
+    get:
+      operationId: listCurrentReviews
+      tags: [Buyer]
+      summary: Собственные отзывы покупателя
+      description: Только buyer; фильтр product_id позволяет найти свой отзыв при duplicate. Сортировка created_at DESC, id DESC.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: product_id, in: query, description: Отзывы на конкретный товар, schema: {$ref: '#/components/schemas/Id'}, example: 101}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createCurrentReview
+      tags: [Buyer]
+      summary: Оставить единственный отзыв после delivered
+      description: |
+        Только buyer, активный товар в собственном delivered-заказе.
+        Paid/shipped/no purchase — 403 review_not_eligible; один review на user+product,
+        duplicate — 409 review_exists. Рейтинг пересчитывается сервером, не задаётся клиентом.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewCreate'}
+            examples:
+              deliveredPurchase: {value: {product_id: 101, rating: 5, comment: 'Товар получен, всё работает.'}}
+      responses:
+        '201':
+          description: Отзыв создан
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/users/me/reviews/601}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Review'}
+              examples:
+                created: {$ref: '#/components/examples/Review'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/ReviewForbidden'}
+        '409': {$ref: '#/components/responses/ReviewConflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/users/me/reviews/{review_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ReviewId'}
+    get:
+      operationId: getCurrentReview
+      tags: [Buyer]
+      summary: Прочитать собственный отзыв
+      description: Только buyer own; доступ к чужому review — 403, несуществующему — 404.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      responses:
+        '200': {$ref: '#/components/responses/ReviewDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchCurrentReview
+      tags: [Buyer]
+      summary: Изменить оценку или комментарий собственного отзыва
+      description: Только buyer own; автор и product_id неизменяемы. null очищает необязательный comment.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/ReviewPatch'}
+            examples:
+              edit: {value: {rating: 4, comment: Уточнённый комментарий.}}
+              clearComment: {value: {comment: null}}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteCurrentReview
+      tags: [Buyer]
+      summary: Удалить собственный отзыв
+      description: Только buyer own; rating агрегируется заново сервером, не передаётся в DELETE.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [Admin]
+      summary: Активные пользователи для администратора
+      description: Только admin, сортировка id ASC; password_hash не возвращается.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Страница пользователей
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserPage'}
+              examples:
+                empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/users/{user_id}:
+    parameters:
+      - {$ref: '#/components/parameters/UserId'}
+    get:
+      operationId: getAdminUser
+      tags: [Admin]
+      summary: Прочитать пользователя для управления
+      description: Только admin; пароль/хеш не выдаются.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '200': {$ref: '#/components/responses/UserUpdated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchAdminUser
+      tags: [Admin]
+      summary: Изменить профиль и актуальную роль пользователя
+      description: |
+        Только admin, без password_hash/id/created_at. Роль buyer/seller/admin/analyst
+        действует на следующем защищённом запросе даже со старым JWT. Роль не
+        создаёт профиль продавца автоматически и не переносит исторические данные.
+      x-access: [admin]
+      x-requirements: [F-5]
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema: {$ref: '#/components/schemas/AdminUserPatch'}
+            examples:
+              role: {value: {role: analyst}}
+      responses:
+        '200': {$ref: '#/components/responses/UserUpdated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteAdminUser
+      tags: [Admin]
+      summary: Логически удалить пользователя
+      description: Только admin; токены удалённой учётной записи больше не авторизуют, исторические заказы сохраняются.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/sellers/{seller_id}:
+    parameters:
+      - {$ref: '#/components/parameters/SellerId'}
+    patch:
+      operationId: patchAdminSeller
+      tags: [Admin]
+      summary: Изменить профиль компании для модерации
+      description: Только admin; user_id/rating неизменяемы. Чтение компании — публичный getSeller.
+      x-access: [admin]
+      x-requirements: [F-5]
+      requestBody: {$ref: '#/components/requestBodies/SellerPatch'}
+      responses:
+        '200': {$ref: '#/components/responses/SellerDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteAdminSeller
+      tags: [Admin]
+      summary: Удалить профиль компании для модерации
+      description: Только admin; зависимые данные/исторические заказы не удаляются каскадом, конфликт — 409.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/products:
+    get:
+      operationId: listAdminProducts
+      tags: [Admin]
+      summary: Активные товары всех продавцов для модерации
+      description: Только admin; полное stock/reserve представление, сортировка id ASC; фильтр seller_id.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: seller_id, in: query, description: Товары конкретного продавца, schema: {$ref: '#/components/schemas/Id'}, example: 10}
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createAdminProduct
+      tags: [Admin]
+      summary: Создать товар указанного продавца
+      description: Только admin; seller_id обязателен и должен существовать, другие правила совпадают с публикацией seller.
+      x-access: [admin]
+      x-requirements: [F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminProductCreate'}
+            examples:
+              forSeller: {value: {seller_id: 10, name: Смартфон, description: Учебный товар, price: '5000.00', stock_quantity: 10, category_ids: [1]}}
+      responses:
+        '201':
+          description: Товар создан администратором
+          headers:
+            Location: {schema: {type: string, format: uri-reference}, example: /api/v2/admin/products/101}
+            ETag: {$ref: '#/components/headers/ProductETag'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ManagedProduct'}
+              examples:
+                created: {$ref: '#/components/examples/ManagedPhone'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/products/{product_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: getAdminProduct
+      tags: [Admin]
+      summary: Полное представление товара для администратора
+      description: Только admin; сильный ETag и полные stock/reserve.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      operationId: patchAdminProduct
+      tags: [Admin]
+      summary: Обновить товар с проверкой версии
+      description: Только admin; те же Merge Patch/If-Match/stock/category/price-history правила, что у seller. seller_id не переносится.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody: {$ref: '#/components/requestBodies/ProductPatch'}
+      responses:
+        '200': {$ref: '#/components/responses/ManagedProductUpdated'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteAdminProduct
+      tags: [Admin]
+      summary: Логически удалить товар с проверкой версии
+      description: Только admin; сильный If-Match обязателен, исторические заказы сохраняются.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/PreconditionFailed'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/orders:
+    get:
+      operationId: listAdminOrders
+      tags: [Admin, Orders]
+      summary: Оформленные заказы всех продавцов
+      description: Только admin, draft исключён; сортировка created_at DESC, id DESC. Детали/переход — общие getOrder/patchOrderStatus.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/OrderStatus'}
+      responses:
+        '200': {$ref: '#/components/responses/OrderList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/reviews:
+    get:
+      operationId: listAdminReviews
+      tags: [Admin]
+      summary: Отзывы для модерации
+      description: Только admin; сортировка created_at DESC, id DESC, фильтр product_id.
+      x-access: [admin]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: product_id, in: query, description: Отзывы конкретного товара, schema: {$ref: '#/components/schemas/Id'}, example: 101}
+      responses:
+        '200': {$ref: '#/components/responses/ReviewList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/admin/reviews/{review_id}:
+    parameters:
+      - {$ref: '#/components/parameters/ReviewId'}
+    get:
+      operationId: getAdminReview
+      tags: [Admin]
+      summary: Прочитать отзыв для модерации
+      description: Только admin; персональные контакты автора не выдаются.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '200': {$ref: '#/components/responses/ReviewDetails'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      operationId: deleteAdminReview
+      tags: [Admin]
+      summary: Удалить отзыв при модерации
+      description: Только admin; не переписывает мнение от имени покупателя, рейтинг пересчитывает сервер.
+      x-access: [admin]
+      x-requirements: [F-5]
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/sellers/{seller_id}/statistics:
+    parameters:
+      - {$ref: '#/components/parameters/SellerId'}
+    get:
+      operationId: getSellerStatistics
+      tags: [Reports]
+      summary: Статистика продаж продавца за период
+      description: |
+        Seller own; admin/analyst any; guest/buyer запрещены. Date_from <= created_at < date_to,
+        date_from < date_to. Только paid/shipped/delivered; уникальные orders,
+        revenue=sum(quantity*price_at_purchase), средний чек, лидер по количеству.
+        Отсутствие продаж — нулевые суммы и null top_product_name, не 404.
+      x-access: [seller, admin, analyst]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/DateFrom'}
+        - {$ref: '#/components/parameters/DateTo'}
+      responses:
+        '200':
+          description: Агрегаты продавца в RUB, округлённые до двух знаков
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SellerStatistics'}
+              examples:
+                sales: {value: {total_orders: 2, total_revenue: '7000.00', avg_order_value: '3500.00', top_product_name: Смартфон}}
+                empty: {value: {total_orders: 0, total_revenue: '0.00', avg_order_value: '0.00', top_product_name: null}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/reports/platform:
+    get:
+      operationId: getPlatformReport
+      tags: [Reports]
+      summary: Общая статистика платформы
+      description: Только admin/analyst, read-only. Счётчики активных сущностей, выручка paid/shipped/delivered, top-10 по revenue DESC, product_id ASC.
+      x-access: [admin, analyst]
+      x-requirements: [F-5]
+      responses:
+        '200':
+          description: Агрегаты без персональных данных
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformReport'}
+              examples:
+                empty: {value: {total_users: 0, total_sellers: 0, total_products: 0, total_orders: 0, total_revenue: '0.00', total_reviews: 0, users_by_role: [], orders_by_status: [], top_products: []}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/reports/order-dynamics:
+    get:
+      operationId: getOrderDynamicsReport
+      tags: [Reports]
+      summary: Динамика заказов и выручки
+      description: |
+        Только admin/analyst. Интервал [date_from,date_to), date_from < date_to;
+        группировка в UTC по day/week/month, week начинается в понедельник.
+        Orders_count — все оформленные заказы, revenue — paid/shipped/delivered.
+        Пустые интервалы без заказов не добавляются; period_start ASC.
+      x-access: [admin, analyst]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/DateFrom'}
+        - {$ref: '#/components/parameters/DateTo'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {name: period, in: query, description: Размер временной группы UTC, schema: {type: string, enum: [day, week, month], default: day}, example: day}
+      responses:
+        '200':
+          description: Страница точек динамики
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderDynamicsPage'}
+              examples:
+                day: {value: {items: [{period_start: '2026-10-13T00:00:00Z', orders_count: 2, revenue: '4400.00'}], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/reports/category-sales:
+    get:
+      operationId: getCategorySalesReport
+      tags: [Reports]
+      summary: Продажи по категориям
+      description: |
+        Только admin/analyst; [date_from,date_to), paid/shipped/delivered.
+        Категории без продаж не включаются. Multi-category товар учитывается
+        в каждой своей категории, поэтому сумма строк не обязана равняться общей
+        выручке. Сортировка revenue DESC, category_id ASC.
+      x-access: [admin, analyst]
+      x-requirements: [F-5]
+      parameters:
+        - {$ref: '#/components/parameters/DateFrom'}
+        - {$ref: '#/components/parameters/DateTo'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Страница агрегатов категорий
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CategorySalesPage'}
+              examples:
+                electronics: {value: {items: [{category_id: 1, category_name: Электроника, orders_count: 2, units_sold: 4, revenue: '4400.00'}], page: 1, limit: 20, has_more: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT проверяется криптографически, по сроку, отзыву текущего токена,
+        активности пользователя и актуальной роли. Роль/владение — x-access и
+        description операции; OAuth scopes не моделируются. Только учебные данные в примерах.
+  parameters:
+    Page: {name: page, in: query, description: Номер страницы, schema: {type: integer, minimum: 1, default: 1}, example: 1}
+    Limit: {name: limit, in: query, description: Размер страницы, schema: {type: integer, minimum: 1, maximum: 100, default: 20}, example: 20}
+    ProductId: {name: product_id, in: path, required: true, description: ID товара, schema: {$ref: '#/components/schemas/Id'}, example: 101}
+    CategoryId: {name: category_id, in: path, required: true, description: ID категории, schema: {$ref: '#/components/schemas/Id'}, example: 1}
+    UserId: {name: user_id, in: path, required: true, description: ID пользователя, schema: {$ref: '#/components/schemas/Id'}, example: 1}
+    SellerId: {name: seller_id, in: path, required: true, description: ID профиля продавца, schema: {$ref: '#/components/schemas/Id'}, example: 10}
+    AddressId: {name: address_id, in: path, required: true, description: ID адреса, schema: {$ref: '#/components/schemas/Id'}, example: 501}
+    OrderId: {name: order_id, in: path, required: true, description: ID оформленного заказа, schema: {$ref: '#/components/schemas/Id'}, example: 9001}
+    ReviewId: {name: review_id, in: path, required: true, description: ID отзыва, schema: {$ref: '#/components/schemas/Id'}, example: 601}
+    OrderStatus: {name: status, in: query, description: Фильтр по статусу оформленного заказа, schema: {$ref: '#/components/schemas/OrderStatus'}, example: paid}
+    DateFrom: {name: date_from, in: query, required: true, description: Включительная нижняя граница created_at в RFC 3339, schema: {type: string, format: date-time}, example: '2026-10-01T00:00:00Z'}
+    DateTo: {name: date_to, in: query, required: true, description: Исключительная верхняя граница created_at; больше date_from, schema: {type: string, format: date-time}, example: '2026-11-01T00:00:00Z'}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        Один сильный ETag полного представления товара из owner/admin GET.
+        Только точная актуальная версия; weak ETag, * и список не принимаются (400).
+        Отсутствие — 428; несовпадение — 412. Проверка атомарна с изменением;
+        ETag меняется при любом изменении представления, включая reserve/rating/category
+        и изменения через v1. Не является version_number, задаваемым клиентом.
+      schema: {type: string, pattern: '^"[A-Za-z0-9._:-]+"$'}
+      example: '"product-101-v1"'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Соглашение этого API, не действующий RFC: строка UUID в двойных кавычках.
+        Только checkout, scope user+operation, срок успешного результата 24 часа;
+        отсутствие/некорректный формат — 400. Не переиспользовать key с другим payload.
+      schema: {type: string, pattern: '^"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"$'}
+      example: '"26f15be8-7b87-4539-912c-7ebf133fbf13"'
+  headers:
+    NoStore:
+      description: Защищённые данные/ошибки не сохраняются HTTP-кэшем
+      schema: {type: string, const: no-store}
+      example: no-store
+    ProductETag:
+      description: Сильный validator полной текущей managed-репрезентации товара
+      schema: {type: string, pattern: '^"[A-Za-z0-9._:-]+"$'}
+      example: '"product-101-v1"'
+    UpdatedProductETag:
+      description: Сильный validator товара после изменения
+      schema: {type: string, pattern: '^"[A-Za-z0-9._:-]+"$'}
+      example: '"product-101-v2"'
+    CurrentUserLocation:
+      description: Собственный профиль после авторизации
+      schema: {type: string, format: uri-reference}
+      example: /api/v2/users/me
+    CurrentTokenLocation:
+      description: Ресурс предъявленного JWT
+      schema: {type: string, format: uri-reference}
+      example: /api/v2/tokens/current
+  requestBodies:
+    SellerCreate:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/SellerCreate'}
+          examples:
+            company: {value: {company_name: Учебная компания, description: Демонстрационный продавец}}
+    SellerPatch:
+      required: true
+      content:
+        application/merge-patch+json:
+          schema: {$ref: '#/components/schemas/SellerPatch'}
+          examples:
+            clearDescription: {value: {description: null}}
+    ProductCreate:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ProductCreate'}
+          examples:
+            phone: {value: {name: Смартфон, description: Учебный товар, price: '5000.00', stock_quantity: 10, category_ids: [1]}}
+    ProductPatch:
+      required: true
+      content:
+        application/merge-patch+json:
+          schema: {$ref: '#/components/schemas/ProductPatch'}
+          examples:
+            priceAndCategories: {value: {price: '3500.00', category_ids: [1]}}
+            absoluteStock: {value: {stock_quantity: 12}}
+            clearDescription: {value: {description: null}}
+  schemas:
+    Id: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775807}
+    Count: {type: integer, minimum: 0}
+    Quantity: {type: integer, minimum: 1, maximum: 2147483647}
+    Stock: {type: integer, minimum: 0, maximum: 2147483647}
+    Money:
+      type: string
+      description: Неотрицательная сумма RUB, ровно два десятичных знака
+      pattern: '^(0|[1-9][0-9]{0,17})\.[0-9]{2}$'
+      examples: ['0.00', '3500.00']
+    Price:
+      type: string
+      description: Положительная цена RUB в пределах NUMERIC(12,2), не JSON number
+      pattern: '^(?!0\.00$)(0|[1-9][0-9]{0,9})\.[0-9]{2}$'
+      examples: ['5000.00', '3500.00']
+    Rating: {type: [number, 'null'], minimum: 1, maximum: 5}
+    CategoryIds: {type: array, minItems: 1, uniqueItems: true, items: {$ref: '#/components/schemas/Id'}}
+    UserRole: {type: string, enum: [buyer, seller, admin, analyst]}
+    OrderStatus: {type: string, enum: [pending, paid, shipped, delivered, cancelled]}
+    UserRegistration:
+      type: object
+      additionalProperties: false
+      required: [email, password, full_name, role]
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+        password: {type: string, minLength: 8, maxLength: 72, writeOnly: true}
+        full_name: {type: string, minLength: 1, maxLength: 255}
+        phone: {type: [string, 'null'], minLength: 1, maxLength: 30}
+        role: {type: string, enum: [buyer, seller]}
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+        password: {type: string, minLength: 1, maxLength: 72, writeOnly: true}
+    Token:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_at]
+      properties:
+        access_token: {type: string, minLength: 1, description: JWT в реализации; mock возвращает только учебный placeholder}
+        token_type: {type: string, const: Bearer}
+        expires_at: {type: string, format: date-time}
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, full_name, phone, role, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        email: {type: string, format: email}
+        full_name: {type: string, minLength: 1}
+        phone: {type: [string, 'null']}
+        role: {$ref: '#/components/schemas/UserRole'}
+        created_at: {type: string, format: date-time}
+    UserPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+        full_name: {type: string, minLength: 1, maxLength: 255}
+        phone: {type: [string, 'null'], minLength: 1, maxLength: 30}
+    AdminUserPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+        full_name: {type: string, minLength: 1, maxLength: 255}
+        phone: {type: [string, 'null'], minLength: 1, maxLength: 30}
+        role: {$ref: '#/components/schemas/UserRole'}
+    PasswordPatch:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password: {type: string, minLength: 1, maxLength: 72, writeOnly: true}
+        new_password: {type: string, minLength: 8, maxLength: 72, writeOnly: true}
+    Seller:
+      type: object
+      additionalProperties: false
+      required: [id, company_name, description, rating, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        company_name: {type: string, minLength: 1}
+        description: {type: [string, 'null']}
+        rating: {$ref: '#/components/schemas/Rating'}
+        created_at: {type: string, format: date-time}
+    SellerCreate:
+      type: object
+      additionalProperties: false
+      required: [company_name]
+      properties:
+        company_name: {type: string, minLength: 1, maxLength: 255}
+        description: {type: [string, 'null'], maxLength: 5000}
+    SellerPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        company_name: {type: string, minLength: 1, maxLength: 255}
+        description: {type: [string, 'null'], maxLength: 5000}
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+    CategoryCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+    PublicProduct:
+      type: object
+      additionalProperties: false
+      required: [id, seller_id, name, description, price, currency, category_ids, rating, available_quantity, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        seller_id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+        description: {type: [string, 'null']}
+        price: {$ref: '#/components/schemas/Price'}
+        currency: {type: string, const: RUB}
+        category_ids: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Id'}}
+        rating: {$ref: '#/components/schemas/Rating'}
+        available_quantity: {$ref: '#/components/schemas/Stock'}
+        created_at: {type: string, format: date-time}
+    ManagedProduct:
+      type: object
+      additionalProperties: false
+      required: [id, seller_id, name, description, price, currency, category_ids, rating, available_quantity, stock_quantity, reserved_quantity, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        seller_id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+        description: {type: [string, 'null']}
+        price: {$ref: '#/components/schemas/Price'}
+        currency: {type: string, const: RUB}
+        category_ids: {type: array, uniqueItems: true, items: {$ref: '#/components/schemas/Id'}}
+        rating: {$ref: '#/components/schemas/Rating'}
+        available_quantity: {$ref: '#/components/schemas/Stock'}
+        stock_quantity: {$ref: '#/components/schemas/Stock'}
+        reserved_quantity: {$ref: '#/components/schemas/Stock'}
+        created_at: {type: string, format: date-time}
+    ProductCreate:
+      type: object
+      additionalProperties: false
+      required: [name, price, stock_quantity, category_ids]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 5000}
+        price: {$ref: '#/components/schemas/Price'}
+        stock_quantity: {$ref: '#/components/schemas/Stock'}
+        category_ids: {$ref: '#/components/schemas/CategoryIds'}
+    AdminProductCreate:
+      type: object
+      additionalProperties: false
+      required: [seller_id, name, price, stock_quantity, category_ids]
+      properties:
+        seller_id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 5000}
+        price: {$ref: '#/components/schemas/Price'}
+        stock_quantity: {$ref: '#/components/schemas/Stock'}
+        category_ids: {$ref: '#/components/schemas/CategoryIds'}
+    ProductPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        description: {type: [string, 'null'], maxLength: 5000}
+        price: {$ref: '#/components/schemas/Price'}
+        stock_quantity: {$ref: '#/components/schemas/Stock'}
+        category_ids: {$ref: '#/components/schemas/CategoryIds'}
+    PriceHistoryEntry:
+      type: object
+      additionalProperties: false
+      required: [id, old_price, new_price, changed_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        old_price: {$ref: '#/components/schemas/Price'}
+        new_price: {$ref: '#/components/schemas/Price'}
+        changed_at: {type: string, format: date-time}
+    Address:
+      type: object
+      additionalProperties: false
+      required: [id, city, street, house, zip_code, is_default]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        city: {type: string, minLength: 1}
+        street: {type: string, minLength: 1}
+        house: {type: string, minLength: 1}
+        zip_code: {type: string, minLength: 1}
+        is_default: {type: boolean}
+    AddressCreate:
+      type: object
+      additionalProperties: false
+      required: [city, street, house, zip_code, is_default]
+      properties:
+        city: {type: string, minLength: 1, maxLength: 100}
+        street: {type: string, minLength: 1, maxLength: 100}
+        house: {type: string, minLength: 1, maxLength: 20}
+        zip_code: {type: string, minLength: 1, maxLength: 20}
+        is_default: {type: boolean}
+    AddressPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        city: {type: string, minLength: 1, maxLength: 100}
+        street: {type: string, minLength: 1, maxLength: 100}
+        house: {type: string, minLength: 1, maxLength: 20}
+        zip_code: {type: string, minLength: 1, maxLength: 20}
+        is_default: {type: boolean}
+    CartItemCreate:
+      type: object
+      additionalProperties: false
+      required: [product_id, quantity]
+      properties:
+        product_id: {$ref: '#/components/schemas/Id'}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+    QuantityPatch:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity: {$ref: '#/components/schemas/Quantity'}
+    CartItem:
+      type: object
+      additionalProperties: false
+      required: [product_id, seller_id, name, quantity, unit_price, line_amount]
+      properties:
+        product_id: {$ref: '#/components/schemas/Id'}
+        seller_id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        unit_price: {$ref: '#/components/schemas/Price'}
+        line_amount: {$ref: '#/components/schemas/Money'}
+    Cart:
+      type: object
+      additionalProperties: false
+      required: [id, status, items, currency, total_amount]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        status: {type: string, const: draft}
+        items: {type: array, items: {$ref: '#/components/schemas/CartItem'}}
+        currency: {type: string, const: RUB}
+        total_amount: {$ref: '#/components/schemas/Money'}
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [cart_id, address_id]
+      properties:
+        cart_id: {$ref: '#/components/schemas/Id'}
+        address_id: {$ref: '#/components/schemas/Id'}
+    CheckoutResult:
+      type: object
+      additionalProperties: false
+      required: [orders]
+      properties:
+        orders: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Order'}}
+    OrderItem:
+      type: object
+      additionalProperties: false
+      required: [product_id, name, quantity, price_at_purchase, line_amount]
+      properties:
+        product_id: {$ref: '#/components/schemas/Id'}
+        name: {type: string, minLength: 1}
+        quantity: {$ref: '#/components/schemas/Quantity'}
+        price_at_purchase: {$ref: '#/components/schemas/Price'}
+        line_amount: {$ref: '#/components/schemas/Money'}
+    Order:
+      type: object
+      additionalProperties: false
+      required: [id, buyer_id, seller_id, address, status, items, total_amount, currency, created_at, checked_out_at, payment_expires_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        buyer_id: {$ref: '#/components/schemas/Id'}
+        seller_id: {$ref: '#/components/schemas/Id'}
+        address: {$ref: '#/components/schemas/Address'}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        items: {type: array, minItems: 1, items: {$ref: '#/components/schemas/OrderItem'}}
+        total_amount: {$ref: '#/components/schemas/Money'}
+        currency: {type: string, const: RUB}
+        created_at: {type: string, format: date-time, description: Может сохранять время создания draft в single-seller ветке}
+        checked_out_at: {type: string, format: date-time, readOnly: true}
+        payment_expires_at: {type: string, format: date-time, readOnly: true}
+    OrderStatusPatch:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: {type: string, enum: [shipped, delivered, cancelled]}
+    PaymentLink:
+      type: object
+      additionalProperties: false
+      required: [order_id, payment_url, expires_at]
+      properties:
+        order_id: {$ref: '#/components/schemas/Id'}
+        payment_url: {type: string, format: uri}
+        expires_at: {type: string, format: date-time}
+    PaymentCallback:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          pattern: '^[A-Za-z0-9+/]+={0,2}$'
+          description: Неподписанный стандартный base64 JSON, НЕ JWT; формат вложенных полей проверяет сервер
+          contentEncoding: base64
+          contentMediaType: application/json
+          contentSchema: {$ref: '#/components/schemas/MockBankResult'}
+    MockBankResult:
+      type: object
+      additionalProperties: false
+      required: [order_id, amount, success]
+      properties:
+        order_id: {$ref: '#/components/schemas/Id'}
+        amount: {$ref: '#/components/schemas/Money'}
+        success: {type: boolean}
+    Review:
+      type: object
+      additionalProperties: false
+      required: [id, product_id, author_id, rating, comment, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        product_id: {$ref: '#/components/schemas/Id'}
+        author_id: {$ref: '#/components/schemas/Id'}
+        rating: {type: integer, minimum: 1, maximum: 5}
+        comment: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+    ReviewCreate:
+      type: object
+      additionalProperties: false
+      required: [product_id, rating]
+      properties:
+        product_id: {$ref: '#/components/schemas/Id'}
+        rating: {type: integer, minimum: 1, maximum: 5}
+        comment: {type: [string, 'null'], maxLength: 5000}
+    ReviewPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        rating: {type: integer, minimum: 1, maximum: 5}
+        comment: {type: [string, 'null'], maxLength: 5000}
+    SellerStatistics:
+      type: object
+      additionalProperties: false
+      required: [total_orders, total_revenue, avg_order_value, top_product_name]
+      properties:
+        total_orders: {$ref: '#/components/schemas/Count'}
+        total_revenue: {$ref: '#/components/schemas/Money'}
+        avg_order_value: {$ref: '#/components/schemas/Money'}
+        top_product_name: {type: [string, 'null']}
+    PlatformReport:
+      type: object
+      additionalProperties: false
+      required: [total_users, total_sellers, total_products, total_orders, total_revenue, total_reviews, users_by_role, orders_by_status, top_products]
+      properties:
+        total_users: {$ref: '#/components/schemas/Count'}
+        total_sellers: {$ref: '#/components/schemas/Count'}
+        total_products: {$ref: '#/components/schemas/Count'}
+        total_orders: {$ref: '#/components/schemas/Count'}
+        total_revenue: {$ref: '#/components/schemas/Money'}
+        total_reviews: {$ref: '#/components/schemas/Count'}
+        users_by_role:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, count]
+            properties: {role: {$ref: '#/components/schemas/UserRole'}, count: {$ref: '#/components/schemas/Count'}}
+        orders_by_status:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [status, count]
+            properties: {status: {$ref: '#/components/schemas/OrderStatus'}, count: {$ref: '#/components/schemas/Count'}}
+        top_products:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [product_id, name, revenue, units_sold]
+            properties:
+              product_id: {$ref: '#/components/schemas/Id'}
+              name: {type: string}
+              revenue: {$ref: '#/components/schemas/Money'}
+              units_sold: {$ref: '#/components/schemas/Count'}
+    OrderDynamicsPoint:
+      type: object
+      additionalProperties: false
+      required: [period_start, orders_count, revenue]
+      properties:
+        period_start: {type: string, format: date-time}
+        orders_count: {$ref: '#/components/schemas/Count'}
+        revenue: {$ref: '#/components/schemas/Money'}
+    CategorySales:
+      type: object
+      additionalProperties: false
+      required: [category_id, category_name, orders_count, units_sold, revenue]
+      properties:
+        category_id: {$ref: '#/components/schemas/Id'}
+        category_name: {type: string}
+        orders_count: {$ref: '#/components/schemas/Count'}
+        units_sold: {$ref: '#/components/schemas/Count'}
+        revenue: {$ref: '#/components/schemas/Money'}
+    CategoryPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Category'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    ProductPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PublicProduct'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    ManagedProductPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ManagedProduct'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    PriceHistoryPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/PriceHistoryEntry'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    AddressPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Address'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    UserPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/User'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    OrderPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    ReviewPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Review'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    OrderDynamicsPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OrderDynamicsPoint'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    CategorySalesPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, has_more]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/CategorySales'}}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        has_more: {type: boolean}
+    Problem:
+      type: object
+      description: RFC 9457; code — стабильный прикладной идентификатор, detail не предназначен для машинного разбора
+      required: [type, title, status, detail, code]
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string, minLength: 1}
+        status: {type: integer, minimum: 400, maximum: 599}
+        detail: {type: string, minLength: 1}
+        instance: {type: string, format: uri-reference}
+        code: {type: string, pattern: '^[a-z][a-z0-9_]*$'}
+        errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, code, message]
+            properties:
+              field: {type: string, description: JSON Pointer поля запроса}
+              code: {type: string}
+              message: {type: string}
+  examples:
+    Buyer:
+      value: {id: 1, email: buyer@example.test, full_name: Учебный покупатель, phone: null, role: buyer, created_at: '2026-10-01T10:00:00Z'}
+    Seller:
+      value: {id: 10, company_name: Учебная компания, description: Демонстрационный продавец, rating: null, created_at: '2026-10-01T10:00:00Z'}
+    Phone:
+      value: {id: 101, seller_id: 10, name: Смартфон, description: Учебный товар, price: '3500.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 10, created_at: '2026-10-01T10:00:00Z'}
+    Case:
+      value: {id: 202, seller_id: 20, name: Чехол, description: Учебный аксессуар, price: '300.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 20, created_at: '2026-10-01T10:00:00Z'}
+    ManagedPhone:
+      value: {id: 101, seller_id: 10, name: Смартфон, description: Учебный товар, price: '5000.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 10, stock_quantity: 10, reserved_quantity: 0, created_at: '2026-10-01T10:00:00Z'}
+    UpdatedManagedPhone:
+      value: {id: 101, seller_id: 10, name: Смартфон, description: Учебный товар, price: '3500.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 10, stock_quantity: 10, reserved_quantity: 0, created_at: '2026-10-01T10:00:00Z'}
+    CheckoutCatalog:
+      value:
+        items:
+          - {id: 101, seller_id: 10, name: Смартфон, description: Учебный товар, price: '3500.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 10, created_at: '2026-10-01T10:00:00Z'}
+          - {id: 202, seller_id: 20, name: Чехол, description: Учебный аксессуар, price: '300.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 20, created_at: '2026-10-01T10:00:00Z'}
+        page: 1
+        limit: 20
+        has_more: false
+    Address:
+      value: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
+    PhoneCartItem:
+      value: {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
+    CaseCartItem:
+      value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00'}
+    ReadyCart:
+      value:
+        id: 700
+        status: draft
+        currency: RUB
+        total_amount: '4400.00'
+        items:
+          - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
+          - {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00'}
+    PendingPhoneOrder:
+      value: &pending_phone_order
+        id: 9001
+        buyer_id: 1
+        seller_id: 10
+        address: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
+        status: pending
+        total_amount: '3500.00'
+        currency: RUB
+        created_at: '2026-10-13T12:00:00Z'
+        checked_out_at: '2026-10-13T12:00:00Z'
+        payment_expires_at: '2026-10-13T12:02:00Z'
+        items: [{product_id: 101, name: Смартфон, quantity: 1, price_at_purchase: '3500.00', line_amount: '3500.00'}]
+    PendingCaseOrder:
+      value: &pending_case_order
+        id: 9002
+        buyer_id: 1
+        seller_id: 20
+        address: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
+        status: pending
+        total_amount: '900.00'
+        currency: RUB
+        created_at: '2026-10-13T12:00:00Z'
+        checked_out_at: '2026-10-13T12:00:00Z'
+        payment_expires_at: '2026-10-13T12:02:00Z'
+        items: [{product_id: 202, name: Чехол, quantity: 3, price_at_purchase: '300.00', line_amount: '900.00'}]
+    PaidPhoneOrder:
+      value:
+        id: 9001
+        buyer_id: 1
+        seller_id: 10
+        address: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
+        status: paid
+        total_amount: '3500.00'
+        currency: RUB
+        created_at: '2026-10-13T12:00:00Z'
+        checked_out_at: '2026-10-13T12:00:00Z'
+        payment_expires_at: '2026-10-13T12:02:00Z'
+        items: [{product_id: 101, name: Смартфон, quantity: 1, price_at_purchase: '3500.00', line_amount: '3500.00'}]
+    PaidCaseOrder:
+      value:
+        id: 9002
+        buyer_id: 1
+        seller_id: 20
+        address: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
+        status: paid
+        total_amount: '900.00'
+        currency: RUB
+        created_at: '2026-10-13T12:00:00Z'
+        checked_out_at: '2026-10-13T12:00:00Z'
+        payment_expires_at: '2026-10-13T12:02:00Z'
+        items: [{product_id: 202, name: Чехол, quantity: 3, price_at_purchase: '300.00', line_amount: '900.00'}]
+    TwoSellerCheckout:
+      value:
+        orders: [*pending_phone_order, *pending_case_order]
+    Review:
+      value: {id: 601, product_id: 101, author_id: 1, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}
+    BadRequest:
+      value: {type: 'https://marketplace.example.test/problems/invalid-request', title: Некорректный запрос, status: 400, detail: 'Некорректный JSON, параметр или обязательный заголовок.', code: invalid_request}
+    Unauthorized:
+      value: {type: 'https://marketplace.example.test/problems/unauthorized', title: Требуется авторизация, status: 401, detail: 'Токен отсутствует, недействителен, истёк или отозван.', code: unauthorized}
+    Forbidden:
+      value: {type: 'https://marketplace.example.test/problems/forbidden', title: Доступ запрещён, status: 403, detail: Недостаточная роль или чужой ресурс., code: forbidden}
+    NotFound:
+      value: {type: 'https://marketplace.example.test/problems/not-found', title: Ресурс не найден, status: 404, detail: Запрошенный ресурс отсутствует., code: resource_not_found}
+    Conflict:
+      value: {type: 'https://marketplace.example.test/problems/conflict', title: Конфликт состояния, status: 409, detail: Запрос конфликтует с текущим состоянием или уникальностью., code: resource_conflict}
+    Validation:
+      value:
+        type: https://marketplace.example.test/problems/validation
+        title: Неверные поля запроса
+        status: 422
+        detail: Переданы недопустимые значения.
+        code: validation_failed
+        errors: [{field: /rating, code: range, message: Оценка должна быть от 1 до 5.}]
+    InsufficientStock:
+      value: {type: 'https://marketplace.example.test/problems/insufficient-stock', title: Недостаточный остаток, status: 409, detail: Не хватает товара 202; оформление полностью отклонено., code: insufficient_stock}
+    KeyMismatch:
+      value: {type: 'https://marketplace.example.test/problems/idempotency-key-reused', title: Ключ использован для другого запроса, status: 409, detail: Повторите исходный payload или используйте новый key., code: idempotency_key_reused}
+    CheckoutInProgress:
+      value: {type: 'https://marketplace.example.test/problems/checkout-in-progress', title: Оформление ещё выполняется, status: 409, detail: Повторите тот же запрос позднее., code: checkout_in_progress}
+    InvalidTransition:
+      value: {type: 'https://marketplace.example.test/problems/order-transition', title: Недопустимый переход заказа, status: 409, detail: Заказ уже отправлен или исходный статус не допускает действие., code: order_transition_invalid}
+    PaymentExpired:
+      value: {type: 'https://marketplace.example.test/problems/payment-expired', title: Срок оплаты истёк, status: 410, detail: Pending-заказ больше нельзя оплатить., code: payment_expired}
+    StaleProduct:
+      value: {type: 'https://marketplace.example.test/problems/stale-product', title: Версия товара устарела, status: 412, detail: Прочитайте актуальное managed-представление и повторно оцените изменение., code: product_version_mismatch}
+    MissingIfMatch:
+      value: {type: 'https://marketplace.example.test/problems/precondition-required', title: Требуется условие изменения, status: 428, detail: Получите ETag товара и передайте If-Match., code: if_match_required}
+  responses:
+    NoContent:
+      description: Операция завершена или callback подтверждён; тела нет
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+    UserUpdated:
+      description: Актуальный пользователь без password_hash
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/User'}
+          examples:
+            buyer: {$ref: '#/components/examples/Buyer'}
+    SellerDetails:
+      description: Профиль компании без персональных контактов
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Seller'}
+          examples:
+            seller: {$ref: '#/components/examples/Seller'}
+    ManagedProductList:
+      description: Страница активных товаров с полным stock/reserve
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ManagedProductPage'}
+          examples:
+            empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+    ManagedProductDetails:
+      description: Актуальный товар; ETag соответствует этой полной репрезентации
+      headers:
+        ETag: {$ref: '#/components/headers/ProductETag'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ManagedProduct'}
+          examples:
+            current: {$ref: '#/components/examples/ManagedPhone'}
+    ManagedProductUpdated:
+      description: Обновлённый товар с новым ETag
+      headers:
+        ETag: {$ref: '#/components/headers/UpdatedProductETag'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ManagedProduct'}
+          examples:
+            priceAndCategories: {$ref: '#/components/examples/UpdatedManagedPhone'}
+    AddressDetails:
+      description: Собственный адрес покупателя
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Address'}
+          examples:
+            defaultAddress: {$ref: '#/components/examples/Address'}
+    OrderDetails:
+      description: Доступный актору заказ с позициями
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Order'}
+          examples:
+            pendingPhone: {$ref: '#/components/examples/PendingPhoneOrder'}
+            pendingCase: {$ref: '#/components/examples/PendingCaseOrder'}
+            paidPhone: {$ref: '#/components/examples/PaidPhoneOrder'}
+            paidCase: {$ref: '#/components/examples/PaidCaseOrder'}
+    OrderList:
+      description: Страница доступных актору оформленных заказов
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/OrderPage'}
+          examples:
+            pending: {value: {items: [*pending_phone_order, *pending_case_order], page: 1, limit: 20, has_more: false}}
+            empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+    ReviewList:
+      description: Страница отзывов без контактов авторов
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ReviewPage'}
+          examples:
+            empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
+            deliveredReview: {value: {items: [{id: 601, product_id: 101, author_id: 1, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}], page: 1, limit: 20, has_more: false}}
+    ReviewDetails:
+      description: Отзыв покупателя
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Review'}
+          examples:
+            review: {$ref: '#/components/examples/Review'}
+    BadRequest:
+      description: Некорректный JSON, ID/query или обязательный Idempotency-Key
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            invalidRequest: {$ref: '#/components/examples/BadRequest'}
+    Unauthorized:
+      description: Токен отсутствует/недействителен/истёк/отозван; при выдаче токена — неверные credentials
+      headers:
+        WWW-Authenticate: {description: Bearer challenge защищённого API, schema: {type: string}, example: 'Bearer realm="marketplace"'}
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            unauthorized: {$ref: '#/components/examples/Unauthorized'}
+    Forbidden:
+      description: Действующий пользователь не имеет роли/владения
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            forbidden: {$ref: '#/components/examples/Forbidden'}
+    NotFound:
+      description: Индивидуальный ресурс отсутствует; cart_not_found для отсутствующего draft
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            notFound: {$ref: '#/components/examples/NotFound'}
+            missingCart: {value: {type: 'https://marketplace.example.test/problems/cart-not-found', title: Корзина отсутствует, status: 404, detail: У покупателя нет draft-заказа., code: cart_not_found}}
+    Conflict:
+      description: 'Конфликт состояния/уникальности: resource_conflict, email_exists, seller_profile_exists, category_exists, cart_item_exists, stock_below_reserved, resource_in_use'
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            conflict: {$ref: '#/components/examples/Conflict'}
+            stockBelowReserved: {value: {type: 'https://marketplace.example.test/problems/stock-below-reserved', title: Остаток меньше резерва, status: 409, detail: Абсолютный stock нельзя установить ниже актуального reserved_quantity., code: stock_below_reserved}}
+    CheckoutConflict:
+      description: Не хватает stock, empty draft, payload mismatch или checkout ещё в работе
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            insufficientStock: {$ref: '#/components/examples/InsufficientStock'}
+            keyMismatch: {$ref: '#/components/examples/KeyMismatch'}
+            inProgress: {$ref: '#/components/examples/CheckoutInProgress'}
+            emptyCart: {value: {type: 'https://marketplace.example.test/problems/cart-empty', title: Корзина пуста, status: 409, detail: Нельзя оформить draft без позиций., code: cart_empty}}
+    OrderConflict:
+      description: Текущий статус не допускает действие, в том числе повторную отгрузку
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            invalidTransition: {$ref: '#/components/examples/InvalidTransition'}
+    PaymentExpired:
+      description: Окно оплаты истекло; worker освобождает reserve при отмене, callback не оплачивает заказ
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            paymentExpired: {$ref: '#/components/examples/PaymentExpired'}
+    PreconditionFailed:
+      description: Сильный If-Match не совпадает с текущей версией товара; изменений нет
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            staleProduct: {$ref: '#/components/examples/StaleProduct'}
+    PreconditionRequired:
+      description: If-Match отсутствует; изменений нет, ответ не кэшируется
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            missingIfMatch: {$ref: '#/components/examples/MissingIfMatch'}
+    UnsupportedMediaType:
+      description: Content-Type не поддерживается; для PATCH нужен application/merge-patch+json
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            unsupportedMediaType: {value: {type: 'https://marketplace.example.test/problems/unsupported-media-type', title: Неподдерживаемый Content-Type, status: 415, detail: Используйте указанный в операции media type., code: unsupported_media_type}}
+    UnprocessableContent:
+      description: JSON разобран, но поля/значения/ссылки недопустимы; code validation_failed или invalid_reference
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            validation: {$ref: '#/components/examples/Validation'}
+    PaymentRejected:
+      description: Банк отклонил платёж или amount не совпадает с total_amount; заказ не становится paid
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            declined: {value: {type: 'https://marketplace.example.test/problems/payment-declined', title: Платёж отклонён, status: 422, detail: Учебный банк вернул success=false., code: payment_declined}}
+            amountMismatch: {value: {type: 'https://marketplace.example.test/problems/payment-amount-mismatch', title: Сумма не совпадает, status: 422, detail: amount не равен total_amount заказа., code: payment_amount_mismatch}}
+    ReviewForbidden:
+      description: Нет роли buyer или товар не куплен в собственном delivered-заказе
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            forbidden: {$ref: '#/components/examples/Forbidden'}
+            notEligible: {value: {type: 'https://marketplace.example.test/problems/review-not-eligible', title: Нет права на отзыв, status: 403, detail: Требуется собственная delivered-покупка активного товара., code: review_not_eligible}}
+    ReviewConflict:
+      description: Покупатель уже оставил отзыв на этот товар; можно PATCH собственного review
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            duplicate: {value: {type: 'https://marketplace.example.test/problems/review-exists', title: Отзыв уже существует, status: 409, detail: Найдите собственный отзыв и отредактируйте его., code: review_exists}}
+    InternalError:
+      description: Неожиданная серверная ошибка без SQL/stack trace/секретов в ответе
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            internalError: {value: {type: 'https://marketplace.example.test/problems/internal-error', title: Внутренняя ошибка, status: 500, detail: Запрос не удалось завершить; сообщите идентификатор обращения., code: internal_error}}
