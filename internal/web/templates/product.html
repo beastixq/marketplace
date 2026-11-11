@@ -74,6 +74,7 @@
         </div>
     </form>
     <form method="POST" action="/admin/products/{{.Product.ID}}/categories" style="margin-bottom: 1rem;">
+    <input type="hidden" name="etag" value="{{.ETag}}">
         <details class="category-picker" open>
             <summary>Change Categories</summary>
             <div class="category-picker__body">
@@ -111,6 +112,7 @@
         <button type="submit" class="btn btn--primary btn--sm" style="margin-top: 0.75rem;">Save Categories</button>
     </form>
     <form method="POST" action="/admin/products/{{.Product.ID}}/delete" style="display: inline;">
+    <input type="hidden" name="etag" value="{{.ETag}}">
         <button type="submit" class="btn btn--danger btn--sm" onclick="return confirm('Delete this product?')">Delete Product (Admin)</button>
     </form>
 </div>

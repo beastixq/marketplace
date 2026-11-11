@@ -7,14 +7,10 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/shopspring/decimal"
+	api "github.com/beastixq/marketplace/internal/api/v2"
 )
 
-type mockPaymentPayload struct {
-	OrderID int64           `json:"order_id"`
-	Amount  decimal.Decimal `json:"amount"`
-	Success bool            `json:"success"`
-}
+type mockPaymentPayload = api.MockBankResult
 
 func decodeMockPaymentToken(token string) (mockPaymentPayload, error) {
 	raw, err := base64.URLEncoding.DecodeString(token)
@@ -37,18 +33,23 @@ func encodeMockPaymentToken(payload mockPaymentPayload) (string, error) {
 }
 
 func (wh *WebHandler) MockBankPaymentPage(w http.ResponseWriter, r *http.Request) {
+	user, sessionErr := wh.userFromCookie(r)
+	if sessionErr != nil {
+		apiError(w, sessionErr)
+		return
+	}
 	token := r.URL.Query().Get("token")
 	payload, err := decodeMockPaymentToken(token)
 	if token == "" || err != nil {
 		wh.render(w, "payment", map[string]any{
-			"User":  wh.userFromCookie(r),
+			"User":  user,
 			"Error": "Invalid payment token",
 		})
 		return
 	}
 
 	wh.render(w, "payment", map[string]any{
-		"User":    wh.userFromCookie(r),
+		"User":    user,
 		"Token":   token,
 		"OrderID": payload.OrderID,
 		"Amount":  payload.Amount,
@@ -73,9 +74,18 @@ func (wh *WebHandler) MockBankPaymentSubmit(w http.ResponseWriter, r *http.Reque
 	}
 
 	redirectURL := fmt.Sprintf("/orders/%d", payload.OrderID)
-	if err = wh.paymentService.ProcessOrderPayment(r.Context(), token); err != nil {
+	if err = wh.api(r).ProcessMockBankCallback(r.Context(), api.PaymentCallback{Token: token}); err != nil {
 		http.Redirect(w, r, redirectURL+"?payment=failed&payment_error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, redirectURL+"?payment=success", http.StatusSeeOther)
+	order, err := wh.api(r).GetOrder(r.Context(), payload.OrderID)
+	if err != nil {
+		http.Redirect(w, r, redirectURL+"?payment_error="+url.QueryEscape("Callback accepted; failed to read order: "+err.Error()), http.StatusSeeOther)
+		return
+	}
+	result := "failed"
+	if order.Status == "paid" || order.Status == "shipped" || order.Status == "delivered" {
+		result = "success"
+	}
+	http.Redirect(w, r, redirectURL+"?payment="+result, http.StatusSeeOther)
 }

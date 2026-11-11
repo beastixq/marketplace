@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"time"
@@ -28,7 +29,8 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Addr string `yaml:"addr"`
+	Addr        string `yaml:"addr"`
+	InternalURL string `yaml:"internal_url"`
 }
 
 type DatabaseConfig struct {
@@ -36,11 +38,12 @@ type DatabaseConfig struct {
 }
 
 type RedisConfig struct {
-	Enabled     bool     `yaml:"enabled"`
-	Addr        string   `yaml:"addr"`
-	Password    string   `yaml:"password"`
-	DB          int      `yaml:"db"`
-	DialTimeout Duration `yaml:"dial_timeout"`
+	Enabled          bool     `yaml:"enabled"`
+	Addr             string   `yaml:"addr"`
+	Password         string   `yaml:"password"`
+	DB               int      `yaml:"db"`
+	DialTimeout      Duration `yaml:"dial_timeout"`
+	OperationTimeout Duration `yaml:"operation_timeout"`
 }
 
 type AuthConfig struct {
@@ -123,6 +126,12 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("auth.bcrypt_cost must be in [%d, %d], got %d",
 			bcrypt.MinCost, bcrypt.MaxCost, c.Auth.BcryptCost)
 	}
+	if c.Server.InternalURL != "" {
+		u, err := url.Parse(c.Server.InternalURL)
+		if err != nil || u.Scheme != "http" || (u.Hostname() != "127.0.0.1" && u.Hostname() != "::1" && u.Hostname() != "localhost") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+			return errors.New("server.internal_url must be a fixed HTTP loopback URL")
+		}
+	}
 	if c.Server.Addr == "" {
 		return errors.New("server.addr must be set")
 	}
@@ -168,4 +177,16 @@ func (l LoggingConfig) validate() error {
 		return errors.New("logging: at least one sink must be enabled (file or console)")
 	}
 	return nil
+}
+
+// LoopbackURL is the server-owned address used by the MPA HTTP client.
+func (s ServerConfig) LoopbackURL() string {
+	if s.InternalURL != "" {
+		return s.InternalURL
+	}
+	_, port, err := net.SplitHostPort(s.Addr)
+	if err != nil {
+		return "http://127.0.0.1:8080"
+	}
+	return "http://" + net.JoinHostPort("127.0.0.1", port)
 }

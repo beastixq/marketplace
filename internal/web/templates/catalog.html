@@ -2,6 +2,7 @@
 
 {{define "content"}}
 <h1 style="margin-bottom: 1.5rem;">Catalog</h1>
+{{if .Error}}<div class="alert alert--error">{{.Error}}</div>{{end}}
 
 <div class="filters">
     <form class="filters__form" method="GET" action="/">
@@ -22,7 +23,7 @@
             <select id="category" name="category">
                 <option value="">All</option>
                 {{range .Categories}}
-                <option value="{{.Name}}" {{if eq $.SelectedCategory .Name}}selected{{end}}>{{.Name}}</option>
+                <option value="{{.ID}}" {{if eq $.SelectedCategory (printf "%d" .ID)}}selected{{end}}>{{.Name}}</option>
                 {{end}}
             </select>
         </div>

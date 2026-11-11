@@ -2,49 +2,25 @@ package web
 
 import (
 	"bytes"
-	"context"
+	api "github.com/beastixq/marketplace/internal/api/v2"
+
 	"testing"
 	"time"
 
-	mock_service "github.com/beastixq/marketplace/internal/mocks/service"
 	"github.com/beastixq/marketplace/internal/model"
-	"github.com/beastixq/marketplace/internal/service"
-	"github.com/beastixq/marketplace/internal/testsupport"
+
 	"github.com/shopspring/decimal"
-	"go.uber.org/mock/gomock"
 )
 
 func TestTemplatesParse(t *testing.T) {
-	handler := NewWebHandler(
-		service.ProductService{},
-		service.CategoryService{},
-		service.AuthService{},
-		service.UserService{},
-		service.OrderService{},
-		service.AddressService{},
-		service.SellerService{},
-		service.ReviewService{},
-		service.BackofficeService{},
-		nil,
-	)
+	handler := NewWebHandler(nil)
 	if len(handler.templates) == 0 {
 		t.Fatal("templates: got 0, want parsed templates")
 	}
 }
 
 func TestProductTemplateRendersCurrentUserReview(t *testing.T) {
-	handler := NewWebHandler(
-		service.ProductService{},
-		service.CategoryService{},
-		service.AuthService{},
-		service.UserService{},
-		service.OrderService{},
-		service.AddressService{},
-		service.SellerService{},
-		service.ReviewService{},
-		service.BackofficeService{},
-		nil,
-	)
+	handler := NewWebHandler(nil)
 
 	comment := "good"
 	review := model.Review{
@@ -70,18 +46,7 @@ func TestProductTemplateRendersCurrentUserReview(t *testing.T) {
 }
 
 func TestProductTemplateRendersAdminCategoryPicker(t *testing.T) {
-	handler := NewWebHandler(
-		service.ProductService{},
-		service.CategoryService{},
-		service.AuthService{},
-		service.UserService{},
-		service.OrderService{},
-		service.AddressService{},
-		service.SellerService{},
-		service.ReviewService{},
-		service.BackofficeService{},
-		nil,
-	)
+	handler := NewWebHandler(nil)
 
 	selected := model.Category{ID: 1, Name: "Books"}
 	option := model.Category{ID: 2, Name: "Electronics"}
@@ -107,11 +72,7 @@ func TestProductTemplateRendersAdminCategoryPicker(t *testing.T) {
 }
 
 func TestProductTemplateReviewEligibility(t *testing.T) {
-	handler := NewWebHandler(
-		service.ProductService{}, service.CategoryService{}, service.AuthService{},
-		service.UserService{}, service.OrderService{}, service.AddressService{},
-		service.SellerService{}, service.ReviewService{}, service.BackofficeService{}, nil,
-	)
+	handler := NewWebHandler(nil)
 	tCases := []struct {
 		name       string
 		user       *userInfo
@@ -146,18 +107,7 @@ func TestProductTemplateReviewEligibility(t *testing.T) {
 }
 
 func TestProfileTemplateRendersPasswordForm(t *testing.T) {
-	handler := NewWebHandler(
-		service.ProductService{},
-		service.CategoryService{},
-		service.AuthService{},
-		service.UserService{},
-		service.OrderService{},
-		service.AddressService{},
-		service.SellerService{},
-		service.ReviewService{},
-		service.BackofficeService{},
-		nil,
-	)
+	handler := NewWebHandler(nil)
 
 	var out bytes.Buffer
 	if err := handler.templates["profile"].ExecuteTemplate(&out, "layout", map[string]any{
@@ -171,109 +121,24 @@ func TestProfileTemplateRendersPasswordForm(t *testing.T) {
 	}
 }
 
-func TestBuildCartDisplayUsesCurrentProductPrice(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	productRepo := mock_service.NewMockProductRepo(ctrl)
-
-	productRepo.EXPECT().
-		GetProductByID(gomock.Any(), int64(10)).
-		Return(model.Product{
-			ID:    10,
-			Name:  "Updated product",
-			Price: decimal.NewFromInt(150),
-		}, nil)
-
-	handler := &WebHandler{
-		productService: service.NewProductService(productRepo, nil, nil, testsupport.PassThroughTxManager{}),
-	}
-	items := []model.OrderItem{{
-		ID:              1,
-		ProductID:       10,
-		Quantity:        2,
-		PriceAtPurchase: decimal.NewFromInt(100),
-	}}
-
-	displayItems, total, hasDeletedItems := handler.buildCartDisplay(context.Background(), items)
-
-	if len(displayItems) != 1 {
-		t.Fatalf("display item count: got %d, want 1", len(displayItems))
-	}
-	if !displayItems[0].UnitPrice.Equal(decimal.NewFromInt(150)) {
-		t.Fatalf("unit price: got %s, want 150", displayItems[0].UnitPrice)
-	}
-	if !total.Equal(decimal.NewFromInt(300)) {
-		t.Fatalf("cart total: got %s, want 300", total)
-	}
-	if hasDeletedItems {
-		t.Fatal("hasDeletedItems: got true, want false")
+func TestCartItemsUseAuthoritativeCurrentAmounts(t *testing.T) {
+	items := cartItems([]api.CartItem{{ProductID: 10, Quantity: 2, UnitPrice: "150.00", LineAmount: "300.00"}})
+	if len(items) != 1 || !items[0].UnitPrice.Equal(decimal.NewFromInt(150)) || items[0].TotalPrice != "300.00" {
+		t.Fatalf("items=%+v", items)
 	}
 }
 
-func TestBuildCartDisplayMarksDeletedProducts(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	productRepo := mock_service.NewMockProductRepo(ctrl)
-	deletedAt := time.Now()
-
-	productRepo.EXPECT().
-		GetProductByID(gomock.Any(), int64(10)).
-		Return(model.Product{
-			ID:        10,
-			Name:      "Deleted product",
-			Price:     decimal.NewFromInt(150),
-			DeletedAt: &deletedAt,
-		}, nil)
-
-	handler := &WebHandler{
-		productService: service.NewProductService(productRepo, nil, nil, testsupport.PassThroughTxManager{}),
-	}
-	items := []model.OrderItem{{
-		ID:              1,
-		ProductID:       10,
-		Quantity:        1,
-		PriceAtPurchase: decimal.NewFromInt(100),
-	}}
-
-	displayItems, _, hasDeletedItems := handler.buildCartDisplay(context.Background(), items)
-
-	if !hasDeletedItems {
-		t.Fatal("hasDeletedItems: got false, want true")
-	}
-	if displayItems[0].DeletedAt == nil {
-		t.Fatal("DeletedAt: got nil, want timestamp")
+func TestCartItemsPreserveDeletionTimestamp(t *testing.T) {
+	now := time.Now()
+	items := cartItems([]api.CartItem{{ProductID: 10, Quantity: 1, UnitPrice: "150.00", LineAmount: "150.00", DeletedAt: &now}})
+	if len(items) != 1 || items[0].DeletedAt == nil || !items[0].DeletedAt.Equal(now) {
+		t.Fatalf("items=%+v", items)
 	}
 }
 
-func TestBuildOrderItemsDisplayUsesSnapshotPrice(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	productRepo := mock_service.NewMockProductRepo(ctrl)
-
-	productRepo.EXPECT().
-		GetProductByID(gomock.Any(), int64(10)).
-		Return(model.Product{
-			ID:    10,
-			Name:  "Updated product",
-			Price: decimal.NewFromInt(150),
-		}, nil)
-
-	handler := &WebHandler{
-		productService: service.NewProductService(productRepo, nil, nil, testsupport.PassThroughTxManager{}),
-	}
-	items := []model.OrderItem{{
-		ID:              1,
-		ProductID:       10,
-		Quantity:        2,
-		PriceAtPurchase: decimal.NewFromInt(100),
-	}}
-
-	displayItems := handler.buildOrderItemsDisplay(context.Background(), items)
-
-	if len(displayItems) != 1 {
-		t.Fatalf("display item count: got %d, want 1", len(displayItems))
-	}
-	if !displayItems[0].UnitPrice.Equal(decimal.NewFromInt(100)) {
-		t.Fatalf("unit price: got %s, want 100", displayItems[0].UnitPrice)
-	}
-	if displayItems[0].TotalPrice != "200" {
-		t.Fatalf("total price: got %s, want 200", displayItems[0].TotalPrice)
+func TestOrderItemsUseSnapshotPrice(t *testing.T) {
+	items := orderItems([]api.OrderItem{{ProductID: 10, Quantity: 2, PriceAtPurchase: "100.00", LineAmount: "200.00"}})
+	if len(items) != 1 || !items[0].UnitPrice.Equal(decimal.NewFromInt(100)) || items[0].TotalPrice != "200.00" {
+		t.Fatalf("items=%+v", items)
 	}
 }

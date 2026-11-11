@@ -7,6 +7,17 @@
 <div class="alert alert--error">{{.Error}}</div>
 {{end}}
 
+{{if .CheckoutRetry}}
+<form method="POST" action="/cart/checkout" class="form-card">
+ <input type="hidden" name="cart_id" value="{{.CheckoutCartID}}">
+ <input type="hidden" name="key_cart_id" value="{{.CheckoutCartID}}">
+ <input type="hidden" name="idempotency_key" value="{{.CheckoutKey}}">
+ <input type="hidden" name="key_address" value="{{.CheckoutAddressID}}">
+ <div class="form-group"><label for="retry-address">Delivery address ID</label><input id="retry-address" type="number" name="address_id" min="1" value="{{.CheckoutAddressID}}" required></div>
+ <button class="btn btn--primary" type="submit">Retry checkout</button>
+ <a href="/cart">Back to cart</a>
+</form>
+{{end}}
 {{if and .HasCart .Items}}
 <div class="cart-items">
     {{range .Items}}
@@ -17,13 +28,13 @@
             <span class="cart-item__qty" style="color: var(--danger);">deleted {{.DeletedAt.Format "02.01.2006 15:04"}}</span>
             {{end}}
             <span class="cart-item__qty">{{.UnitPrice}} &#8381; &times;</span>
-            <form method="POST" action="/cart/items/{{.ID}}/update" style="display:inline-flex;align-items:center;gap:0.25rem;">
+            <form method="POST" action="/cart/items/{{.ProductID}}/update" style="display:inline-flex;align-items:center;gap:0.25rem;">
                 <input type="number" name="quantity" value="{{.Quantity}}" min="1" style="width:60px;padding:0.25rem 0.4rem;border:1px solid var(--border);border-radius:4px;text-align:center;">
                 <button type="submit" class="btn btn--primary btn--sm">Update</button>
             </form>
             <span class="cart-item__total">= {{.TotalPrice}} &#8381;</span>
         </div>
-        <form method="POST" action="/cart/items/{{.ID}}/remove">
+        <form method="POST" action="/cart/items/{{.ProductID}}/remove">
             <button type="submit" class="btn btn--danger btn--sm">Remove</button>
         </form>
     </div>
@@ -41,6 +52,9 @@
     <div class="alert alert--error">Remove deleted products before checkout.</div>
     {{else}}
     <form method="POST" action="/cart/checkout">
+        <input type="hidden" name="cart_id" value="{{.Cart.ID}}">
+        <input type="hidden" name="key_cart_id" value="{{.Cart.ID}}">
+        <input type="hidden" name="idempotency_key" value="{{.CheckoutKey}}">
         <div class="form-group">
             <label for="address_id">Delivery Address</label>
             <select id="address_id" name="address_id">

@@ -3,132 +3,72 @@ package web
 import (
 	"net/http"
 
-	"github.com/beastixq/marketplace/internal/model"
-	"github.com/beastixq/marketplace/internal/validators"
+	api "github.com/beastixq/marketplace/internal/api/v2"
 )
 
-// --- Auth ---
-
 func (wh *WebHandler) LoginPage(w http.ResponseWriter, r *http.Request) {
-	wh.render(w, "login", map[string]any{
-		"Email": "",
-		"Error": "",
-		"User":  wh.userFromCookie(r),
-	})
+	user, err := wh.userFromCookie(r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	wh.render(w, "login", map[string]any{"User": user, "Email": "", "Error": ""})
 }
-
+func setTokenCookie(w http.ResponseWriter, r *http.Request, token *api.Token) {
+	http.SetCookie(w, &http.Cookie{Name: "token", Value: token.AccessToken, Expires: token.ExpiresAt, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+}
 func (wh *WebHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 	email := r.FormValue("email")
-	password := r.FormValue("password")
-
-	token, err := wh.authService.Login(r.Context(), email, password)
+	token, err := wh.client.IssueToken(r.Context(), api.Credentials{Email: email, Password: r.FormValue("password")})
 	if err != nil {
-		wh.render(w, "login", map[string]any{
-			"Email": email,
-			"Error": "Invalid email or password",
-			"User":  nil,
-		})
+		wh.render(w, "login", map[string]any{"Email": email, "Error": err.Error(), "User": nil})
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "token",
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	setTokenCookie(w, r, token)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
-
 func (wh *WebHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
-	wh.render(w, "register", map[string]any{
-		"Email":    "",
-		"FullName": "",
-		"Phone":    "",
-		"Role":     "buyer",
-		"Error":    "",
-		"User":     wh.userFromCookie(r),
-	})
-}
-
-func (wh *WebHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
-	email := r.FormValue("email")
-	fullName := r.FormValue("full_name")
-	password := r.FormValue("password")
-	phone := r.FormValue("phone")
-	role := r.FormValue("role")
-
-	renderErr := func(msg string) {
-		wh.render(w, "register", map[string]any{
-			"Email":    email,
-			"FullName": fullName,
-			"Phone":    phone,
-			"Role":     role,
-			"Error":    msg,
-			"User":     nil,
-		})
-	}
-
-	if err := validators.ValidateEmail(email); err != nil {
-		renderErr(err.Error())
-		return
-	}
-	if err := validators.ValidateFullName(fullName); err != nil {
-		renderErr(err.Error())
-		return
-	}
-	if err := validators.ValidatePassword(password); err != nil {
-		renderErr(err.Error())
-		return
-	}
-	if phone != "" {
-		if err := validators.ValidatePhone(phone); err != nil {
-			renderErr(err.Error())
-			return
-		}
-	}
-
-	uc := model.UserCreate{
-		Email:    email,
-		FullName: fullName,
-		Password: password,
-		Role:     model.UserRole(role),
-	}
-	if phone != "" {
-		uc.Phone = &phone
-	}
-
-	token, err := wh.authService.Register(r.Context(), uc)
+	user, err := wh.userFromCookie(r)
 	if err != nil {
-		wh.render(w, "register", map[string]any{
-			"Email":    email,
-			"FullName": fullName,
-			"Phone":    phone,
-			"Role":     role,
-			"Error":    "Registration failed: " + err.Error(),
-			"User":     nil,
-		})
+		apiError(w, err)
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "token",
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	wh.render(w, "register", map[string]any{"Email": "", "FullName": "", "Phone": "", "Role": "buyer", "Error": "", "User": user})
+}
+func (wh *WebHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
+	email, name, phone, role := r.FormValue("email"), r.FormValue("full_name"), r.FormValue("phone"), r.FormValue("role")
+	body := api.UserRegistration{Email: email, FullName: name, Role: role, Password: r.FormValue("password"), Phone: optionalString(phone)}
+	renderErr := func(err error) {
+		wh.render(w, "register", map[string]any{"Email": email, "FullName": name, "Phone": phone, "Role": role, "Error": err.Error(), "User": nil})
+	}
+	if _, err := wh.client.RegisterUser(r.Context(), body); err != nil {
+		renderErr(err)
+		return
+	}
+	token, err := wh.client.IssueToken(r.Context(), api.Credentials{Email: email, Password: body.Password})
+	if err != nil {
+		wh.render(w, "login", map[string]any{"Email": email, "Error": "Account created. Sign in: " + err.Error(), "User": nil})
+		return
+	}
+	setTokenCookie(w, r, token)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
-
 func (wh *WebHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     "token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-	})
+	user, err := wh.userFromCookie(r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
+	if user == nil {
+		clearTokenCookie(w, r)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	err = wh.api(r).RevokeCurrentToken(r.Context())
+	clearTokenCookie(w, r)
+	if err != nil {
+		apiError(w, err)
+		return
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

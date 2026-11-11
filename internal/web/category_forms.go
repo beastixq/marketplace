@@ -94,7 +94,7 @@ func (wh *WebHandler) categoryPickerData(r *http.Request, actionPath string, sel
 		opts.Search = &search
 	}
 
-	options, _ := wh.categoryService.GetCategories(r.Context(), opts)
+	options, _, _ := wh.categories(r, opts)
 	selectedIDs := selectedCategoryMap(selected)
 	filtered := make([]model.Category, 0, len(options))
 	for _, option := range options {

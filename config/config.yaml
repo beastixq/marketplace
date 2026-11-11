@@ -15,7 +15,7 @@ redis:
   password: ""
   db: 0
   dial_timeout: "2s"
-  product_ttl: "5m"
+  operation_timeout: "2s"
 
 auth:
   jwt_secret: "dev-secret-change-me"

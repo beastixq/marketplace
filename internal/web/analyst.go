@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"time"
 
+	api "github.com/beastixq/marketplace/internal/api/v2"
+	client "github.com/beastixq/marketplace/internal/apiclient/v2"
 	"github.com/beastixq/marketplace/internal/model"
 )
 
@@ -23,25 +25,40 @@ func (wh *WebHandler) AnalystDashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats, err := wh.backofficeService.GetPlatformStats(r.Context(), user.actor())
+	stats, err := wh.api(r).GetPlatformReport(r.Context())
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		apiError(w, err)
 		return
 	}
-
-	filter, reportOpts, errorMsg := parseAnalystReportOptions(r)
-	var orderDynamics []model.OrderDynamicsPoint
-	var salesByCategory []model.CategorySalesStats
+	filter, opts, errorMsg := parseAnalystReportOptions(r)
+	var orderDynamics []api.OrderDynamicsPoint
+	var salesByCategory []api.CategorySales
+	from, to := time.Time{}, time.Time{}
+	if opts.DateFrom != nil {
+		from = *opts.DateFrom
+	}
+	if opts.DateTo != nil {
+		to = *opts.DateTo
+	}
 	if errorMsg == "" {
-		orderDynamics, err = wh.backofficeService.GetOrderDynamics(r.Context(), user.actor(), reportOpts)
-		if err != nil {
-			errorMsg = err.Error()
+		for page := 1; ; page++ {
+			p, err := wh.api(r).GetOrderDynamicsReport(r.Context(), client.GetOrderDynamicsReportParams{Page: page, Limit: 100, DateFrom: from, DateTo: to, Period: string(opts.Period)})
+			if err != nil {
+				errorMsg = err.Error()
+				break
+			}
+			orderDynamics = append(orderDynamics, p.Items...)
+			if !p.HasMore {
+				break
+			}
 		}
 	}
 	if errorMsg == "" {
-		salesByCategory, err = wh.backofficeService.GetSalesByCategory(r.Context(), user.actor(), reportOpts)
+		p, err := wh.api(r).GetCategorySalesReport(r.Context(), client.GetCategorySalesReportParams{Page: 1, Limit: opts.Limit, DateFrom: from, DateTo: to})
 		if err != nil {
 			errorMsg = err.Error()
+		} else {
+			salesByCategory = p.Items
 		}
 	}
 
@@ -86,7 +103,7 @@ func parseAnalystReportOptions(r *http.Request) (analystReportFilter, model.Repo
 		if err != nil {
 			return filter, model.ReportOptions{}, "Invalid end date"
 		}
-		dateTo = dateTo.AddDate(0, 0, 1).Add(-time.Nanosecond)
+		dateTo = dateTo.AddDate(0, 0, 1)
 		opts.DateTo = &dateTo
 	}
 	if filter.Limit != "" {

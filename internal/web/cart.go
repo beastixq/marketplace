@@ -1,21 +1,15 @@
 package web
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"log"
+	api "github.com/beastixq/marketplace/internal/api/v2"
+	client "github.com/beastixq/marketplace/internal/apiclient/v2"
+	"github.com/beastixq/marketplace/internal/model"
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"net/http"
 	"strconv"
 	"time"
-
-	"github.com/beastixq/marketplace/internal/model"
-	"github.com/beastixq/marketplace/internal/service"
-	"github.com/go-chi/chi/v5"
-	"github.com/shopspring/decimal"
 )
-
-// --- Cart ---
 
 type cartItemDisplay struct {
 	model.OrderItem
@@ -25,223 +19,144 @@ type cartItemDisplay struct {
 	DeletedAt   *time.Time
 }
 
-func (wh *WebHandler) buildOrderItemsDisplay(ctx context.Context, items []model.OrderItem) []cartItemDisplay {
+func cartItems(items []api.CartItem) []cartItemDisplay {
 	display := make([]cartItemDisplay, 0, len(items))
-	for _, item := range items {
-		productName := fmt.Sprintf("Product #%d", item.ProductID)
-		var deletedAt *time.Time
-		if p, err := wh.productService.GetProductByID(ctx, item.ProductID); err == nil {
-			productName = p.Name
-			deletedAt = p.DeletedAt
-		}
-		unitPrice := item.PriceAtPurchase
-		itemTotal := unitPrice.Mul(decimal.NewFromInt(int64(item.Quantity)))
-		display = append(display, cartItemDisplay{
-			OrderItem:   item,
-			ProductName: productName,
-			UnitPrice:   unitPrice,
-			TotalPrice:  itemTotal.String(),
-			DeletedAt:   deletedAt,
-		})
+	for _, v := range items {
+		display = append(display, cartItemDisplay{OrderItem: model.OrderItem{ProductID: v.ProductID, Quantity: int(v.Quantity), PriceAtPurchase: money(v.UnitPrice)}, ProductName: v.Name, UnitPrice: money(v.UnitPrice), TotalPrice: v.LineAmount, DeletedAt: v.DeletedAt})
 	}
 	return display
 }
-
-func (wh *WebHandler) buildCartDisplay(ctx context.Context, items []model.OrderItem) ([]cartItemDisplay, decimal.Decimal, bool) {
+func orderItems(items []api.OrderItem) []cartItemDisplay {
 	display := make([]cartItemDisplay, 0, len(items))
-	total := decimal.Zero
-	hasDeletedItems := false
-	for _, item := range items {
-		productName := fmt.Sprintf("Product #%d", item.ProductID)
-		unitPrice := item.PriceAtPurchase
-		var deletedAt *time.Time
-		if p, err := wh.productService.GetProductByID(ctx, item.ProductID); err == nil {
-			productName = p.Name
-			unitPrice = p.Price
-			deletedAt = p.DeletedAt
-			if deletedAt != nil {
-				hasDeletedItems = true
-			}
-		}
-
-		itemTotal := unitPrice.Mul(decimal.NewFromInt(int64(item.Quantity)))
-		total = total.Add(itemTotal)
-		display = append(display, cartItemDisplay{
-			OrderItem:   item,
-			ProductName: productName,
-			UnitPrice:   unitPrice,
-			TotalPrice:  itemTotal.String(),
-			DeletedAt:   deletedAt,
-		})
+	for _, v := range items {
+		display = append(display, cartItemDisplay{OrderItem: model.OrderItem{ProductID: v.ProductID, Quantity: int(v.Quantity), PriceAtPurchase: money(v.PriceAtPurchase)}, ProductName: v.Name, UnitPrice: money(v.PriceAtPurchase), TotalPrice: v.LineAmount})
 	}
-	return display, total, hasDeletedItems
+	return display
 }
-
+func checkoutKey() string { return uuid.NewString() }
 func (wh *WebHandler) Cart(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
+	user := wh.requireRole(w, r, "buyer")
 	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	if user.Role == "seller" {
-		http.Redirect(w, r, "/seller", http.StatusSeeOther)
+	cart, err := wh.api(r).GetCurrentCart(r.Context())
+	if err != nil {
+		var p *client.Error
+		if !isAPIError(err, http.StatusNotFound, &p) {
+			apiError(w, err)
+			return
+		}
+		wh.render(w, "cart", map[string]any{"User": user, "Error": r.URL.Query().Get("error"), "HasCart": false})
 		return
 	}
-
-	actor := user.actor()
-	cart, err := wh.orderService.GetCart(r.Context(), actor)
-	var items []model.OrderItem
-	if err == nil {
-		items, _ = wh.orderService.GetOrderItemsByOrderID(r.Context(), actor, cart.ID)
+	var addresses []api.Address
+	for page := 1; ; page++ {
+		p, err := wh.api(r).ListCurrentAddresses(r.Context(), client.ListCurrentAddressesParams{Page: page, Limit: 100})
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		addresses = append(addresses, p.Items...)
+		if !p.HasMore {
+			break
+		}
 	}
 
-	addresses, _ := wh.addressService.GetAddressesByUserID(r.Context(), actor)
-	displayItems, cartTotal, hasDeletedItems := wh.buildCartDisplay(r.Context(), items)
-
-	wh.render(w, "cart", map[string]any{
-		"User":            user,
-		"Cart":            cart,
-		"Items":           displayItems,
-		"CartTotal":       cartTotal.String(),
-		"HasCart":         err == nil,
-		"Addresses":       addresses,
-		"Error":           "",
-		"HasDeletedItems": hasDeletedItems,
-	})
+	deleted := false
+	for _, v := range cart.Items {
+		if v.DeletedAt != nil {
+			deleted = true
+		}
+	}
+	wh.render(w, "cart", map[string]any{"User": user, "Cart": cart, "Items": cartItems(cart.Items), "CartTotal": cart.TotalAmount, "HasCart": true, "Addresses": addresses, "Error": r.URL.Query().Get("error"), "HasDeletedItems": deleted, "CheckoutKey": checkoutKey()})
 }
-
 func (wh *WebHandler) CartAdd(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer") == nil {
 		return
 	}
-	if user.Role == "seller" {
-		http.Redirect(w, r, "/seller", http.StatusSeeOther)
-		return
-	}
-
-	productIDStr := r.FormValue("product_id")
-	productID, err := strconv.ParseInt(productIDStr, 10, 64)
+	id, err := strconv.ParseInt(r.FormValue("product_id"), 10, 64)
 	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Error(w, "Invalid product ID", http.StatusBadRequest)
 		return
 	}
-
-	quantityStr := r.FormValue("quantity")
-	quantity, err := strconv.Atoi(quantityStr)
-	if err != nil || quantity < 1 {
-		quantity = 1
+	qty, err := strconv.ParseInt(r.FormValue("quantity"), 10, 64)
+	if err != nil {
+		http.Error(w, "Invalid quantity", http.StatusBadRequest)
+		return
 	}
-
-	if err = wh.orderService.AddItemToCart(r.Context(), user.actor(), productID, quantity); err != nil {
-		if errors.Is(err, service.ErrProductAlreadyInCart) {
-			http.Redirect(w, r, fmt.Sprintf("/products/%d?notice=already-in-cart", productID), http.StatusSeeOther)
-			return
-		}
-		if errors.Is(err, service.ErrProductDeleted) {
-			http.Redirect(w, r, fmt.Sprintf("/products/%d?notice=product-deleted", productID), http.StatusSeeOther)
-			return
-		}
-		log.Printf("CartAdd error: %v", err)
+	_, err = wh.api(r).CreateCartItem(r.Context(), api.CartItemCreate{ProductID: id, Quantity: qty})
+	path := "/products/" + strconv.FormatInt(id, 10)
+	if err != nil {
+		redirectMessage(w, r, path, "review_error", err.Error())
+		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/products/%d?notice=added-to-cart", productID), http.StatusSeeOther)
+	redirectMessage(w, r, path, "notice", "added-to-cart")
 }
-
 func (wh *WebHandler) CartRemoveItem(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer") == nil {
 		return
 	}
-	if user.Role == "seller" {
-		http.Redirect(w, r, "/seller", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/cart", http.StatusSeeOther)
+	if err := wh.api(r).DeleteCartItem(r.Context(), id); err != nil {
+		redirectMessage(w, r, "/cart", "error", err.Error())
 		return
 	}
-
-	_ = wh.orderService.DeleteCartItem(r.Context(), user.actor(), id)
 	http.Redirect(w, r, "/cart", http.StatusSeeOther)
 }
-
 func (wh *WebHandler) CartUpdateQuantity(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer") == nil {
 		return
 	}
-	if user.Role == "seller" {
-		http.Redirect(w, r, "/seller", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	idStr := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	qty, err := strconv.ParseInt(r.FormValue("quantity"), 10, 64)
 	if err != nil {
-		http.Redirect(w, r, "/cart", http.StatusSeeOther)
+		redirectMessage(w, r, "/cart", "error", "Invalid quantity")
 		return
 	}
-
-	quantityStr := r.FormValue("quantity")
-	quantity, err := strconv.Atoi(quantityStr)
-	if err != nil || quantity < 1 {
-		http.Redirect(w, r, "/cart", http.StatusSeeOther)
+	if _, err := wh.api(r).PatchCartItem(r.Context(), id, api.QuantityPatch{Quantity: qty}); err != nil {
+		redirectMessage(w, r, "/cart", "error", err.Error())
 		return
-	}
-
-	if err = wh.orderService.ChangeQuantityCartItem(r.Context(), user.actor(), id, quantity); err != nil {
-		log.Printf("CartUpdateQuantity error: %v", err)
 	}
 	http.Redirect(w, r, "/cart", http.StatusSeeOther)
 }
-
 func (wh *WebHandler) CartCheckout(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
+	user := wh.requireRole(w, r, "buyer")
 	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	if user.Role == "seller" {
-		http.Redirect(w, r, "/seller", http.StatusSeeOther)
-		return
-	}
-
-	addressIDStr := r.FormValue("address_id")
-	addressID, err := strconv.ParseInt(addressIDStr, 10, 64)
+	cartID, err := strconv.ParseInt(r.FormValue("cart_id"), 10, 64)
 	if err != nil {
-		http.Redirect(w, r, "/cart", http.StatusSeeOther)
+		http.Error(w, "Invalid cart ID", http.StatusBadRequest)
 		return
 	}
-
-	actor := user.actor()
-	_, err = wh.orderService.Checkout(r.Context(), actor, addressID)
+	addressRaw := r.FormValue("address_id")
+	addressID, err := strconv.ParseInt(addressRaw, 10, 64)
 	if err != nil {
-		// Reload cart with error
-		cart, cartErr := wh.orderService.GetCart(r.Context(), actor)
-		var items []model.OrderItem
-		if cartErr == nil {
-			items, _ = wh.orderService.GetOrderItemsByOrderID(r.Context(), actor, cart.ID)
-		}
-		addresses, _ := wh.addressService.GetAddressesByUserID(r.Context(), actor)
-		displayItems, cartTotal, hasDeletedItems := wh.buildCartDisplay(r.Context(), items)
-		wh.render(w, "cart", map[string]any{
-			"User":            user,
-			"Cart":            cart,
-			"Items":           displayItems,
-			"CartTotal":       cartTotal.String(),
-			"HasCart":         cartErr == nil,
-			"Addresses":       addresses,
-			"Error":           "Checkout failed: " + err.Error(),
-			"HasDeletedItems": hasDeletedItems,
-		})
+		http.Error(w, "Invalid address ID", http.StatusBadRequest)
 		return
 	}
-
+	key := r.FormValue("idempotency_key")
+	if key == "" {
+		http.Error(w, "Checkout key is required", http.StatusBadRequest)
+		return
+	}
+	// A retry retains its original request and key. An edited address starts a new attempt.
+	if previous := r.FormValue("key_address"); previous != "" && previous != addressRaw {
+		key = checkoutKey()
+	}
+	if previous := r.FormValue("key_cart_id"); previous != "" && previous != r.FormValue("cart_id") {
+		key = checkoutKey()
+	}
+	_, err = wh.api(r).CheckoutCart(r.Context(), key, api.CheckoutRequest{CartID: cartID, AddressID: addressID})
+	if err != nil {
+		wh.render(w, "cart", map[string]any{"User": user, "Error": "Checkout failed: " + err.Error(), "CheckoutRetry": true, "CheckoutKey": key, "CheckoutCartID": cartID, "CheckoutAddressID": addressRaw})
+		return
+	}
 	http.Redirect(w, r, "/orders", http.StatusSeeOther)
 }

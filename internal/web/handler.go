@@ -6,9 +6,7 @@ import (
 	"html/template"
 	"net/http"
 
-	"github.com/beastixq/marketplace/internal/middleware"
-	"github.com/beastixq/marketplace/internal/model"
-	"github.com/beastixq/marketplace/internal/service"
+	client "github.com/beastixq/marketplace/internal/apiclient/v2"
 )
 
 //go:embed templates/*.html
@@ -18,8 +16,9 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 var funcMap = template.FuncMap{
-	"sub": func(a, b int) int { return a - b },
-	"add": func(a, b int) int { return a + b },
+	"idEquals": func(id int64, other *int64) bool { return other != nil && id == *other },
+	"sub":      func(a, b int) int { return a - b },
+	"add":      func(a, b int) int { return a + b },
 	"starRange": func(n int8) []struct{} {
 		return make([]struct{}, n)
 	},
@@ -35,31 +34,11 @@ var funcMap = template.FuncMap{
 }
 
 type WebHandler struct {
-	productService    service.ProductService
-	categoryService   service.CategoryService
-	authService       service.AuthService
-	userService       service.UserService
-	orderService      service.OrderService
-	addressService    service.AddressService
-	sellerService     service.SellerService
-	reviewService     service.ReviewService
-	backofficeService service.BackofficeService
-	paymentService    *service.PaymentService
-	templates         map[string]*template.Template
+	client    *client.Client
+	templates map[string]*template.Template
 }
 
-func NewWebHandler(
-	productSvc service.ProductService,
-	categorySvc service.CategoryService,
-	authSvc service.AuthService,
-	userSvc service.UserService,
-	orderSvc service.OrderService,
-	addressSvc service.AddressService,
-	sellerSvc service.SellerService,
-	reviewSvc service.ReviewService,
-	backofficeSvc service.BackofficeService,
-	paymentSvc *service.PaymentService,
-) *WebHandler {
+func NewWebHandler(apiClient *client.Client) *WebHandler {
 	pages := []string{"catalog", "product", "login", "register", "categories", "profile", "orders", "cart", "addresses", "seller", "product-edit", "seller-profile", "order-detail", "seller-orders", "seller-products", "admin-users", "admin-user-edit", "admin-categories", "admin-orders", "analyst", "payment"}
 	templates := make(map[string]*template.Template, len(pages))
 	for _, page := range pages {
@@ -71,19 +50,7 @@ func NewWebHandler(
 			),
 		)
 	}
-	return &WebHandler{
-		productService:    productSvc,
-		categoryService:   categorySvc,
-		authService:       authSvc,
-		userService:       userSvc,
-		orderService:      orderSvc,
-		addressService:    addressSvc,
-		sellerService:     sellerSvc,
-		reviewService:     reviewSvc,
-		backofficeService: backofficeSvc,
-		paymentService:    paymentSvc,
-		templates:         templates,
-	}
+	return &WebHandler{client: apiClient, templates: templates}
 }
 
 func (wh *WebHandler) render(w http.ResponseWriter, page string, data any) {
@@ -98,32 +65,38 @@ func (wh *WebHandler) render(w http.ResponseWriter, page string, data any) {
 	}
 }
 
-// userFromCookie extracts user info from JWT cookie for navbar display.
-func (wh *WebHandler) userFromCookie(r *http.Request) *userInfo {
-	cookie, err := r.Cookie("token")
-	if err != nil {
-		return nil
+// api returns a request-scoped copy; no user's bearer token is shared with another request.
+func (wh *WebHandler) api(r *http.Request) *client.Client {
+	if cookie, err := r.Cookie("token"); err == nil {
+		return wh.client.WithToken(cookie.Value)
 	}
-	claims, err := wh.authService.ValidateToken(r.Context(), cookie.Value)
-	if err != nil {
-		return nil
+	return wh.client.WithToken("")
+}
+
+// userFromCookie uses v2 session resolution, including current role and revocation checks.
+func (wh *WebHandler) userFromCookie(r *http.Request) (*userInfo, error) {
+	session := wh.resolveSession(r)
+	if session.err != nil {
+		return nil, session.err
 	}
-	middleware.PublishActor(r.Context(), claims)
-	return &userInfo{UserID: claims.UserID, Role: string(claims.Role), FullName: fmt.Sprintf("User #%d", claims.UserID)}
+	if session.user == nil {
+		return nil, nil
+	}
+	u := session.user
+	return &userInfo{UserID: u.ID, Role: u.Role, FullName: u.FullName}, nil
 }
 
 type userInfo struct {
-	UserID   int64
-	Role     string
-	FullName string
-}
-
-func (u *userInfo) actor() service.Actor {
-	return service.Actor{UserID: u.UserID, Role: model.UserRole(u.Role)}
+	UserID         int64
+	Role, FullName string
 }
 
 func (wh *WebHandler) requireRole(w http.ResponseWriter, r *http.Request, roles ...string) *userInfo {
-	user := wh.userFromCookie(r)
+	user, err := wh.userFromCookie(r)
+	if err != nil {
+		apiError(w, err)
+		return nil
+	}
 	if user == nil {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return nil

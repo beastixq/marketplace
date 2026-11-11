@@ -12,13 +12,16 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	payment "github.com/beastixq/marketplace/internal/adapter/payment"
+	clientv2 "github.com/beastixq/marketplace/internal/apiclient/v2"
 	"github.com/beastixq/marketplace/internal/cache"
 	"github.com/beastixq/marketplace/internal/config"
 	"github.com/beastixq/marketplace/internal/handler"
+	handlerv2 "github.com/beastixq/marketplace/internal/handler/v2"
 	"github.com/beastixq/marketplace/internal/logging"
 	"github.com/beastixq/marketplace/internal/middleware"
 	repo "github.com/beastixq/marketplace/internal/repository"
 	svc "github.com/beastixq/marketplace/internal/service"
+	svcv2 "github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/beastixq/marketplace/internal/web"
 )
 
@@ -81,7 +84,6 @@ func main() {
 	orderRepo := repo.NewOrderRepo(pool)
 	orderItemRepo := repo.NewOrderItemRepo(pool)
 	categoryRepo := repo.NewCategoryRepo(pool)
-	backofficeRepo := repo.NewBackofficeRepo(pool)
 	txManager := repo.NewPgxTxManager(pool)
 
 	userService := svc.NewUserService(userRepo, cfg.Auth.BcryptCost)
@@ -91,16 +93,24 @@ func main() {
 	productService := svc.NewProductService(productRepo, reviewRepo, sellerRepo, txManager)
 	orderService := svc.NewOrderService(orderRepo, orderItemRepo, productRepo, addressRepo, sellerRepo, txManager)
 	categoryService := svc.NewCategoryService(categoryRepo)
-	backofficeService := svc.NewBackofficeService(backofficeRepo)
-	// TODO: replace with Redis TokenBlocklist implementation
+	// Legacy authentication deliberately retains its original token semantics.
 	authService := svc.NewAuthService(userService, nil, cfg.Auth.JWTSecret, cfg.Auth.JWTTTL.Std())
 
 	paymentTTL := cfg.Payment.TTL.Std()
 	gateway := payment.NewMockBankGateway(cfg.Payment.GatewayURL)
 	paymentService := svc.NewPaymentService(orderRepo, gateway, paymentTTL)
 
+	operationTimeout := cfg.Redis.OperationTimeout.Std()
+	if operationTimeout <= 0 {
+		operationTimeout = 2 * time.Second
+	}
+	v2Redis := redis.NewClient(&redis.Options{Addr: cfg.Redis.Addr, Password: cfg.Redis.Password, DB: cfg.Redis.DB, DialTimeout: operationTimeout, ReadTimeout: operationTimeout, WriteTimeout: operationTimeout, ContextTimeoutEnabled: true, MaxRetries: -1})
+	defer v2Redis.Close()
+	v2Repo := repo.NewV2Repository(pool, paymentTTL)
+	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), LegacyPayments: paymentService, ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout)})
+
 	worker := svc.NewOrderExpirationWorker(
-		orderService,
+		svcv2.ExpirationDispatcher{Modern: v2Service, Legacy: orderService},
 		cfg.Orders.ExpirationCheckInterval.Std(),
 		paymentTTL,
 		logger.With("component", "order-expiration-worker"),
@@ -113,7 +123,7 @@ func main() {
 	addressHandler := handler.NewAddressHandler(addressService)
 	productHandler := handler.NewProductHandler(productService)
 	orderHandler := handler.NewOrderHandler(orderService)
-	paymentHandler := handler.NewPaymentHandler(paymentService)
+	paymentHandler := handler.NewPaymentHandlerWithCallback(paymentService, svcv2.PaymentDispatcher{Modern: v2Service, Legacy: paymentService})
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 	reviewHandler := handler.NewReviewHandler(reviewService)
 	adminHandler := handler.NewAdminHandler(userService, sellerService)
@@ -133,7 +143,7 @@ func main() {
 		adminHandler,
 	)
 
-	webHandler := web.NewWebHandler(productService, categoryService, authService, userService, orderService, addressService, sellerService, reviewService, backofficeService, paymentService)
+	webHandler := web.NewWebHandler(clientv2.New(cfg.Server.LoopbackURL(), &http.Client{Timeout: 10 * time.Second}))
 	webRouter := web.NewWebRouter(webHandler)
 	webLogger := logger.With("component", "web")
 	webHandlerWithLogs := middleware.ActorHolder()(
@@ -146,7 +156,9 @@ func main() {
 	// chi matches the most specific route, so no conflicts between
 	// /api/v1/* (API) and /* (web).
 	mux := http.NewServeMux()
-	mux.Handle("/api/", apiRouter)
+	mux.Handle("/api/v1/", apiRouter)
+	mux.Handle("/api/v2/", handlerv2.NewRouter(v2Service, logger.With("component", "http-v2")))
+	mux.Handle("/swagger/", handlerv2.Swagger())
 	mux.Handle("/", webHandlerWithLogs)
 
 	logger.Info("listening", "addr", cfg.Server.Addr)

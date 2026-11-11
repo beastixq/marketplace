@@ -55,4 +55,8 @@
 {{else}}
 <div class="empty-state">This seller has no products yet.</div>
 {{end}}
+<nav class="pagination" aria-label="Pages">
+ {{if gt .Page 1}}<a href="/sellers/{{.Seller.ID}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="/sellers/{{.Seller.ID}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+</nav>
 {{end}}

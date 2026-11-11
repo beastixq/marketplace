@@ -2,427 +2,261 @@ package web
 
 import (
 	"fmt"
-	"log"
-	"net/http"
-	"net/url"
-	"strconv"
-
+	api "github.com/beastixq/marketplace/internal/api/v2"
+	client "github.com/beastixq/marketplace/internal/apiclient/v2"
 	"github.com/beastixq/marketplace/internal/model"
-	"github.com/beastixq/marketplace/internal/service"
-	"github.com/go-chi/chi/v5"
+	"net/http"
+	"strconv"
 )
 
-// --- Admin Pages ---
-
+func userModel(u api.User) model.User {
+	return model.User{ID: u.ID, Email: u.Email, FullName: u.FullName, Phone: u.Phone, Role: model.UserRole(u.Role), CreatedAt: u.CreatedAt}
+}
 func (wh *WebHandler) AdminUsers(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
-	pageStr := r.URL.Query().Get("page")
-	page, _ := strconv.Atoi(pageStr)
-	if page < 1 {
-		page = 1
+	q := r.URL.Query()
+	p, err := wh.api(r).ListUsers(r.Context(), client.ListUsersParams{Page: pageNumber(r), Limit: 50, Search: q.Get("search"), Role: q.Get("role")})
+	if err != nil {
+		apiError(w, err)
+		return
 	}
-	const perPage = 50
-
-	search := r.URL.Query().Get("search")
-	role := r.URL.Query().Get("role")
-
-	opts := model.UserListOptions{
-		Pagination: model.PaginationOpts{Page: page, Limit: perPage},
+	users := make([]model.User, 0, len(p.Items))
+	for _, v := range p.Items {
+		users = append(users, userModel(v))
 	}
-	if search != "" {
-		opts.Search = &search
-	}
-	if role != "" {
-		opts.Role = &role
-	}
-
-	users, _ := wh.userService.GetUsers(r.Context(), user.actor(), opts)
-
-	wh.render(w, "admin-users", map[string]any{
-		"User":       user,
-		"Users":      users,
-		"Pagination": map[string]int{"Page": page},
-		"HasMore":    len(users) == perPage,
-		"Search":     search,
-		"Role":       role,
-		"Success":    r.URL.Query().Get("success"),
-		"Error":      r.URL.Query().Get("error"),
-	})
+	wh.render(w, "admin-users", map[string]any{"User": user, "Users": users, "Pagination": map[string]int{"Page": p.Page}, "HasMore": p.HasMore, "Search": q.Get("search"), "Role": q.Get("role"), "Success": q.Get("success"), "Error": q.Get("error")})
 }
-
 func (wh *WebHandler) AdminUserEdit(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	editUser, err := wh.userService.GetUserByID(r.Context(), user.actor(), id)
+	u, err := wh.api(r).GetUser(r.Context(), id)
 	if err != nil {
-		http.Redirect(w, r, "/admin/users?error=User+not+found", http.StatusSeeOther)
+		apiError(w, err)
 		return
 	}
-
-	wh.render(w, "admin-user-edit", map[string]any{
-		"User":     user,
-		"EditUser": editUser,
-		"Success":  r.URL.Query().Get("success"),
-		"Error":    r.URL.Query().Get("error"),
-	})
+	wh.render(w, "admin-user-edit", map[string]any{"User": user, "EditUser": userModel(*u), "Success": r.URL.Query().Get("success"), "Error": r.URL.Query().Get("error")})
 }
-
 func (wh *WebHandler) AdminUserEditSubmit(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	email := r.FormValue("email")
-	fullName := r.FormValue("full_name")
-	phone := r.FormValue("phone")
-	roleStr := r.FormValue("role")
-	role := model.UserRole(roleStr)
-
-	uu := model.UserUpdate{
-		Email:    &email,
-		FullName: &fullName,
-		Role:     &role,
-	}
-	if phone != "" {
-		uu.Phone = &phone
-	}
-
-	_, err = wh.userService.UpdateUser(r.Context(), user.actor(), id, uu)
-	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/admin/users/%d?error=%s", id, url.QueryEscape(err.Error())), http.StatusSeeOther)
+	body := api.UserPatch{Email: api.Set(r.FormValue("email")), FullName: api.Set(r.FormValue("full_name")), Phone: nullableField(r.FormValue("phone")), Role: api.Set(r.FormValue("role"))}
+	if _, err := wh.api(r).PatchUser(r.Context(), id, body); err != nil {
+		wh.render(w, "admin-user-edit", map[string]any{"User": user, "EditUser": model.User{ID: id, Email: r.FormValue("email"), FullName: r.FormValue("full_name"), Phone: optionalString(r.FormValue("phone")), Role: model.UserRole(r.FormValue("role"))}, "Error": err.Error()})
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/users/%d?success=User+updated", id), http.StatusSeeOther)
+	redirectMessage(w, r, fmt.Sprintf("/admin/users/%d", id), "success", "User updated")
 }
-
 func (wh *WebHandler) AdminUserDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	if err = wh.userService.DeleteUserByID(r.Context(), user.actor(), id); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/admin/users/%d?error=%s", id, url.QueryEscape(err.Error())), http.StatusSeeOther)
+	if err := wh.api(r).DeleteUser(r.Context(), id); err != nil {
+		redirectMessage(w, r, "/admin/users", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/admin/users?success=User+deleted", http.StatusSeeOther)
+	redirectMessage(w, r, "/admin/users", "success", "User deleted")
 }
 
 type adminCategoriesPageData struct {
-	User             *userInfo
-	Categories       []model.Category
-	ParentCategories []model.Category
-	Filter           categoryFilter
-	HasMore          bool
-	Success          string
-	Error            string
+	User                         *userInfo
+	Categories, ParentCategories []model.Category
+	Filter                       categoryFilter
+	HasMore                      bool
+	Success, Error               string
 }
 
 func (d adminCategoriesPageData) PageURL(page int) string {
 	return d.Filter.paginationURL("/admin/categories", page)
 }
-
 func (wh *WebHandler) AdminCategories(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
 	filter := parseCategoryFilter(r)
-	opts, errorMsg := filter.listOptions(adminCategoryPageSize)
+	opts, msg := filter.listOptions(adminCategoryPageSize)
 	var categories []model.Category
-	if errorMsg == "" {
+	var more bool
+	if msg == "" {
 		var err error
-		categories, err = wh.categoryService.GetCategories(r.Context(), opts)
+		categories, more, err = wh.categories(r, opts)
 		if err != nil {
-			errorMsg = err.Error()
+			msg = err.Error()
 		}
+	}
+	parents, _, err := wh.categories(r, model.CategoryListOptions{Pagination: model.PaginationOpts{Page: 1, Limit: categorySelectPageSize}})
+	if err != nil {
+		msg = err.Error()
 	}
 	if queryError := r.URL.Query().Get("error"); queryError != "" {
-		errorMsg = queryError
+		msg = queryError
 	}
-	parentCategories, _ := wh.categoryService.GetCategories(r.Context(), model.CategoryListOptions{
-		Pagination: model.PaginationOpts{Page: 1, Limit: categorySelectPageSize},
-	})
-
-	wh.render(w, "admin-categories", adminCategoriesPageData{
-		User:             user,
-		Categories:       categories,
-		ParentCategories: parentCategories,
-		Filter:           filter,
-		HasMore:          len(categories) == adminCategoryPageSize,
-		Success:          r.URL.Query().Get("success"),
-		Error:            errorMsg,
-	})
+	wh.render(w, "admin-categories", adminCategoriesPageData{User: user, Categories: categories, ParentCategories: parents, Filter: filter, HasMore: more, Error: msg, Success: r.URL.Query().Get("success")})
 }
-
+func categoryParent(r *http.Request) (*int64, error) {
+	raw := r.FormValue("parent_id")
+	if raw == "" {
+		return nil, nil
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 1 {
+		return nil, fmt.Errorf("Invalid parent category")
+	}
+	return &id, nil
+}
 func (wh *WebHandler) AdminCategoryCreate(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	name := r.FormValue("name")
-	description := r.FormValue("description")
-	parentIDRaw := r.FormValue("parent_id")
-
-	cc := model.CategoryCreate{Name: name}
-	if description != "" {
-		cc.Description = &description
-	}
-	if parentIDRaw != "" {
-		parentID, err := strconv.ParseInt(parentIDRaw, 10, 64)
-		if err != nil {
-			http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape("Invalid parent category"), http.StatusSeeOther)
-			return
-		}
-		cc.ParentID = &parentID
-	}
-
-	_, err := wh.categoryService.CreateCategory(r.Context(), user.actor(), cc)
+	parent, err := categoryParent(r)
 	if err != nil {
-		http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/admin/categories?success=Category+created", http.StatusSeeOther)
+	if _, err := wh.api(r).CreateCategory(r.Context(), api.CategoryCreate{Name: r.FormValue("name"), Description: optionalString(r.FormValue("description")), ParentID: parent}); err != nil {
+		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		return
+	}
+	redirectMessage(w, r, "/admin/categories", "success", "Category created")
 }
-
 func (wh *WebHandler) AdminCategoryUpdate(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	parent, err := categoryParent(r)
 	if err != nil {
-		http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape("Invalid category id"), http.StatusSeeOther)
+		redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-
-	name := r.FormValue("name")
-	if name == "" {
-		http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape("Category name is required"), http.StatusSeeOther)
+	parentField := api.Clear[int64]()
+	if parent != nil {
+		parentField = api.Set(*parent)
+	}
+	if _, err := wh.api(r).PatchCategory(r.Context(), id, api.CategoryPatch{Name: api.Set(r.FormValue("name")), Description: nullableField(r.FormValue("description")), ParentID: parentField}); err != nil {
+		redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	description := r.FormValue("description")
-
-	update := model.CategoryUpdate{
-		Name:        &name,
-		Description: &description,
-	}
-
-	if _, err = wh.categoryService.UpdateCategory(r.Context(), user.actor(), id, update); err != nil {
-		http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/admin/categories?success=Category+updated", http.StatusSeeOther)
+	redirectMessage(w, r, "/admin/categories", "success", "Category updated")
 }
-
 func (wh *WebHandler) AdminCategoryDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/admin/categories", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	if err = wh.categoryService.DeleteCategoryByID(r.Context(), user.actor(), id); err != nil {
-		http.Redirect(w, r, "/admin/categories?error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+	if err := wh.api(r).DeleteCategory(r.Context(), id); err != nil {
+		redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/admin/categories?success=Category+deleted", http.StatusSeeOther)
+	redirectMessage(w, r, "/admin/categories", "success", "Category deleted")
 }
-
 func (wh *WebHandler) AdminOrders(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
-	pageStr := r.URL.Query().Get("page")
-	page, _ := strconv.Atoi(pageStr)
-	if page < 1 {
-		page = 1
-	}
-	const perPage = 50
-	statusFilter := r.URL.Query().Get("status")
-	status, ok := parseAdminOrderStatus(statusFilter)
-	orderIDRaw := r.URL.Query().Get("order_id")
-
-	var orders []model.Order
-	var errorMsg string
-	if !ok {
-		errorMsg = service.ErrOrderStatusInvalid.Error()
-	} else if orderIDRaw != "" {
-		orderID, err := strconv.ParseInt(orderIDRaw, 10, 64)
-		if err != nil || orderID <= 0 {
-			errorMsg = "Invalid order id"
+	q := r.URL.Query()
+	status := q.Get("status")
+	var orders []api.OrderRead
+	more := false
+	msg := ""
+	if raw := q.Get("order_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			msg = "Invalid order ID"
 		} else {
-			order, err := wh.orderService.GetOrderByID(r.Context(), user.actor(), orderID)
+			v, err := wh.api(r).GetOrder(r.Context(), id)
 			if err != nil {
-				errorMsg = err.Error()
-			} else if status == nil || order.Status == *status {
-				orders = []model.Order{order}
+				msg = err.Error()
+			} else if status == "" || v.Status == status {
+				orders = append(orders, *v)
 			}
 		}
 	} else {
-		var err error
-		orders, err = wh.backofficeService.GetAdminOrders(r.Context(), user.actor(), model.AdminOrderListOptions{
-			Status: status,
-			Pagination: model.PaginationOpts{
-				Page:  page,
-				Limit: perPage,
-			},
-		})
+		p, err := wh.api(r).ListOrders(r.Context(), client.ListOrdersParams{Page: pageNumber(r), Limit: 50, Status: status})
 		if err != nil {
-			errorMsg = err.Error()
+			msg = err.Error()
+		} else {
+			orders = p.Items
+			more = p.HasMore
 		}
 	}
-
-	wh.render(w, "admin-orders", map[string]any{
-		"User":    user,
-		"Orders":  orders,
-		"Page":    page,
-		"HasMore": orderIDRaw == "" && len(orders) == perPage,
-		"Status":  statusFilter,
-		"OrderID": orderIDRaw,
-		"Success": r.URL.Query().Get("success"),
-		"Error":   errorMsg,
-	})
+	wh.render(w, "admin-orders", map[string]any{"User": user, "Orders": orders, "Page": pageNumber(r), "HasMore": more, "Status": status, "OrderID": q.Get("order_id"), "Success": q.Get("success"), "Error": msg})
 }
-
-func parseAdminOrderStatus(raw string) (*model.OrderStatus, bool) {
-	if raw == "" {
-		return nil, true
-	}
-	status := model.OrderStatus(raw)
-	switch status {
-	case model.StatusPending, model.StatusPaid, model.StatusShipped, model.StatusDelivered, model.StatusCancelled:
-		return &status, true
-	default:
-		return nil, false
-	}
-}
-
-// Admin moderation: delete product (bypasses ownership check)
 func (wh *WebHandler) AdminProductDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	if err = wh.productService.DeleteProductByID(r.Context(), user.actor(), id); err != nil {
-		log.Printf("AdminProductDelete error: %v", err)
+	if err := wh.api(r).DeleteProduct(r.Context(), id, r.FormValue("etag")); err != nil {
+		redirectMessage(w, r, reviewURL(id), "category_error", err.Error())
+		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/products/%d", id), http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
-
 func (wh *WebHandler) AdminProductCategoriesUpdate(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
 	if user == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/?error="+url.QueryEscape("Invalid product id"), http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-	categoryIDs, categoryErr := parseRequiredCategoryIDs(r)
-	if categoryErr != "" {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d?category_error=%s", id, url.QueryEscape(categoryErr)), http.StatusSeeOther)
+	ids, msg := parseRequiredCategoryIDs(r)
+	if msg != "" {
+		redirectMessage(w, r, reviewURL(id), "category_error", msg)
 		return
 	}
-
-	if err = wh.productService.ReplaceProductCategories(r.Context(), user.actor(), id, categoryIDs); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d?category_error=%s", id, url.QueryEscape(err.Error())), http.StatusSeeOther)
+	if _, err := wh.api(r).PatchProduct(r.Context(), id, r.FormValue("etag"), api.ProductPatch{CategoryIDs: api.Set(ids)}); err != nil {
+		// Keep the submitted selection and its validator even if the product changed.
+		wh.render(w, "product-edit", map[string]any{"User": user, "CategoryOnly": true, "Product": productForm{ID: id}, "ETag": r.FormValue("etag"), "CategoryPicker": wh.categoryPickerData(r, reviewURL(id), wh.productCategories(r, ids)), "Error": err.Error()})
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("/products/%d?notice=categories-updated", id), http.StatusSeeOther)
+	redirectMessage(w, r, reviewURL(id), "notice", "categories-updated")
 }
-
-// Admin moderation: delete seller
 func (wh *WebHandler) AdminSellerDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
+	if wh.requireRole(w, r, "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/admin/users", http.StatusSeeOther)
+	id, ok := routeID(w, r)
+	if !ok {
 		return
 	}
-
-	if err = wh.sellerService.DeleteSellerByID(r.Context(), user.actor(), id); err != nil {
-		log.Printf("AdminSellerDelete error: %v", err)
+	if err := wh.api(r).DeleteSeller(r.Context(), id); err != nil {
+		redirectMessage(w, r, "/", "error", err.Error())
+		return
 	}
-	http.Redirect(w, r, "/admin/users?success=Seller+deleted", http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
-
-// Admin moderation: delete review
 func (wh *WebHandler) AdminReviewDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.requireRole(w, r, "admin")
-	if user == nil {
-		return
-	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-
-	// Get product ID for redirect
-	var productID int64
-	review, err := wh.reviewService.GetReviewByID(r.Context(), id)
-	if err == nil {
-		productID = review.ProductID
-	}
-
-	if err = wh.reviewService.DeleteReviewByID(r.Context(), user.actor(), id); err != nil {
-		log.Printf("AdminReviewDelete error: %v", err)
-	}
-
-	if productID > 0 {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d", productID), http.StatusSeeOther)
-	} else {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-	}
+	wh.ReviewDelete(w, r)
 }

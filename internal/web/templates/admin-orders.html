@@ -54,7 +54,7 @@
     {{range .Orders}}
         <tr style="border-top: 1px solid var(--border);">
             <td style="padding: 0.75rem 1rem;"><a href="/orders/{{.ID}}">#{{.ID}}</a></td>
-            <td style="padding: 0.75rem 1rem;">{{.UserID}}</td>
+            <td style="padding: 0.75rem 1rem;">{{.BuyerID}}</td>
             <td style="padding: 0.75rem 1rem;">{{with .SellerID}}{{.}}{{else}}&mdash;{{end}}</td>
             <td style="padding: 0.75rem 1rem;">
                 <span class="order-card__status order-card__status--{{.Status}}">{{.Status}}</span>

@@ -62,4 +62,8 @@
         <button type="submit" class="btn btn--primary">Add Address</button>
     </form>
 </div>
+<nav class="pagination" aria-label="Pages">
+ {{if gt .Page 1}}<a href="/addresses?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="/addresses?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+</nav>
 {{end}}

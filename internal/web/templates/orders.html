@@ -2,11 +2,12 @@
 
 {{define "content"}}
 <h1 style="margin-bottom: 1.5rem;">My Orders</h1>
+{{if .Error}}<div class="alert alert--error">{{.Error}}</div>{{end}}
 
 {{if eq .Payment "success"}}
 <div class="alert alert--success">Payment completed successfully.</div>
 {{end}}
-{{if eq .Payment "failed"}}
+{{if or (eq .Payment "failed") .PaymentError}}
 <div class="alert alert--error">Payment failed{{if .PaymentError}}: {{.PaymentError}}{{end}}</div>
 {{end}}
 
@@ -81,4 +82,8 @@
     <div class="empty-state">No completed orders yet.</div>
     {{end}}
 {{end}}
+<nav class="pagination" aria-label="Pages">
+ {{if gt .Page 1}}<a href="/orders?page={{sub .Page 1}}&amp;tab={{.Tab}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="/orders?page={{add .Page 1}}&amp;tab={{.Tab}}">Next &raquo;</a>{{end}}
+</nav>
 {{end}}

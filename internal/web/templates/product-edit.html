@@ -5,6 +5,7 @@
 
 {{if .Error}}
 <div class="alert alert--error">{{.Error}}</div>
+<a href="{{if .CategoryOnly}}/products/{{.Product.ID}}{{else}}/seller/products/{{.Product.ID}}/edit{{end}}">Reload current product</a>
 {{end}}
 
 <div class="form-card">
@@ -13,10 +14,12 @@
         <div class="category-search-form__row">
             <input type="search" id="category_search" name="category_search" value="{{.CategoryPicker.Search}}" placeholder="Search categories, e.g. Books">
             <button type="submit" class="btn btn--primary btn--sm">Search</button>
-            {{if .CategoryPicker.Search}}<a href="/seller/products/{{.Product.ID}}/edit" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
+            {{if .CategoryPicker.Search}}<a href="{{if .CategoryOnly}}/products/{{.Product.ID}}{{else}}/seller/products/{{.Product.ID}}/edit{{end}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
         </div>
     </form>
-    <form method="POST" action="/seller/products/{{.Product.ID}}/edit">
+    <form method="POST" action="{{if .CategoryOnly}}/admin/products/{{.Product.ID}}/categories{{else}}/seller/products/{{.Product.ID}}/edit{{end}}">
+    <input type="hidden" name="etag" value="{{.ETag}}">
+        {{if not .CategoryOnly}}
         <div class="form-group">
             <label for="name">Product Name</label>
             <input type="text" id="name" name="name" required value="{{.Product.Name}}">
@@ -34,6 +37,7 @@
             <label for="stock_quantity">Stock Quantity</label>
             <input type="number" id="stock_quantity" name="stock_quantity" required min="0" value="{{.Product.StockQuantity}}">
         </div>
+        {{end}}
         <div class="form-group">
             <label>Categories</label>
             <details class="category-picker" open>
@@ -73,7 +77,7 @@
         </div>
         <div style="display: flex; gap: 0.5rem;">
             <button type="submit" class="btn btn--primary">Save Changes</button>
-            <a href="/seller/products" class="btn" style="background: var(--border); color: var(--text);">Cancel</a>
+            <a href="{{if .CategoryOnly}}/products/{{.Product.ID}}{{else}}/seller/products{{end}}" class="btn" style="background: var(--border); color: var(--text);">Cancel</a>
         </div>
     </form>
 </div>

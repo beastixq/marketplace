@@ -1,126 +1,71 @@
 package web
 
 import (
-	"fmt"
+	api "github.com/beastixq/marketplace/internal/api/v2"
 	"net/http"
-	"net/url"
 	"strconv"
-
-	"github.com/beastixq/marketplace/internal/model"
-	"github.com/go-chi/chi/v5"
 )
 
-// --- Review Submission ---
-
+func reviewURL(id int64) string { return "/products/" + strconv.FormatInt(id, 10) }
 func (wh *WebHandler) ReviewSubmit(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer") == nil {
 		return
 	}
-
-	idStr := chi.URLParam(r, "id")
-	productID, err := strconv.ParseInt(idStr, 10, 64)
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	rating, err := strconv.Atoi(r.FormValue("rating"))
 	if err != nil {
-		http.Error(w, "Invalid product ID", http.StatusBadRequest)
+		redirectMessage(w, r, reviewURL(id), "review_error", "Invalid rating")
 		return
 	}
-
-	ratingStr := r.FormValue("rating")
-	rating, err := strconv.Atoi(ratingStr)
-	if err != nil || rating < 1 || rating > 5 {
-		rating = 5
-	}
-
-	comment := r.FormValue("comment")
-
-	rc := model.ReviewCreate{
-		ProductID: productID,
-		Rating:    int8(rating),
-	}
-	if comment != "" {
-		rc.Comment = &comment
-	}
-
-	if _, err = wh.reviewService.CreateReview(r.Context(), user.actor(), rc); err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d?review_error=%s", productID, url.QueryEscape(err.Error())), http.StatusSeeOther)
+	if _, err := wh.api(r).CreateProductReview(r.Context(), id, api.ReviewCreate{Rating: rating, Comment: optionalString(r.FormValue("comment"))}); err != nil {
+		redirectMessage(w, r, reviewURL(id), "review_error", err.Error())
 		return
 	}
-
-	http.Redirect(w, r, fmt.Sprintf("/products/%d", productID), http.StatusSeeOther)
+	http.Redirect(w, r, reviewURL(id), http.StatusSeeOther)
 }
-
 func (wh *WebHandler) ReviewUpdate(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	review, err := wh.api(r).GetReview(r.Context(), id)
 	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		apiError(w, err)
 		return
 	}
-
-	review, err := wh.reviewService.GetReviewByID(r.Context(), id)
+	rating, err := strconv.Atoi(r.FormValue("rating"))
 	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", "Invalid rating")
 		return
 	}
-
-	ratingStr := r.FormValue("rating")
-	ratingRaw, err := strconv.Atoi(ratingStr)
-	if err != nil || ratingRaw < 1 || ratingRaw > 5 {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d?review_error=%s", review.ProductID, url.QueryEscape("Rating must be between 1 and 5")), http.StatusSeeOther)
+	if _, err := wh.api(r).PatchReview(r.Context(), id, api.ReviewPatch{Rating: api.Set(rating), Comment: nullableField(r.FormValue("comment"))}); err != nil {
+		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
 		return
 	}
-	rating := int8(ratingRaw)
-	comment := r.FormValue("comment")
-
-	_, err = wh.reviewService.UpdateReview(r.Context(), user.actor(), id, model.ReviewUpdate{
-		Rating:  &rating,
-		Comment: &comment,
-	})
-	if err != nil {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d?review_error=%s", review.ProductID, url.QueryEscape(err.Error())), http.StatusSeeOther)
-		return
-	}
-
-	http.Redirect(w, r, fmt.Sprintf("/products/%d", review.ProductID), http.StatusSeeOther)
+	http.Redirect(w, r, reviewURL(review.ProductID), http.StatusSeeOther)
 }
-
 func (wh *WebHandler) ReviewDelete(w http.ResponseWriter, r *http.Request) {
-	user := wh.userFromCookie(r)
-	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+	if wh.requireRole(w, r, "buyer", "admin") == nil {
 		return
 	}
-
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	review, err := wh.api(r).GetReview(r.Context(), id)
 	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		apiError(w, err)
 		return
 	}
-
-	var productID int64
-	review, err := wh.reviewService.GetReviewByID(r.Context(), id)
-	if err == nil {
-		productID = review.ProductID
-	}
-
-	if err = wh.reviewService.DeleteReviewByID(r.Context(), user.actor(), id); err != nil {
-		if productID > 0 {
-			http.Redirect(w, r, fmt.Sprintf("/products/%d?review_error=%s", productID, url.QueryEscape(err.Error())), http.StatusSeeOther)
-			return
-		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+	if err := wh.api(r).DeleteReview(r.Context(), id); err != nil {
+		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
 		return
 	}
-
-	if productID > 0 {
-		http.Redirect(w, r, fmt.Sprintf("/products/%d", productID), http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, reviewURL(review.ProductID), http.StatusSeeOther)
 }

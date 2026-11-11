@@ -9,6 +9,7 @@ import (
 
 func NewWebRouter(wh *WebHandler) http.Handler {
 	r := chi.NewRouter()
+	r.Use(wh.sessionMiddleware)
 
 	// Static files
 	staticSub, _ := fs.Sub(staticFS, "static")
@@ -25,7 +26,7 @@ func NewWebRouter(wh *WebHandler) http.Handler {
 	r.Post("/login", wh.LoginSubmit)
 	r.Get("/register", wh.RegisterPage)
 	r.Post("/register", wh.RegisterSubmit)
-	r.Get("/logout", wh.Logout)
+	r.Post("/logout", wh.Logout)
 
 	// Authenticated pages
 	r.Get("/profile", wh.Profile)

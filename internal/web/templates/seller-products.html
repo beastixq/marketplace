@@ -86,6 +86,7 @@
             <a href="/seller/products/{{.ID}}/edit" class="btn btn--primary btn--sm" style="color: #fff;">Edit</a>
             <form method="POST" action="/seller/products/{{.ID}}/delete" style="display:inline"
                   onsubmit="return confirm('Delete this product?')">
+                <input type="hidden" name="etag" value="{{.ETag}}">
                 <button type="submit" class="btn btn--danger btn--sm">Delete</button>
             </form>
         </div>
@@ -95,4 +96,8 @@
 {{else}}
 <div class="empty-state">No products yet.</div>
 {{end}}
+<nav class="pagination" aria-label="Pages">
+ {{if gt .Page 1}}<a href="/seller/products?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="/seller/products?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+</nav>
 {{end}}

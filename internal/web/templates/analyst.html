@@ -195,7 +195,7 @@
     {{range $i, $p := .Stats.TopProducts}}
         <tr style="border-top: 1px solid var(--border);">
             <td style="padding: 0.75rem 1rem;">{{add $i 1}}</td>
-            <td style="padding: 0.75rem 1rem; font-weight: 600;"><a href="/products/{{$p.ID}}">{{$p.Name}}</a></td>
+            <td style="padding: 0.75rem 1rem; font-weight: 600;"><a href="/products/{{$p.ProductID}}">{{$p.Name}}</a></td>
             <td style="padding: 0.75rem 1rem; color: #059669; font-weight: 600;">{{$p.Revenue}} &#8381;</td>
             <td style="padding: 0.75rem 1rem;">{{$p.UnitsSold}}</td>
         </tr>

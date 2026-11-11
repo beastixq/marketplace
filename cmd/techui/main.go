@@ -7,68 +7,35 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 
-	repocomponent "github.com/beastixq/marketplace/internal/component/repository"
-	servicecomponent "github.com/beastixq/marketplace/internal/component/service"
+	client "github.com/beastixq/marketplace/internal/apiclient/v2"
 	techuicomponent "github.com/beastixq/marketplace/internal/component/techui"
-	"github.com/beastixq/marketplace/internal/config"
-	"github.com/beastixq/marketplace/internal/logging"
-	svc "github.com/beastixq/marketplace/internal/service"
 )
 
 func main() {
-	configPath := flag.String("config", "config/config.yaml", "path to YAML config file")
+	configPath := flag.String("config", "config/client.yaml", "path to standalone HTTP client YAML config")
 	flag.Parse()
-
-	cfg, err := config.Load(*configPath)
+	cfg, err := client.LoadConfig(*configPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
+		fmt.Fprintf(os.Stderr, "load client config: %v\n", err)
 		os.Exit(1)
 	}
-
-	logger, logCloser, err := logging.New(cfg.Logging)
+	timeout, err := cfg.TimeoutDuration()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "init logger: %v\n", err)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	defer logCloser.Close()
-	slog.SetDefault(logger)
-
-	logger.Info("techui starting")
-
-	ctx, cancel := context.WithCancel(context.Background())
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-
-	repositories, err := repocomponent.New(ctx, cfg.Database.DSN)
-	if err != nil {
-		logger.Error("connect database", "error", err)
+	transport := client.New(cfg.BaseURL, &http.Client{Timeout: timeout})
+	app := techuicomponent.New(transport, os.Stdin, os.Stdout, logger)
+	if err := app.Run(ctx); err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
+		logger.Error("techui failed", "error", err)
 		os.Exit(2)
 	}
-	defer repositories.Close()
-	logger.Info("database connected")
-
-	services := servicecomponent.New(repositories, servicecomponent.Config{
-		BcryptCost:            cfg.Auth.BcryptCost,
-		JWTSecret:             cfg.Auth.JWTSecret,
-		TokenTTL:              cfg.Auth.JWTTTL.Std(),
-		PaymentTTL:            cfg.Payment.TTL.Std(),
-		PaymentGatewayBaseURL: cfg.Payment.GatewayURL,
-	})
-	paymentTTL := cfg.Payment.TTL.Std()
-	worker := svc.NewOrderExpirationWorker(
-		services.Order,
-		cfg.Orders.ExpirationCheckInterval.Std(),
-		paymentTTL,
-		logger.With("component", "order-expiration-worker"),
-	)
-	go worker.Run(ctx)
-
-	app := techuicomponent.New(services, os.Stdin, os.Stdout, logger.With("component", "techui"))
-
-	if err := app.Run(ctx); err != nil && !errors.Is(err, io.EOF) {
-		logger.Error("techui failed", "error", err)
-		os.Exit(3)
-	}
-	logger.Info("techui stopped")
 }
