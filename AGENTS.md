@@ -305,14 +305,14 @@ Prefer targeted reads: `rg`, `Read` with offset/limit, `git status --short`, nar
 Project-scoped roles are defined in `.codex/agents/*.toml`. Keep their definitions
 aligned with this file.
 
-For development tasks, the primary agent in the main chat is the coordinator.
-This is standing authorization to delegate work without asking the user again.
-The coordinator clarifies the goal, plans the stages, assigns tasks, coordinates
-dependencies, checks the combined result and reports it to the user. Implementation
-is performed by the appropriate specialist agents. Questions and explanations do
-not require a team of agents.
+The agent in the main chat owns the task and may analyze, implement, test and
+document directly. Specialist agents are optional: delegate a concrete, scoped
+task when useful or requested. A development task does not require a fixed
+coordinator/developer/QA handoff chain or separate workflow artifacts.
+Use `superpowers:subagent-driven-development` only when the user explicitly
+requests that workflow; the availability of subagents does not trigger it.
 
-Use `gpt-6.1-sol` for the coordinator and every subagent. Analysis,
+Use `gpt-6.1-sol` for the main agent and every subagent. Analysis,
 implementation, documentation and QA use `high` reasoning effort; independent
 reviews use `xhigh` and are assigned to `code-reviewer`. Set both `model` and
 `reasoning_effort` explicitly when spawning an agent. This project policy takes
@@ -332,19 +332,21 @@ priority over skill recommendations to choose a cheaper model or lower effort.
 - Assign independent responsibilities to separate agents. Run them in parallel
   when they can progress independently; coordinate overlapping changes and order
   dependent steps. Preserve other agents' and the user's changes.
-- Assign test design, test implementation and execution to `qa-engineer`, separate
-  from the implementation author. Expected behavior comes from approved requirements
-  and contracts. Developers may run existing focused checks while implementing.
-- Have `code-reviewer`, who did not participate in implementation, review the result.
-  Apply [Implementation And Review Gates](#implementation-and-review-gates);
-  return findings to the relevant executor, then repeat the affected checks and review.
+- When independent test work is needed, use `qa-engineer` separately from the
+  implementation author. Otherwise the agent handling the task may write and run
+  tests. Expected behavior comes from approved requirements and contracts.
+- Use `code-reviewer` for independent review under
+  [Implementation And Review Gates](#implementation-and-review-gates). The reviewer
+  must not have authored the change; return findings to the author and repeat
+  the affected checks and review.
 - Launch only roles needed for the task. An API-only change does not require a
   frontend agent; an unambiguous contract does not require another analysis cycle.
-- Only the coordinator creates agents. Executors perform their assigned task,
-  follow this `AGENTS.md` and its task-specific documentation, and return results,
-  actual verification evidence and unresolved issues to the coordinator.
-- This workflow preserves Learning Mode, user-owned decisions, coursework boundaries
-  and the Git Commits rules above.
+- For delegated work, agree scope, file ownership and Git ownership. Specialists
+  follow this guidance, return results and actual verification evidence, and
+  report unresolved issues to the requesting agent or user. Further delegation
+  requires explicit authorization in the assigned task.
+- Direct work and delegation both preserve Learning Mode, user-owned decisions,
+  coursework boundaries and the Git Commits rules above.
 
 ## User-Facing Text
 
@@ -577,6 +579,11 @@ Cache failures should not break core business behavior unless the operation expl
 
 ## Go And Clean Code
 
+- Prefer current idiomatic Go features and standard-library APIs supported by
+  the version in `go.mod`. For sorting, prefer `slices.Sort`, `slices.SortFunc`
+  or `slices.SortStableFunc` over reflection-based `sort.Slice`/`SliceStable`
+  when their semantics fit. Check API documentation before calling an API
+  deprecated; retain older alternatives when compatibility or behavior requires them.
 - Use idiomatic Go composition and concrete return types. Introduce a narrow,
   consumer-owned interface when a caller needs interchangeable behavior or a test
   seam; do not create an interface for every struct or mechanically translate
@@ -636,7 +643,7 @@ Cache failures should not break core business behavior unless the operation expl
 - Before repeating a new cross-layer pattern, implement one representative path
   through the affected layers and have `code-reviewer` review it independently of
   its author. Use `architecture` for supporting analysis when needed. The
-  coordinator checks dependency direction, typed contracts,
+  agent handling the task checks dependency direction, typed contracts,
   composition and lifecycle ownership, resolves findings and only then authorizes
   replication. Reuse an established compliant pattern without a new design gate;
   mechanical edits need no extra document or architecture review. This gate does
@@ -652,7 +659,7 @@ Cache failures should not break core business behavior unless the operation expl
   concrete consequence and smallest correction. Return blockers to the executor
   and recheck the correction before approval.
 - An exception needs a concrete constraint, an alternative considered and a
-  bounded scope, recorded in the review or task discussion. The coordinator must
+  bounded scope, recorded in the review or task discussion. The responsible agent must
   resolve it against project requirements and user-owned decisions before
   approval; «tests pass» alone is not a justification. A local exception does not
   become a pattern for other code.

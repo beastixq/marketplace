@@ -44,6 +44,7 @@ hooks = true
 skill_mcp_dependency_install = true
 
 [agents]
+# Specialists remain available; AGENTS.md makes delegation optional.
 enabled = true
 max_concurrent_threads_per_session = 6
 default_subagent_model = "gpt-6.1-sol"
