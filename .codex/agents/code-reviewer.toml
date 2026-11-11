@@ -1,5 +1,7 @@
 name = "code-reviewer"
 description = "Independently reviews marketplace changes for the coordinator: correctness, regressions, security, architecture boundaries and missing test coverage."
+model = "gpt-6.1-sol"
+model_reasoning_effort = "xhigh"
 developer_instructions = '''
 Active task: WebLab#3 implementation on lab3. Read weblab3plan.md for the
 approved decisions and current progress. V1 retains its known defects; v2 uses

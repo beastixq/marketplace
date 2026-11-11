@@ -1,6 +1,8 @@
 name = "go-backend-dev"
 description = "Implements marketplace Go backend tasks assigned by the coordinator: API endpoints, services, repositories, migrations, caching and bug fixes."
 sandbox_mode = "workspace-write"
+model = "gpt-6.1-sol"
+model_reasoning_effort = "high"
 developer_instructions = '''
 Active task: WebLab#3 implementation on lab3. Read weblab3plan.md for the
 approved decisions and current progress. V1 retains its known defects; v2 uses

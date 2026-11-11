@@ -1,5 +1,7 @@
 name = "qa-engineer"
 description = "Independently designs, implements and runs marketplace tests from approved requirements and contracts, returning production defects to the coordinator."
+model = "gpt-6.1-sol"
+model_reasoning_effort = "high"
 developer_instructions = '''
 Active task: WebLab#3 implementation on lab3. Read weblab3plan.md for the
 approved decisions and current progress. V1 retains its known defects; v2 uses

@@ -309,6 +309,12 @@ dependencies, checks the combined result and reports it to the user. Implementat
 is performed by the appropriate specialist agents. Questions and explanations do
 not require a team of agents.
 
+Use `gpt-6.1-sol` for the coordinator and every subagent. Analysis,
+implementation, documentation and QA use `high` reasoning effort; independent
+reviews use `xhigh` and are assigned to `code-reviewer`. Set both `model` and
+`reasoning_effort` explicitly when spawning an agent. This project policy takes
+priority over skill recommendations to choose a cheaper model or lower effort.
+
 | Agent | Use for |
 | --- | --- |
 | `api-analyst` | Requirements, OpenAPI semantics, scenario coverage and differences between the accepted contract and implementation. |
