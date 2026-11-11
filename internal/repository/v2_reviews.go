@@ -16,7 +16,10 @@ type v2ReviewRow struct {
 func v2ScanReview(row pgx.Row) (d.Review, error) {
 	var v v2ReviewRow
 	err := row.Scan(&v.ID, &v.UserID, &v.ProductID, &v.Rating, &v.Comment, &v.CreatedAt, &v.AuthorName)
-	return d.Review{Review: v.toModel(), AuthorName: v.AuthorName}, err
+	if err != nil {
+		return d.Review{}, err
+	}
+	return d.Review{Review: v.toModel(), AuthorName: v.AuthorName}, nil
 }
 func v2Reviews() sq.SelectBuilder {
 	return v2Select("r.id", "r.user_id", "r.product_id", "r.rating", "r.comment", "r.created_at", "COALESCE(NULLIF(trim(u.full_name), ''), 'Покупатель')").From("reviews r").Join("users u ON u.id=r.user_id")
@@ -55,7 +58,10 @@ func (r *V2Repository) InsertReview(ctx context.Context, v d.Review) (out d.Revi
 		out, e = r.GetReview(ctx, id)
 		return e
 	})
-	return
+	if err != nil {
+		return d.Review{}, err
+	}
+	return out, nil
 }
 func (r *V2Repository) SaveReview(ctx context.Context, v d.Review) (out d.Review, err error) {
 	err = r.WithinTx(ctx, func(ctx context.Context) error {
@@ -66,7 +72,10 @@ func (r *V2Repository) SaveReview(ctx context.Context, v d.Review) (out d.Review
 		out, err = r.GetReview(ctx, v.ID)
 		return err
 	})
-	return
+	if err != nil {
+		return d.Review{}, err
+	}
+	return out, nil
 }
 
 func (r *V2Repository) DeleteReview(ctx context.Context, id int64) error {

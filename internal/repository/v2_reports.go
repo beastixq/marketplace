@@ -81,15 +81,15 @@ func (r *V2Repository) PlatformReport(ctx context.Context) (d.PlatformReport, er
 	for _, count := range counts {
 		sql, args, err := count.q.ToSql()
 		if err != nil {
-			return out, v2Error(err)
+			return d.PlatformReport{}, v2Error(err)
 		}
 		if err = getConn(ctx, r.pool).QueryRow(ctx, sql, args...).Scan(count.dest); err != nil {
-			return out, v2Error(err)
+			return d.PlatformReport{}, v2Error(err)
 		}
 	}
 	revenue, err := v2One(ctx, r, v2Select("COALESCE(sum(total_amount),0)").From("orders").Where(sq.Eq{"status": v2RevenueStatuses}), func(row pgx.Row) (decimal.Decimal, error) { var v decimal.Decimal; err := row.Scan(&v); return v, err })
 	if err != nil {
-		return out, err
+		return d.PlatformReport{}, err
 	}
 	out.TotalRevenue = revenue
 	roles, err := v2Many(ctx, r, v2Select("role", "count(*)").From("users").Where(sq.Eq{"deleted_at": nil}).GroupBy("role").OrderBy("role ASC"), func(row pgx.Row) (v2RoleCountRow, error) {
@@ -98,7 +98,7 @@ func (r *V2Repository) PlatformReport(ctx context.Context) (d.PlatformReport, er
 		return v, err
 	})
 	if err != nil {
-		return out, err
+		return d.PlatformReport{}, err
 	}
 	out.UsersByRole = make([]m.RoleCount, 0, len(roles))
 	for _, v := range roles {
@@ -110,7 +110,7 @@ func (r *V2Repository) PlatformReport(ctx context.Context) (d.PlatformReport, er
 		return v, err
 	})
 	if err != nil {
-		return out, err
+		return d.PlatformReport{}, err
 	}
 	out.OrdersByStatus = make([]m.StatusCount, 0, len(statuses))
 	for _, v := range statuses {
@@ -122,7 +122,7 @@ func (r *V2Repository) PlatformReport(ctx context.Context) (d.PlatformReport, er
 		return v, err
 	})
 	if err != nil {
-		return out, err
+		return d.PlatformReport{}, err
 	}
 	out.TopProducts = make([]m.TopProductStats, 0, len(top))
 	for _, v := range top {
@@ -142,11 +142,14 @@ func (r *V2Repository) OrderDynamics(ctx context.Context, f d.ReportFilter) (d.L
 		err := row.Scan(&v.PeriodStart, &v.OrdersCount, &v.Revenue)
 		return v, err
 	})
+	if err != nil {
+		return d.List[d.DynamicsPoint]{}, err
+	}
 	out := d.List[d.DynamicsPoint]{Page: rows.Page, Limit: rows.Limit, HasMore: rows.HasMore, Items: make([]d.DynamicsPoint, 0, len(rows.Items))}
 	for _, v := range rows.Items {
 		out.Items = append(out.Items, d.DynamicsPoint{PeriodStart: v.PeriodStart.UTC(), OrdersCount: v.OrdersCount, Revenue: v.Revenue})
 	}
-	return out, err
+	return out, nil
 }
 func (r *V2Repository) CategorySales(ctx context.Context, f d.ReportFilter) (d.List[d.CategorySales], error) {
 	q := v2Select("c.id", "c.name", "count(DISTINCT o.id)", "sum(i.quantity)", "sum(i.quantity*i.price_at_purchase) AS revenue").From("categories c").Join("product_categories pc ON pc.category_id=c.id").Join("order_items i ON i.product_id=pc.product_id").Join("orders o ON o.id=i.order_id").Where(sq.Eq{"o.status": v2RevenueStatuses}).Where(sq.GtOrEq{"o.created_at": f.From.UTC()}).Where(sq.Lt{"o.created_at": f.To.UTC()}).GroupBy("c.id", "c.name").OrderBy("revenue DESC", "c.id ASC")
@@ -155,11 +158,14 @@ func (r *V2Repository) CategorySales(ctx context.Context, f d.ReportFilter) (d.L
 		err := row.Scan(&v.CategoryID, &v.CategoryName, &v.OrdersCount, &v.UnitsSold, &v.Revenue)
 		return v, err
 	})
+	if err != nil {
+		return d.List[d.CategorySales]{}, err
+	}
 	out := d.List[d.CategorySales]{Page: rows.Page, Limit: rows.Limit, HasMore: rows.HasMore, Items: make([]d.CategorySales, 0, len(rows.Items))}
 	for _, v := range rows.Items {
 		out.Items = append(out.Items, d.CategorySales{CategoryID: v.CategoryID, CategoryName: v.CategoryName, OrdersCount: v.OrdersCount, UnitsSold: v.UnitsSold, Revenue: v.Revenue})
 	}
-	return out, err
+	return out, nil
 }
 
 var _ s.Repository = (*V2Repository)(nil)

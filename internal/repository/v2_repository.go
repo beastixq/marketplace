@@ -95,7 +95,10 @@ func v2One[T any](ctx context.Context, r *V2Repository, q v2SQL, scan func(pgx.R
 		return zero, v2Error(err)
 	}
 	value, err := scan(getConn(ctx, r.pool).QueryRow(ctx, sql, args...))
-	return value, v2Error(err)
+	if err != nil {
+		return zero, v2Error(err)
+	}
+	return value, nil
 }
 func v2Many[T any](ctx context.Context, r *V2Repository, q v2SQL, scan func(pgx.Row) (T, error)) ([]T, error) {
 	sql, args, err := q.ToSql()
@@ -115,7 +118,10 @@ func v2Many[T any](ctx context.Context, r *V2Repository, q v2SQL, scan func(pgx.
 		}
 		values = append(values, value)
 	}
-	return values, v2Error(rows.Err())
+	if err := rows.Err(); err != nil {
+		return nil, v2Error(err)
+	}
+	return values, nil
 }
 func v2List[T any](ctx context.Context, r *V2Repository, q sq.SelectBuilder, page d.Page, scan func(pgx.Row) (T, error)) (d.List[T], error) {
 	if page.Page < 1 {
@@ -130,11 +136,14 @@ func v2List[T any](ctx context.Context, r *V2Repository, q sq.SelectBuilder, pag
 	}
 	var err error
 	result.Items, err = v2Many(ctx, r, q.Limit(uint64(page.Limit)+1).Offset(uint64(page.Page-1)*uint64(page.Limit)), scan)
+	if err != nil {
+		return d.List[T]{}, err
+	}
 	if len(result.Items) > page.Limit {
 		result.HasMore = true
 		result.Items = result.Items[:page.Limit]
 	}
-	return result, err
+	return result, nil
 }
 func v2RequireTx(ctx context.Context) error {
 	if _, ok := GetTxFromCtx(ctx); !ok {

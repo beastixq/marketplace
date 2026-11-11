@@ -10,7 +10,10 @@ import (
 func v2ScanUser(row pgx.Row) (d.User, error) {
 	var v userRow
 	err := row.Scan(&v.ID, &v.Email, &v.PasswordHash, &v.FullName, &v.Phone, &v.Role, &v.CreatedAt, &v.DeletedAt)
-	return v.toModel(), err
+	if err != nil {
+		return d.User{}, err
+	}
+	return v.toModel(), nil
 }
 func (r *V2Repository) GetUser(ctx context.Context, id int64) (d.User, error) {
 	return v2One(ctx, r, v2Select("id", "email", "password_hash", "full_name", "phone", "role", "created_at", "deleted_at").From("users").Where(sq.Eq{"id": id}).Where(sq.Eq{"deleted_at": nil}), v2ScanUser)
@@ -28,7 +31,10 @@ func (r *V2Repository) DeleteUser(ctx context.Context, id int64) error {
 func v2ScanSeller(row pgx.Row) (d.Seller, error) {
 	var v sellerRow
 	err := row.Scan(&v.ID, &v.UserID, &v.CompanyName, &v.Description, &v.Rating, &v.CreatedAt)
-	return v.toModel(), err
+	if err != nil {
+		return d.Seller{}, err
+	}
+	return v.toModel(), nil
 }
 func (r *V2Repository) GetSeller(ctx context.Context, id int64) (d.Seller, error) {
 	return v2One(ctx, r, v2Select("id", "user_id", "company_name", "description", "rating", "created_at").From("sellers").Where(sq.Eq{"id": id}), v2ScanSeller)
@@ -46,7 +52,10 @@ func (r *V2Repository) DeleteSeller(ctx context.Context, id int64) error {
 func v2ScanCategory(row pgx.Row) (d.Category, error) {
 	var v categoryRow
 	err := row.Scan(&v.ID, &v.ParentID, &v.Name, &v.Description)
-	return v.toModel(), err
+	if err != nil {
+		return d.Category{}, err
+	}
+	return v.toModel(), nil
 }
 func (r *V2Repository) GetCategory(ctx context.Context, id int64) (d.Category, error) {
 	return v2One(ctx, r, v2Select("id", "parent_id", "name", "description").From("categories").Where(sq.Eq{"id": id}), v2ScanCategory)
@@ -64,7 +73,10 @@ func (r *V2Repository) DeleteCategory(ctx context.Context, id int64) error {
 func v2ScanAddress(row pgx.Row) (d.Address, error) {
 	var v addressRow
 	err := row.Scan(&v.ID, &v.UserID, &v.City, &v.Street, &v.House, &v.ZipCode, &v.IsDefault, &v.CreatedAt)
-	return v.toModel(), err
+	if err != nil {
+		return d.Address{}, err
+	}
+	return v.toModel(), nil
 }
 func (r *V2Repository) GetAddress(ctx context.Context, id int64) (d.Address, error) {
 	return v2One(ctx, r, v2Select("id", "user_id", "city", "street", "house", "zip_code", "is_default", "created_at").From("addresses").Where(sq.Eq{"id": id}), v2ScanAddress)

@@ -23,7 +23,10 @@ func (p v2ProductRow) domain() d.Product {
 func v2ScanProduct(row pgx.Row) (d.Product, error) {
 	var p v2ProductRow
 	err := row.Scan(&p.ID, &p.SellerID, &p.Name, &p.Description, &p.Price, &p.StockQuantity, &p.ReservedQuantity, &p.Rating, &p.CreatedAt, &p.DeletedAt, &p.Revision, &p.CategoryIDs)
-	return p.domain(), err
+	if err != nil {
+		return d.Product{}, err
+	}
+	return p.domain(), nil
 }
 func v2Products() sq.SelectBuilder {
 	// The correlated array is evaluated in the same MVCC snapshot as the product.
@@ -114,7 +117,10 @@ func (r *V2Repository) InsertProduct(ctx context.Context, p d.Product) (out d.Pr
 		out, err = r.GetProduct(ctx, id)
 		return err
 	})
-	return
+	if err != nil {
+		return d.Product{}, err
+	}
+	return out, nil
 }
 func (r *V2Repository) SaveProduct(ctx context.Context, p d.Product, expected int64) (out d.Product, err error) {
 	err = r.WithinTx(ctx, func(ctx context.Context) error {
@@ -136,7 +142,10 @@ func (r *V2Repository) SaveProduct(ctx context.Context, p d.Product, expected in
 		out, err = r.GetProduct(ctx, p.ID)
 		return err
 	})
-	return
+	if err != nil {
+		return d.Product{}, err
+	}
+	return out, nil
 }
 func (r *V2Repository) DeleteProduct(ctx context.Context, id, expected int64) error {
 	err := r.exec(ctx, v2Update("products").Set("deleted_at", sq.Expr("now()")).Where(sq.Eq{"id": id, "revision": expected, "deleted_at": nil}))
@@ -148,7 +157,10 @@ func (r *V2Repository) DeleteProduct(ctx context.Context, id, expected int64) er
 func v2ScanPriceHistory(row pgx.Row) (d.PriceHistory, error) {
 	var v productPriceHistoryRow
 	err := row.Scan(&v.ID, &v.ProductID, &v.OldPrice, &v.NewPrice, &v.ChangedAt, &v.ChangedBy)
-	return v.toModel(), err
+	if err != nil {
+		return d.PriceHistory{}, err
+	}
+	return v.toModel(), nil
 }
 func (r *V2Repository) ListProductPriceHistory(ctx context.Context, id int64, f d.HistoryFilter) (d.List[d.PriceHistory], error) {
 	q := v2Select("id", "product_id", "old_price", "new_price", "changed_at", "changed_by").From("product_price_history").Where(sq.Eq{"product_id": id}).OrderBy("changed_at DESC", "id DESC")

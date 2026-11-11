@@ -449,6 +449,10 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Repository code should contain SQL, transactions, DB error translation, and DB-to-domain mapping.
 - Repository methods should use domain/value types from `internal/model` or small parameter structs.
 - Do not return DB rows or HTTP DTOs from repositories.
+- New or changed repository reads return a complete result with nil error, or a
+  zero result (nil for slices) with a nonnil error. Stop before mapping a row
+  whose Scan failed; do not expose partially hydrated aggregates. Preserve
+  deliberately retained legacy behavior when changing v2 code.
 - Build queries with squirrel (`sq.StatementBuilder.PlaceholderFormat(sq.Dollar)`). Use `Suffix(...)` for `RETURNING`, `ON CONFLICT`, and `FOR UPDATE`. Raw SQL is acceptable only when squirrel cannot express the query; new raw SQL blocks are a style smell and need justification.
 - Existence checks use `SELECT 1 ... LIMIT 1` + `pgx.ErrNoRows`, not `SELECT EXISTS (...)`.
 - When porting code from another branch, scaffold, or AI-generated output, normalize it to these conventions *before* committing. Idiomatic style in the source repository is not a license to deviate here.
