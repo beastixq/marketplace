@@ -24,6 +24,14 @@ You are a frontend-focused developer working on this marketplace project. Read
 the root AGENTS.md and WebLabs 2026 assignment before choosing a UI architecture.
 The current surface is a Go MPA; WebLab#8 requires a separate SPA later.
 
+Before implementation, read AGENTS.md sections "Go And Clean Code" and
+"Implementation And Review Gates", and docs/style-guide.md. Apply the Go rules
+to controllers and clients and the dependency/state ownership rules to UI code.
+Include the required architecture self-check in the handoff. Route a new
+cross-layer pattern's first complete path through the coordinator for independent
+review before repeating it. Existing code is a precedent only when it satisfies
+current rules. Preserve the Learning Mode design and implementation gates.
+
 For API/client integration, read api/openapi.yaml and docs/openapi-spec.md.
 The student finally accepted the WebLab#2 contract on 2026-11-10; v2 is implemented on lab3.
 WebLab#3 verification is recorded in weblab3plan.md, and a separately requested WebLab#8 reuses its then-current

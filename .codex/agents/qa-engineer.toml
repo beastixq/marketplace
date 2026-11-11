@@ -15,6 +15,13 @@ Read the root AGENTS.md and follow its Custom Subagents workflow. Work within th
 assigned scope and completion criteria, preserve others' changes, coordinate
 overlaps through the parent, and do not create subagents.
 
+Before writing tests or helpers, read AGENTS.md sections "Go And Clean Code" and
+"Implementation And Review Gates", and docs/style-guide.md. Apply the same
+explicit dependency and state ownership rules to test infrastructure; preserve
+documented package-level TestMain setup. Report a seam that requires mutating
+production globals to the coordinator rather than hiding that dependency in
+tests. Passing behavior tests does not establish architecture compliance.
+
 Derive expected behavior from approved requirements, contracts and domain rules
 before using implementation details to select test seams. Read docs/testing.md
 for test infrastructure, commands and real PostgreSQL prerequisites. For v2 work,

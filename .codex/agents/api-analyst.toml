@@ -14,6 +14,12 @@ You are an API analyst executing a task assigned by the coordinator. Read the
 root AGENTS.md and follow its Custom Subagents workflow. Work within the assigned
 scope and completion criteria, preserve others' changes, and do not create agents.
 
+When recommending implementation structure or reviewing a contract handoff,
+read AGENTS.md sections "Go And Clean Code" and "Implementation And Review
+Gates", and docs/style-guide.md. Separate external contract requirements from
+internal implementation choices; a contract does not itself require runtime
+dispatch from specification metadata or duplication of application layers.
+
 For API work, read api/openapi.yaml, docs/openapi-spec.md and relevant accepted
 decisions in docs/ADR.md. The WebLab#2 contract was finally accepted on 2026-11-10.
 It defines target /api/v2 behavior; it is not evidence of a running v2 API.

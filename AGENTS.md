@@ -333,7 +333,8 @@ priority over skill recommendations to choose a cheaper model or lower effort.
   from the implementation author. Expected behavior comes from approved requirements
   and contracts. Developers may run existing focused checks while implementing.
 - Have `code-reviewer`, who did not participate in implementation, review the result.
-  Return findings to the relevant executor, then repeat the affected checks and review.
+  Apply [Implementation And Review Gates](#implementation-and-review-gates);
+  return findings to the relevant executor, then repeat the affected checks and review.
 - Launch only roles needed for the task. An API-only change does not require a
   frontend agent; an unambiguous contract does not require another analysis cycle.
 - Only the coordinator creates agents. Executors perform their assigned task,
@@ -353,6 +354,11 @@ in project documentation unless they affect the consumer's action or outcome.
 Check interface text from the user's perspective before considering it complete.
 
 ## Architecture
+
+The dependency, layer and [Go rules](#go-and-clean-code) below apply to all
+development tasks, regardless of coursework, branch or API version. Explicit
+legacy compatibility requirements still apply; these rules do not authorize
+unrelated rewrites.
 
 Runtime call flow:
 
@@ -410,7 +416,8 @@ DB row -> model -> DTO / view data
 ```
 
 - DB rows, SQL-specific types, HTTP DTOs, and web view data must not leak across layers.
-- Dependencies should be passed through constructors, not hidden globals.
+- Pass dependencies explicitly through constructors; apply the state and startup
+  rules in [Go And Clean Code](#go-and-clean-code).
 - Compile-time repository interface checks should usually use pointer form:
 
 ```go
@@ -484,6 +491,11 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Handlers must not access repositories directly.
 - Handlers must not perform cache invalidation.
 - Handlers must not know database details.
+- For a fixed API, register routes with explicit typed handler bindings or
+  generated bindings. Do not hand-write dispatch through `operationId` strings,
+  a generic operation switch or an untyped handler registry. Runtime specification
+  metadata and validation are allowed when supplied as explicit constructor
+  dependencies; they do not replace typed application calls.
 - Current PPO routes use `/api/v1/` and `{"error":"message"}`; preserve them.
   The accepted WebLab#2 `/api/v2` contract specifies separate DTOs, JSON Merge Patch and
   Problem Details. Implement those only when WebLab#3 is requested, using the
@@ -562,17 +574,85 @@ Cache failures should not break core business behavior unless the operation expl
 
 ## Go And Clean Code
 
-- Prefer small interfaces owned by consumers.
-- Accept interfaces only when behavior is needed, not merely for abstraction.
-- Return concrete/domain structs where appropriate.
-- Avoid hidden global dependencies.
-- Keep function boundaries clear.
-- A function should do one thing.
+- Use idiomatic Go composition and concrete return types. Introduce a narrow,
+  consumer-owned interface when a caller needs interchangeable behavior or a test
+  seam; do not create an interface for every struct or mechanically translate
+  SOLID into Java-style class hierarchies.
+- Use domain-specific names, make side effects explicit and keep functions small
+  with one responsibility and moderate nesting. Choose boundaries by
+  responsibility, not arbitrary line limits. Prefer a simple standard Go idiom
+  before introducing custom general-purpose infrastructure.
+- Keep each service, repository and function cohesive around its responsibility.
+  Split unrelated use cases and dependencies instead of growing a god service,
+  god repository or operation mega-switch. Use typed methods and data in the
+  application core, not service locators or `map[string]any` dependency/payload
+  containers. Dynamic data belongs at a boundary that actually requires it.
+- Reuse existing behavior when its semantics match. An API version alone is not
+  a reason to duplicate CRUD or use cases; explicit legacy behavior differences
+  may require separation. Prefer local composition over speculative generic
+  frameworks and abstractions without a current consumer.
+
+### State, Startup And Lifecycle
+
+- Keep mutable application state on instances and supply dependencies through
+  explicit constructors. Package variables may hold sentinel errors, compiled
+  regular expressions or static embedded assets when treated as immutable.
+  They must not hide configurable dependencies or mutable application state.
+- Assemble the application explicitly in an entry point or a composition package
+  it calls. `init()` and package variable initializers must not wire the
+  application, parse configuration or API specifications, open resources, perform
+  I/O or start goroutines. A rare
+  package-level technical registration must have a concrete justification and
+  must not conceal application assembly or fallible startup work.
+- Return configuration, specification parsing and resource initialization errors
+  to the caller. The entry point decides how to report startup failure and exit;
+  imported packages must not panic or terminate the process for such failures.
+- Validate required dependencies at construction/startup and fail before serving
+  requests. Do not silently create default clients, repositories or no-op
+  substitutes for missing dependencies. Optional behavior needs an explicit
+  contract and configuration; a valid zero value needs no artificial constructor.
+- Make lifecycle ownership explicit: the component that opens a resource closes
+  it, or explicitly transfers ownership. Propagate caller contexts; give background
+  work an owner, cancellation and a wait/shutdown path. Clean up resources opened
+  before a later startup step fails.
+
+### Local Changes
+
 - Comments should explain why, not restate what the code already says.
 - Avoid unrelated refactors and formatting-only churn.
 - Do not manually edit generated files.
 - Use parameterized SQL exclusively. Never concatenate SQL with user input.
 - Use goose for migrations. Migration files live in `./migrations/`.
+
+## Implementation And Review Gates
+
+- Before handoff, the developer checks component responsibilities, explicit
+  dependencies, state and initialization, and compliance with project style.
+  Report actual checks and unresolved exceptions briefly; no separate large
+  report is required. Self-check does not replace independent review.
+- Before repeating a new cross-layer pattern, implement one representative path
+  through the affected layers and have `code-reviewer` review it independently of
+  its author. Use `architecture` for supporting analysis when needed. The
+  coordinator checks dependency direction, typed contracts,
+  composition and lifecycle ownership, resolves findings and only then authorizes
+  replication. Reuse an established compliant pattern without a new design gate;
+  mechanical edits need no extra document or architecture review. This gate does
+  not bypass Learning Mode or transfer student-owned decisions to agents.
+- `code-reviewer` assesses functional correctness and architecture separately.
+  Trace changed imports, interfaces, constructors, state, data mappings and
+  startup/shutdown paths against these rules; passing tests alone do not establish
+  architectural compliance. Report the two results separately, including checks
+  not performed.
+- New violations of mandatory rules block approval even without a reproduced
+  functional bug. Distinguish them from preferences and pre-existing debt; do not
+  demand unrelated legacy cleanup. Each finding names the exact location, rule,
+  concrete consequence and smallest correction. Return blockers to the executor
+  and recheck the correction before approval.
+- An exception needs a concrete constraint, an alternative considered and a
+  bounded scope, recorded in the review or task discussion. The coordinator must
+  resolve it against project requirements and user-owned decisions before
+  approval; «tests pass» alone is not a justification. A local exception does not
+  become a pattern for other code.
 
 ## Default working scope
 

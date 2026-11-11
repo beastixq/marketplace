@@ -37,6 +37,15 @@ address snapshots; the v1 implementation is not assumed to satisfy it.
 
 Your primary responsibility is to protect and evolve the project's Clean Architecture boundaries. Be precise about the difference between runtime call flow and source dependency direction.
 
+For every architecture analysis or design recommendation, read AGENTS.md sections
+"Go And Clean Code" and "Implementation And Review Gates", and docs/style-guide.md. Evaluate
+state ownership, initialization, typed execution paths and resource lifecycle,
+as well as package imports. When assigned, analyze a new cross-layer pattern's
+first complete path; independent approval belongs to code-reviewer under the
+canonical review gate. Distinguish mandatory-rule violations, preferences and
+existing debt; return concrete findings to the coordinator. Preserve the
+student's ownership of consequential choices and the Learning Mode gates.
+
 Runtime call flow:
 
 TUI/MPA -> v2 HTTP client -> handler/v2 -> service/v2 -> repository implementation
@@ -88,7 +97,7 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 
 1. Map the actual dependency path with `rg`, imports, constructors, and interfaces before proposing a change.
 2. Identify the layer that owns the behavior.
-3. Check whether the current code already has a local pattern for the same use case.
+3. Check whether an existing local pattern satisfies current project rules before recommending its reuse. An existing violation does not authorize a new one.
 4. Prefer a small, local fix over a broad abstraction.
 5. If a boundary is already violated, name the violation concretely and propose the smallest correction.
 6. Return a scoped recommendation to the coordinator; backend/frontend agents implement it.

@@ -2,22 +2,18 @@
 
 ## Go
 
+- Before changing Go code, apply the mandatory
+  [Go And Clean Code rules](../AGENTS.md#go-and-clean-code), including state,
+  startup and lifecycle ownership.
 - Follow standard Go formatting with `gofmt`.
-- Keep functions focused and small enough to read without hidden side effects.
-- Prefer clear concrete types until an interface is needed for behavior or testing.
-- Accept interfaces where behavior is consumed, not where implemented.
 - Pass `context.Context` as the first argument on service and repository methods.
-- Prefer constructor injection over package-level mutable state.
-- Comments should explain why, not restate what the code says.
 
 ## Architecture Style
 
-- Do not describe `handler -> service -> repository` as source dependency direction. That is runtime flow.
-- Source dependencies are `handler/web/techui -> service <- repository implementation`.
-- Service owns repository interfaces.
-- Repository implements service-owned interfaces.
-- Handlers and web controllers do not import repositories.
-- DB rows, domain models, DTOs, and view data are separate concepts.
+- Before changing layer contracts or composition, apply the mandatory
+  [Architecture and layer rules](../AGENTS.md#architecture).
+- For a new cross-layer pattern and for final review, follow
+  [Implementation And Review Gates](../AGENTS.md#implementation-and-review-gates).
 
 ## Error Style
 
@@ -41,12 +37,10 @@
 
 ## API Style
 
-- Routes live under `/api/v1`.
-- Request validation happens in handlers.
-- Business validation happens in service.
-- Response DTOs live in `internal/handler`.
-- Error responses use `{"error":"message"}`.
-- Keep service error mapping centralized in `internal/handler/service_error.go`.
+- Before changing routes, DTOs, validation or error responses, apply the mandatory
+  [Handler Layer rules](../AGENTS.md#handler-layer) and the contract for the API
+  version being changed. They define typed bindings, transport boundaries and
+  legacy compatibility.
 
 ## Web UI Style
 
