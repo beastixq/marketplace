@@ -34,6 +34,16 @@ The distinction is mandatory. The service layer uses repository behavior through
 | Components | `internal/component/` | Wiring helpers for repository/service/tech UI composition. |
 | Commands | `cmd/api`, `cmd/seed`, `cmd/techui` | Application entry points. |
 
+V2 registers explicit `chi` routes to named HTTP handler methods. Handlers are
+grouped by resource: users, tokens, sellers, categories, products, addresses,
+cart, orders, reviews and reports. Public routes, protected routes and product
+reads with optional authentication use separate `chi.Group` blocks with shared
+middleware. The request
+validator belongs to the handler instance and uses the
+canonical OpenAPI schemas after `chi` selects a route; it does not register
+routes, dispatch operations or select authentication policy. Swagger serves the
+same canonical specification.
+
 ## Dependency Rules
 
 - `internal/service` must not import `internal/repository`, `pgx`, `pgconn`, SQLSTATE values, or constraint names.

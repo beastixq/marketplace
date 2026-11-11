@@ -128,3 +128,28 @@
   в repository, историческое нарушение порядка первого вертикального сценария
   и личную приёмку/защиту студента. Функциональных дефектов в новом прогоне нет;
   полная приёмка не заявляется. В аудите код, контракт и тесты не менялись.
+
+### Явные маршруты v2 — 2026-11-11
+
+- **Задача / инструменты:** по ревью студента заменить YAML routing и
+  commerce/catalog/identity на явные chi bindings и ресурсные HTTP-методы.
+  Backend и независимый QA — gpt-6.1-sol/high; reviewer — gpt-6.1-sol/xhigh.
+- **Результат / коррекции:** [router](internal/handler/v2/router.go) содержит
+  явные группы public/protected/optional-auth. Глобальные document/operations/init
+  и строковый dispatch удалены; validator принадлежит экземпляру. По уточнениям
+  студента добавлена группировка как в v1 и UUID validation через существующую
+  библиотеку с сохранением canonical формы. Constructor errors возвращаются
+  caller, startup освобождает ресурсы; прежние exit codes сохранены.
+- **Проверки / review:** независимый baseline PASS; Go test/vet и 14 PG/Redis
+  cases PASS; после последних routing/UUID правок handler race и 13 UUID cases PASS.
+  Runtime: 51/51 операция, 251 HTTP-проверка, 7 v1 и 3 MPA probes;
+  отдельно 49 routing probes — PASS.
+  Независимые spec и architecture verdict — APPROVE. Подробные scopes и
+  comment-only расхождение source manifest отражены в
+  [плане](weblab3plan.md#явные-маршруты-и-ресурсные-обработчики--11112026).
+  Контракт, бизнес-логика и исходная bulk-БД сохранены; прежние пробелы сценарных
+  тестов не объявляются закрытыми. Локальные логи: artifacts/weblab3/explicit-routes/.
+- **Версия:** a00133f — refactor с необходимыми test caller adaptations;
+  16e1142 — новые независимые route tests. QA дополнительно проверила чистые
+  staged/committed экспорты: первый собирается и проходит Go tests самостоятельно,
+  финальный git archive 16e1142 проходит полные Go tests и vet без локальных файлов.

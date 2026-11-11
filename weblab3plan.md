@@ -453,3 +453,60 @@ integration suite, NF-нагрузка, Redis outage/restart и браузерн
 
 Переработка URI, полное дробление сервисов и TD-004 не добавлены в обязательный
 остаток ЛР3. Подтверждённые Idempotency-Key и checkout_receipts сохранены.
+
+### Явные маршруты и ресурсные обработчики — 11.11.2026
+
+Студент поручил убрать динамическую регистрацию из YAML и диспетчеризацию
+commerce/catalog/identity. Согласованный объём: явные chi routes, именованные
+HTTP-методы и файлы по ресурсам; отсутствие глобальных document/operations/init.
+Проверка полей по OpenAPI сохраняется отдельной зависимостью валидатора;
+маршруты, обработчики и authentication policy задаются явно. Контракт v2,
+legacy v1, бизнес-логика и исходная bulk-БД не меняются.
+
+Рабочий план: .superpowers/sdd/weblab3plan/explicit-routes-plan.md;
+ledger и отчёты — .superpowers/sdd/explicit-routes-plan/. Порядок: независимый
+QA baseline → backend → адаптация внутренних тестов и полный QA → независимый
+review → проверенные тематические коммиты. Исполнители/QA gpt-6.1-sol/high,
+reviewer gpt-6.1-sol/xhigh.
+
+Во время работы независимо обновлены AGENTS.md/.codex и правила startup.
+Они сохранены как чужие изменения. NewRouter теперь может возвращать error;
+минимальная правка cmd/api передаёт startup errors в main, освобождает ресурсы
+и задаёт владение уже существующим expiration worker. QA адаптирует только
+необходимые test callers, сохраняя прежние HTTP-ожидания.
+
+Результат: 51 явный typed binding в router.go, общие middleware в трёх chi.Group
+(public, protected, optional-auth product reads). Именованные HTTP-методы лежат
+в десяти ресурсных файлах; handler.go содержит только зависимости Handler.
+Общие request/response/middleware helpers отделены, commerce.go удалён;
+нет operationId switch, global registry, init или второго path matcher.
+31 явный fallback сохраняет точные Allow и приоритет literal resources.
+Checkout проверяет один заголовок canonical длины 36 через google/uuid.Validate;
+регулярка на каждом запросе удалена, lowercase/uppercase и прежние 400 сохранены.
+NewRouter возвращает error caller; run освобождает ресурсы и cancel/wait worker,
+сохраняя прежние startup exit codes 1/2/3.
+
+QA сначала получила PASS на исходной реализации с новыми независимыми route
+tests. После рефакторинга прошли полный Go test/vet и 14 PG/Redis integration
+cases с -race. Затем после уточнений группировки и UUID повторно прошли handler
+suite/race, 13 UUID cases, текущая сборка API: 51/51 операция, 251 HTTP-проверка,
+7 v1 и 3 MPA probes, дополнительно 49 реальных routing probes. CLI codes 1/2/3
+проверены до группировки/UUID, main с тех пор не менялся. 14 integration cases
+не выдаются за повтор после этих последних локальных правок.
+
+YAML не менялся; source/Swagger SHA 233e72f4…dff совпал. Бинарник final QA имеет
+SHA 98a71bce…be32. После его сборки в router.go изменена только пунктуация
+комментариев: reviewer проверил совпадение всех non-comment строк; остальные
+18 production hashes совпали. Это ограничение provenance, не новый runtime.
+Независимые functional/spec и architecture/code-quality verdict — APPROVE,
+подтверждённых замечаний нет. Локальные reports в указанном workspace,
+raw evidence — artifacts/weblab3/explicit-routes/. БД тестов изолированы на 15484;
+исходная bulk-БД 5432, API YAML и бизнес-логика не менялись. Пробелы приёмочного
+покрытия четырёх сценариев из предыдущего аудита этим рефакторингом не закрыты.
+
+Фиксация: a00133f — production refactor и необходимые адаптации существующих
+test callers; 16e1142 — независимые route regression tests. Чистый staged export
+первого коммита отдельно прошёл go test ./..., затем чистый git archive 16e1142
+прошёл go test ./... -count=1 и go vet ./.... Поэтому окончательное committed
+application tree проверено без чужих локальных файлов. Документация вынесена
+в отдельный завершающий коммит.
