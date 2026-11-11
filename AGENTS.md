@@ -17,6 +17,9 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 
 ## Active Coursework Context
 
+- Immediately after completing WebLab#3, resolve
+  [TD-005: shorten agent guidance](docs/known-issues.md#td-005-shorten-agent-guidance)
+  as the next required task, before starting another lab.
 - Active task: WebLab#3 implementation on `lab3`, authorized on 2026-11-10.
   After compaction read [the implementation plan/progress](weblab3plan.md)
   and its active task reports before continuing. OpenAPI remains the source of
