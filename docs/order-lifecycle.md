@@ -1,28 +1,37 @@
 # Order Lifecycle
 
-Current lifecycle behavior is implemented in `internal/service/order_service.go`,
-`internal/service/payment_service.go`, and `internal/service/order_state.go`.
-PostgreSQL stores status in `orders.status`; service code owns business policy.
+V2 lifecycle behavior is implemented in `internal/service/v2/orders.go`.
+The original `internal/service/order_service.go`, payment service and transition
+table remain the legacy path. Both store status in the same PostgreSQL tables;
+service code owns lifecycle policy.
 
-The checked [WebLab#2 contract](../api/openapi.yaml) projects the draft as
-`/api/v2/users/me/cart` and checked-out orders as `/api/v2/orders`.
-`patchOrderStatus` allows buyer/admin cancellation of pending/paid and only
-the owning seller's paid→shipped→delivered transitions; payment alone sets paid.
-`GET /orders` selects buyer-owned, seller-relevant or all admin orders by rights;
-checkout remains buyer-only. Its successful status PATCH uses the general `Order`
-schema with a snapshot whose status matches the requested transition.
-Read-only `checked_out_at`/`payment_expires_at` define the payment
-window from checkout. These contract changes await acceptance and implementation
-in WebLab#3; they do not change the current state machine or close BUG-001.
-See [handoff and checks](openapi-spec.md).
+The canonical [OpenAPI](../api/openapi.yaml) exposes draft through
+`/api/v2/users/me/cart` and non-draft orders through `/api/v2/orders`.
+Buyer reads own orders, seller reads relevant own orders, admin reads all;
+analyst has aggregate reports only. Buyer/admin can cancel pending/paid; only
+the owning seller can move paid → shipped → delivered. Payment alone sets paid.
 
-The v2 contract also fixes `Order.address` at checkout as an immutable
-`OrderAddressSnapshot`: id/city/street/house/zip_code/is_default are copied from
-the selected address. ID records provenance and is_default is historical.
-Updating the address book cannot change existing single- or multi-seller orders;
-deleting a used address still returns 409. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)
-requires independently persisted snapshots in WebLab#3. The current checkout
-described below stores address_id and does not implement this new guarantee.
+V2 checkout locks the cart and products, fixes prices and an independent
+address snapshot, reserves stock and splits by seller atomically. It sets
+`checked_out_at` and the saved deadline after lock waits. The successful
+checkout receipt is committed with these changes and can be replayed for 24
+hours without re-reading a consumed cart or current order state.
+
+Snapshot fields id/city/street/house/zip_code/is_default retain their checkout
+values. Editing the address book does not change single- or multi-seller
+orders; deleting a used address returns 409. LegacyOrder reads retain the live
+address, nullable seller/address and `checked_out_at = null`; they do not claim
+a reconstructed historical snapshot. A v2 checkout using a legacy incomplete
+address rejects it with 422 until the address is completed.
+
+A persisted payment policy separates new deadlines from the legacy
+created-at calculation. Both expiration paths and callbacks select by that
+policy. V1 bugs remain intentionally preserved for legacy orders. See
+[payments](payments.md), [contract details](openapi-spec.md) and the
+[implementation plan](../weblab3plan.md).
+
+The detailed original algorithm below is the preserved legacy reference;
+the status effects themselves apply to both versions.
 
 ## Statuses
 
@@ -58,7 +67,7 @@ Allowed transitions are centralized in `orderTransitionRules`:
 | Transition | From | To | Caller |
 | --- | --- | --- | --- |
 | checkout | `draft` | `pending` | Buyer through `OrderService.Checkout`. |
-| pay | `pending` | `paid` | `PaymentService.ProcessOrderPayment`; `OrderService.PayOrder` also exists for tech UI/service tests. |
+| pay | `pending` | `paid` | `PaymentService.ProcessOrderPayment`; `OrderService.PayOrder` remains for legacy service tests; UI uses HTTP callbacks. |
 | cancel | `pending`, `paid` | `cancelled` | Buyer who owns the order, or admin. |
 | expire | `pending` | `cancelled` | `OrderExpirationWorker` through `OrderService.ExpireOrders`. |
 | ship | `paid` | `shipped` | Seller who owns `orders.seller_id`. |
@@ -109,7 +118,7 @@ original cart's items are removed by the `order_items.order_id` foreign key
 
 Payments are documented in `docs/payments.md`.
 
-The current payment deadline is computed as:
+The preserved legacy payment deadline is computed as:
 
 ```text
 orders.created_at + payment.ttl
@@ -119,7 +128,8 @@ This is important because single-seller checkout reuses the draft cart row, so
 its deadline is based on cart creation time. Multi-seller checkout creates new
 pending orders, so those deadlines start at checkout time.
 
-`OrderExpirationWorker` runs every `orders.expiration_check_interval`, computes
+The legacy branch of `OrderExpirationWorker` runs every
+`orders.expiration_check_interval`, computes
 `deadline = now - payment.ttl`, selects pending orders with
 `created_at <= deadline`, transitions them to `cancelled`, and releases reserved
 stock. If a concurrent payment already changed the status, the worker skips that

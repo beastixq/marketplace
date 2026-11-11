@@ -6,7 +6,7 @@
 
 Status: open
 Severity: medium
-Area: orders/payments
+Area: v1/orders/payments
 Found: 2026-05-13
 
 Problem:
@@ -33,8 +33,9 @@ Options:
 Decision:
 В плане WebLab#2 студент выбрал окно от успешного checkout с явными read-only
 `checked_out_at` и `payment_expires_at` в [контракте v2](../api/openapi.yaml).
-Исправление хранения/worker и проверки обеих ветвей checkout — WebLab#3;
-текущий дефект остаётся открытым. [Передача](openapi-spec.md).
+В ЛР3 checkout v2 сохраняет эти поля и payment policy; callback и worker
+используют persisted deadline v2. Legacy-заказы сохраняют прежний расчёт
+от created_at, поэтому дефект v1 остаётся открытым. [Передача](openapi-spec.md).
 
 ## TD-001 ER Chen Missing Entity Relationships
 
@@ -91,11 +92,12 @@ Decision:
 
 Status: open
 Severity: medium
-Area: products/orders
+Area: v1/products/orders
 Found: 2026-05-13
 
 Problem:
-Форма продавца редактирует `stock_quantity` как абсолютное значение. Если
+Legacy API v1 принимает `stock_quantity` как абсолютное значение без
+проверки версии. В исходной форме продавца это приводило к следующему сценарию. Если
 продавец открыл форму при `stock_quantity = 100`, решил уменьшить запас до `90`,
 а пока форма была открыта заказ/отгрузка изменили остаток до `96`, отправка формы
 запишет `90`. Это безопасно с точки зрения row lock и constraint
@@ -131,9 +133,10 @@ strong ETag и обязательный If-Match для всех Product PATCH/D
 сравниваются по strong comparison; `*` отклоняется с 400 отдельной политикой
 конкретной версии, а не как некорректный HTTP-синтаксис. GET выбирает public/full
 представление по правам с разными сильными ETag. [Контракт v2](../api/openapi.yaml)
-проверен на примерах; атомарный compare-and-mutate, изменения через v1 и MPA
-предстоит проверить в WebLab#3. Текущая реализация/форма не исправлены,
-дефект остаётся открытым. [Передача](openapi-spec.md).
+реализован в ЛР3 с атомарным compare-and-mutate и revision, учитывающей записи
+через v1. MPA передаёт ETag в v2 и отклоняет stale mutation. V1 не требует
+If-Match, поэтому дефект остаётся открытым для v1. Результаты проверок —
+в [плане ЛР3](../weblab3plan.md). [Передача](openapi-spec.md).
 
 ## BUG-003 Category Search Resets Product Creation Form Fields
 
@@ -158,20 +161,26 @@ Options:
 Decision:
 TBD.
 
-## WebLab#3 Contract Handoff
+## WebLab#3: состояние прежнего handoff
 
-Следующие обязательства v2 ещё не реализованы; проверки YAML/mock не закрывают
-их и не подтверждают исправление существующего v1:
+Обязательства handoff ЛР2 реализованы в ЛР3: checkout v2 сохраняет независимый
+снимок адреса по [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2),
+checked_out_at и payment_expires_at. Totals хранятся как NUMERIC без precision;
+Price="9999999999.99" × Quantity=2147483647 = "21474836469978525163.53"
+не ограничивается прежним NUMERIC(12,2). Новые пароли v2 используют печатный
+ASCII длиной 8–72 байта; login/current_password совместимы с legacy bcrypt.
+Это не исправляет известные дефекты v1. Проверки YAML/mock сами по себе
+не доказывают runtime-корректность; фактические HTTP/PG/Redis проверки и
+ограничения записаны в [плане ЛР3](../weblab3plan.md).
 
-- [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2): независимо
-  сохранять адрес checkout. Изменение адресной книги не меняет существующие
-  single/multi-seller заказы; сохранить delete-used-address 409.
-- Money допускает корректный Price="9999999999.99" × Quantity=2147483647 =
-  "21474836469978525163.53". Текущее `orders.total_amount NUMERIC(12,2)` требует
-  согласования диапазона и хранения totals без возвращения отвергнутого
-  произвольного предела 18 цифр.
-- Password maxLength=72 считает символы, bcrypt — 72 байта. При реализации
-  согласовать проверку Unicode-паролей и совместимость; алгоритм в ЛР2 не меняется.
+## TD-003 Simplify V2 Address Resource Paths
 
-Полный [handoff, правила доступа и проверки](openapi-spec.md) — источник
-обязательств следующей лабораторной, а не дополнительная задача реализации ЛР2.
+Status: deferred by student until after WebLab#3, 2026-11-11
+Area: API/addresses
+
+Текущий контракт и реализация используют `/api/v2/users/me/addresses`
+и `/api/v2/users/me/addresses/{address_id}`. Студент отложил упрощение до
+`/api/v2/addresses` и `/api/v2/addresses/{address_id}` до завершения ЛР3.
+Это будущее изменение контракта и клиентов, а не дополнительный alias или
+реализованный маршрут. При возвращении к задаче согласовать совместимость,
+затем обновить YAML, сервер, общий HTTP-клиент и проверки ownership.

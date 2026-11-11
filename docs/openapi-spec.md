@@ -2,8 +2,11 @@
 
 OpenAPI 3.1.0, `info.version: 2.0.0`, пути `/api/v2/...`.
 Единственный исходный контракт — [api/openapi.yaml](../api/openapi.yaml).
-Это проект API, а не описание реализованного сервера; приёмка студентом
-отделена от проверок и Git-версии. Текущие `/api/v1` и MPA сохраняются.
+Студент окончательно принял контракт ЛР2 2026-11-10. В ЛР3 сервер реализует
+`/api/v2` отдельными usecases, сохраняет `/api/v1` и обслуживает Swagger UI
+по `/swagger/`. TUI и MPA используют общий типизированный HTTP-клиент v2.
+Фактические проверки реализации и оставшиеся ограничения записаны в
+[плане ЛР3](../weblab3plan.md); приёмка контракта не заменяет runtime-проверки.
 
 Источник требований — [F-1–F-6 и четыре сценария](../README.md#требования-к-системе),
 [ADR-1/ADR-2 и решение v2 ADR-3](ADR.md). [Инвентаризация v1](api-contracts.md) описывает
@@ -17,6 +20,62 @@ OpenAPI 3.1.0, `info.version: 2.0.0`, пути `/api/v2/...`.
 Согласованные три коммита и их текущее состояние — в
 [активном разделе плана](../weblab2plan.md#11-согласованная-переработка-и-коммиты--активное-выполнение);
 архивный исходный draft не заменяет итоговый контракт для реализации ЛР3.
+
+## Уточнения контракта для ЛР3
+
+Исходная приёмка ЛР2 и её проверки сохранены в [журнале ЛР2](../weblab2plan.md).
+Следующие поправки согласованы для реализации ЛР3; актуальный YAML содержит
+**51 уникальный operationId**. Само число операций не доказывает runtime-покрытие;
+его результаты приведены в [плане ЛР3](../weblab3plan.md).
+
+- `Category` возвращает required nullable `parent_id` и `description`;
+  `CategoryCreate` принимает их необязательно, `CategoryPatch` отдельно описывает
+  непустой patch. `listCategories.search` ищет подстроку name или description
+  без учёта регистра; `parent=root` выбирает корни, `parent=Id` — непосредственных
+  детей. Фильтры объединяются через AND. Новая гарантия отсутствия циклов не вводится.
+- `listProducts.sorting_order=asc|desc` сортирует price, затем id в том же
+  направлении; без параметра остаётся id ASC. Чтение `category_ids: []` допустимо
+  после v1-записи или удаления категории; v2 write сохраняет непустой список.
+  Поиск товаров использует параметр `name` и только имя товара. Это отличается
+  от `search` пользователей (email/full_name) и категорий (name/description);
+  параметры не являются взаимозаменяемыми alias.
+- `listProductPriceHistory` сохраняет фильтр периода из TUI/MPA: независимые
+  необязательные RFC 3339 `date_from` и `date_to` ограничивают changed_at
+  интервалом [date_from,date_to). Нижняя граница включена, верхняя исключена;
+  отсутствие границы не ограничивает эту сторону. При обеих датах требуется
+  date_from < date_to, иначе 400. Число операций остаётся равным 51.
+- Admin-only `listUsers` поддерживает search по email/full_name без учёта
+  регистра и role; оба фильтра применяются через AND.
+- `Review.author_name` — текущее публичное имя автора без контактов; пустое имя
+  отображается как «Покупатель». Soft delete пользователя не анонимизирует отзыв.
+  Buyer-only `getProductReviewEligibility` возвращает `{can_review: boolean}`
+  для delivered-покупки без существующего своего отзыва; POST повторяет проверки.
+- `CartItem.deleted_at` — required nullable дата soft delete товара. POST/PATCH
+  корзины отклоняют quantity сверх доступного остатка с 409 `insufficient_stock`;
+  draft не резервирует товар, checkout повторно проверяет остаток.
+- `Id.maximum` записан точным целым `9223372036854775807`. Новые пароли
+  регистрации/смены используют печатный ASCII U+0020…U+007E, 8–72 байта.
+  Login/current_password сохраняют совместимость с прежними bcrypt-паролями.
+- Read-схемы сохраняют legacy email без проверки формата, пустые full_name,
+  company_name и house. Входные команды v2 остаются строгими; checkout с неполным
+  адресом отклоняется с 422. `OrderRead` — oneOf строгого `Order` и `LegacyOrder`.
+  У `Order` immutable snapshot и datetime `checked_out_at`; у `LegacyOrder`
+  `checked_out_at=null`, nullable seller_id, текущий адрес книги либо null,
+  deadline = created_at + legacy TTL. Доступ к живому адресу проверяется через
+  заказ; владение адресной книгой не требуется от продавца заказа.
+  `CheckoutResult.orders` содержит исключительно строгий `Order`.
+- JWT и signing key общие с v1; отзыв токена и актуальная роль гарантированы
+  запросами v2. Legacy v1 намеренно продолжает принимать отозванный JWT и роль
+  из токена: ЛР3 не исправляет эти известные ошибки v1.
+- Первый `servers.url` — `/`, чтобы Swagger UI использовал текущий origin.
+- Явный `jsonSchemaDialect` опущен: стандартный OAS 3.1 base dialect включает
+  JSON Schema Draft 2020-12 и поддерживается Swagger UI 5.34.1. Схемы и поведение
+  сохранены; checker продолжает использовать Ajv2020. Основание —
+  [OpenAPI 3.1.0, §4.8.24.2.3](https://spec.openapis.org/oas/v3.1.0.html#specifying-schema-dialects).
+
+Текущие contract-check отчёты сохраняются в `artifacts/weblab3/`, не перезаписывая
+исторические `artifacts/weblab2/`. Mock и schema checks не доказывают runtime
+RBAC, stock atomicity, отзыв JWT, replay или платёжную policy.
 
 ## Реестр ресурсов и операций
 
@@ -41,6 +100,7 @@ OpenAPI 3.1.0, `info.version: 2.0.0`, пути `/api/v2/...`.
 | `GET /orders` | `listOrders` | Buyer own / seller relevant own / admin all через одну коллекцию. Не включает draft; пагинация и фильтр статуса. |
 | `/orders/{order_id}` | `getOrder`, `patchOrderStatus` | Buyer own, seller relevant own, admin. PATCH: buyer/admin cancel pending/paid; только seller own paid→shipped→delivered. Клиент не назначает paid. F-4. |
 | `GET /orders/{order_id}/payment-link`, `POST /payment-callbacks/mock-bank` | `getOrderPaymentLink`, `processMockBankCallback` | Buyer own pending / публичная учебная техническая граница. Ссылка не создаёт платёж/попытку, callback использует неподписанный demo token. F-4. |
+| `GET /products/{product_id}/review-eligibility` | `getProductReviewEligibility` | Только buyer; предварительная can_review-проекция delivered-покупки и отсутствия своего отзыва. POST повторяет проверки. |
 | `GET /reviews`, `GET/PATCH/DELETE /reviews/{review_id}` | `listReviews`, `getReview`, `patchReview`, `deleteReview` | Buyer own / admin all; фильтр product_id для списка. PATCH только owner buyer; admin читает и удаляет для модерации, не редактирует мнение автора. Создание — во вложенной коллекции товара; Location ведёт на /reviews/{review_id}. |
 | `GET /sellers/{seller_id}/statistics` | `getSellerStatistics` | Seller own; admin/analyst any. Интервал [date_from,date_to), paid/shipped/delivered; не публично. F-5. |
 | `GET /reports/platform`, `/reports/order-dynamics`, `/reports/category-sales` | `getPlatformReport`, `getOrderDynamicsReport`, `getCategorySalesReport` | Admin/analyst read-only, без персональных адресов/телефонов и произвольного доступа к БД. F-5. |
@@ -115,7 +175,9 @@ managed теги различаются. Изменяющий клиент сн�
 Владение/роли описаны отдельно от bearer-схемы OpenAPI: JWT сам по себе не
 обещает разрешение. Защищённые ответы и ошибки — `Cache-Control: no-store`.
 
-Checkout: ключ пользователя+операции на 24 часа, успешный replay возвращает
+Checkout: `Idempotency-Key` передаётся как UUID без окружающих двойных кавычек,
+например `Idempotency-Key: 26f15be8-7b87-4539-912c-7ebf133fbf13`.
+Ключ пользователя+операции хранит успешный результат 24 часа от завершения; replay возвращает
 сохранённый результат; изменённый payload и ещё выполняющийся запрос — разные
 409. Повтор результата не означает актуальный статус заказа: для этого GET.
 Окно оплаты начинается от успешного checkout, `payment_expires_at` задаёт сервер.
@@ -126,19 +188,20 @@ Checkout: ключ пользователя+операции на 24 часа, �
 происхождение, is_default — флаг на момент оформления. Изменение адресной книги
 не меняет ни один уже созданный заказ, включая обе ветви split; отдельного PATCH
 адреса заказа нет. Удаление используемого адреса по-прежнему даёт 409. Независимое
-хранение снимка требуется в ЛР3; в текущем v1 оно не реализовано. См. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2).
+хранение снимка реализовано для checkout v2; legacy-заказы сохраняют живой адрес
+и возвращаются как `LegacyOrder` через `OrderRead`. См. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2).
 
 ### Результат PATCH и платёжный callback
 
-Успешный `patchOrderStatus` возвращает общую схему `Order` и снимок результата
+Успешный `patchOrderStatus` возвращает схему `OrderRead` согласно policy заказа и снимок результата
 выполненного перехода: запрос shipped/delivered/cancelled получает тот же status.
 Named examples и отдельная проверка request→response показывают эту гарантию;
-общая read-схема продолжает допускать pending/paid. Это соглашение операции,
+`OrderRead` также допускает pending/paid при чтении. Это соглашение операции,
 а не универсальное требование HTTP PATCH. Клиент не назначает paid через PATCH.
 Оплата обрабатывается `processMockBankCallback`: валидный pending-заказ
 становится paid, callback отвечает 204 без тела. Уже paid/cancelled также
 получает 204 без изменения; это acknowledgment, не доказательство оплаты.
-Актуальный статус читается через `getOrder`, использующий общую схему `Order`.
+Актуальный статус читается через `getOrder`, использующий схему `OrderRead`.
 
 ## Отдельный не-REST-контракт
 
@@ -151,25 +214,27 @@ production-интеграция: base64 token не подписан, не защ
 
 ## Совместимость и реализация v2
 
-| Текущий v1/PPO | Контракт v2 / будущая проверка на сервере |
+| Сохранённый v1/PPO | Реализация v2 |
 | --- | --- |
 | DTO товара без категорий/полного набора данных | Общие products/users/sellers/reviews/orders URI; Categories, rating, available_quantity, выбранное по правам public/full представление. Role/ownership и допустимые поля решает service/usecase; handler отображает разрешённый DTO. |
-| Абсолютный stock без версии | Сильные ETag представлений, списки If-Match со strong comparison, 428/412; версия учитывает stock/reserve/category/rating и изменения через v1 тоже. BUG-002 пока открыт. |
+| Абсолютный stock без версии | Сильные ETag представлений, списки If-Match со strong comparison, 428/412; версия учитывает stock/reserve/category/rating и изменения через v1 тоже. BUG-002 остаётся открытым для v1; MPA передаёт ETag через v2. |
 | Публичные seller stats, нет analyst routes/admin orders JSON | Owner/admin/analyst access и отчёты; GET /orders с областью admin all, без персональных заказов для analyst. |
 | POST cancel/ship/deliver | PATCH status с явными role/ownership/source-state правилами. |
 | Checkout без dedup, ID-only ответ | POST orders с Idempotency-Key и orders[]; одна/несколько групп, rollback, повторы при сбоях. |
-| Заказ хранит address_id адресной книги | Независимый снимок адреса на checkout по ADR-3; изменение книги не меняет доставку существующего заказа. Проверить single/multi-seller и чтение buyer/seller/admin. Сохранить delete-used-address 409. |
-| TTL от старого draft.created_at | `payment_expires_at` от checkout для обеих ветвей. BUG-001 пока открыт. |
+| Заказ хранит address_id адресной книги | Независимый снимок адреса на checkout по ADR-3; изменение книги не меняет доставку существующего заказа. Применяется к single/multi-seller checkout; delete-used-address остаётся 409. |
+| TTL от старого draft.created_at | `payment_expires_at` от checkout для обеих ветвей. BUG-001 остаётся открытым для legacy-заказов; v2 сохраняет deadline и отдельную payment policy. |
 | JWT role snapshot, logout без blocklist | Немедленная актуальная роль и отзыв текущего JWT. |
 | Неполная/необязательная пагинация, empty products может 404 | Общие page/limit defaults и items/has_more, empty 200. |
 | `{"error":"message"}`, денежные JSON numbers | Problem Details + stable code, суммы как decimal strings. |
-| `orders.total_amount NUMERIC(12,2)`, агрегаты numeric/decimal | Money без произвольного предела цифр: Price="9999999999.99" × Quantity=2147483647 даёт "21474836469978525163.53", что прежний предел 18 цифр отвергал. Диапазон totals и хранение отдельно согласовать в ЛР3; новый бизнес-лимит/миграция в ЛР2 не вводятся. |
-| bcrypt ограничивает пароль 72 байтами | Schema maxLength=72 считает символы; 50 букв «я» занимают 100 байт. При реализации v2 согласовать проверку/совместимость, без смены алгоритма в ЛР2. |
+| `orders.total_amount NUMERIC(12,2)`, агрегаты numeric/decimal | Money без произвольного предела цифр: Price="9999999999.99" × Quantity=2147483647 даёт "21474836469978525163.53", что прежний предел 18 цифр отвергал. В ЛР3 totals хранятся в NUMERIC без precision; legacy writes сохраняют прежний cast NUMERIC(12,2). |
+| bcrypt ограничивает пароль 72 байтами | Новые пароли — печатный ASCII U+0020…U+007E, 8–72 байта; login/current_password сохраняют совместимость с прежними bcrypt-паролями. |
 
-ЛР3 сохраняет `/api/v1`, реализует `/api/v2` по принятому YAML, тестирует оба
-API, переносит TUI на новое API. Сейчас не меняются Go, схема БД, MPA, Redis,
-JWT storage или TTL worker. ЛР4 сохраняет MPA в `/legacy`; клиент/SPA ЛР8
-при отдельном запросе используют ту же актуальную спецификацию.
+ЛР3 сохраняет `/api/v1` и реализует `/api/v2` по принятому YAML. TUI и MPA
+работают через общий HTTP-клиент; PostgreSQL хранит snapshots, deadlines и
+checkout receipts, Redis — отзыв JWT и кэш receipts/карточек. Проверки обоих API
+и ограничения приведены в [плане ЛР3](../weblab3plan.md). Swagger описывает только
+v2; v1 остаётся в [инвентаризации](api-contracts.md). ЛР4 переносит MPA в `/legacy`;
+SPA ЛР8 при отдельном запросе использует ту же актуальную спецификацию.
 
 ## Таблица «сценарий → шаг → operationId»
 
@@ -207,7 +272,7 @@ JWT storage или TTL worker. ЛР4 сохраняет MPA в `/legacy`; кли
 | 2 | alt | Изменение чужого товара/чужая статистика 403; stock ниже reserve 409, stale ETag 412, нет If-Match 428; поля 422, query/dates 400. | `patchProduct`, `getSellerStatistics` |
 | 3 | 1 | Получить свои delivered-заказы и детали выбранного. | `listOrders`, `getOrder` |
 | 3 | 2 | Прочитать карточку товара из заказа. | `getProduct` |
-| 3 | 3 | Открыть форму, выбрать оценку, написать комментарий — нет API-операции. | — |
+| 3 | 3 | Проверить право на отзыв и открыть форму при can_review=true; POST повторит проверки. | `getProductReviewEligibility` |
 | 3 | 4 | POST rating/comment в reviews товара; проверка delivered/уникальности — внутри POST. | `createProductReview` |
 | 3 | 5 | Сохранение и rating trigger — тот же POST, не отдельный метод клиента. | `createProductReview` |
 | 3 | 6 | Публично прочитать отзыв и карточку товара. | `listProductReviews`, `getProduct` |
@@ -251,7 +316,7 @@ JWT storage или TTL worker. ЛР4 сохраняет MPA в `/legacy`; кли
 
 Prerequisites: Node >=24.18, npm >=10. Точные dev-зависимости —
 [package.json](../tools/openapi/package.json) и lockfile: Redocly CLI 2.63.0,
-Prism CLI 5.16.0, Ajv 8.20.0 + ajv-formats 3.0.1, yaml 2.9.1. Go не затрагивается.
+Prism CLI 5.16.0, Ajv 8.20.0 + ajv-formats 3.0.1, yaml 2.9.1. Эти проверки контракта не запускают Go-сервер.
 Поддержка: [OpenAPI 3.1 / JSON Schema](https://spec.openapis.org/oas/v3.1.0.html),
 [Redocly CLI](https://redocly.com/docs/cli),
 [Ajv2020](https://ajv.js.org/json-schema.html#draft-2020-12),
@@ -282,7 +347,7 @@ curl -i http://127.0.0.1:4010/api/v2/products
 
 Перед `openapi-smoke` ручной mock должен быть остановлен: занятый порт даёт
 ошибку, скрипт не использует и не завершает чужой процесс. Сырые результаты
-генерируются в игнорируемом `artifacts/weblab2/`: examples.json, coverage.json,
+генерируются в игнорируемом `artifacts/weblab3/`: examples.json, coverage.json,
 smoke.json, prism.log. JSON-отчёты содержат SHA-256 именно проверенного YAML.
 Источник истины в Git — YAML/скрипты/этот документ, не локальные отчёты.
 
@@ -298,7 +363,7 @@ Coverage проверяет все 31 основной шаг и альтерн�
 Проверочные скрипты используют JavaScript Number: малые demo ID проверяются,
 но точность на всей границе int64 не доказана. Coverage проверяет обязательные
 шаги, но не строгую структуру маркеров таблицы и запрет неизвестных шагов.
-Эти менее срочные ограничения не исправляются в согласованной переработке.
+Это ограничения статического checker, а не runtime-гарантии.
 
 Smoke проходит сценарий 1 (включая login-предусловие), CRUD товара,
 role-dependent public/full examples, изменение адресной книги и чтение прежнего
@@ -307,7 +372,7 @@ role-dependent public/full examples, изменение адресной кни�
 schemas/status/media type, ETag/Location/Cache-Control/WWW-Authenticate и точное
 совпадение выбранного named example. ID/суммы/qty связываются между шагами.
 Для PATCH status проверяется равенство результата запрошенному status независимо
-от имени/формы $ref общей схемы Order. Обработчики SIGINT/SIGTERM завершают
+от имени/формы $ref схемы OrderRead. Обработчики SIGINT/SIGTERM завершают
 собственный Prism и записывают неуспешный отчёт при прерванном прогоне.
 **Prism stateless:** paid/pending и ошибочные исходы выбираются через Prefer,
 а не вычисляются из previous requests. Фильтрация каталога и соответствие
@@ -324,8 +389,9 @@ dedup/cache/failure behavior. Всё перечисленное проверяе
 `openapi-coverage` — статическая проверка связности таблицы с OpenAPI,
 не покрытие кода, не процент HTTP-проверок и не доказательство достаточности API.
 `37 checked` означает 31 основной шаг и 6 альтернатив из таблицы;
-`50 operations` — число операций в YAML на 30 путях,
-а не число операций, вызванных через mock.
+Текущий контракт содержит `51 operations`; это число операций в YAML,
+а не число операций, вызванных через mock. Историческое `50 operations`
+в отчётах ЛР2 относится к принятой тогда версии до поправок ЛР3.
 `sha256` связывает отчёт с конкретным содержимым YAML.
 
 Ожидания вручную перенесены из принятых сценариев README в

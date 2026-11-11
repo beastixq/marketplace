@@ -1,98 +1,69 @@
-# Cache
+# Cache and token revocation
 
-PostgreSQL is the source of truth. Redis is a performance cache only; cache
-state must never be required for core business correctness.
+PostgreSQL is authoritative for products, orders and checkout results. Redis
+stores caches and the v2 JWT blocklist. Blocklist checks are an authentication
+dependency; they have different failure semantics from ordinary cache reads.
 
-## Current Runtime Wiring
+## Wiring and persistence
 
-`cmd/api/main.go` connects Redis only when `redis.enabled` is true. If Redis is
-enabled and the initial ping fails, the API process exits. To run without Redis,
-set `redis.enabled: false`.
+`cmd/api` creates bounded v2 Redis adapters regardless of `redis.enabled`.
+That flag controls only the preserved legacy product cache. Redis must be
+available for protected v2 requests. `redis.operation_timeout` defaults to two
+seconds; requests also carry their caller context. The Compose Redis service
+has a persistent volume, AOF with `appendfsync always`, and `noeviction` so
+revocation keys are not silently evicted. A successful logout is stored until
+JWT expiry. Destroying the Redis volume loses that blocklist; a fresh stand must
+also discard its old sessions rather than trust an empty replacement store.
 
-When Redis is connected, `cmd/api` wraps `ProductRepo` with
-`cache.NewProductRepoCache(productRepo, rdb, 5*time.Minute)`.
+TUI and MPA do not connect Redis themselves; they call v2 over HTTP.
 
-`cmd/techui` does not enable Redis caching by default because it builds
-repositories through `internal/component/repository.New`. The component package
-can wrap `ProductRepo` when `NewFromPoolWithCache` receives a Redis client.
+## Implemented keys
 
-## Implemented Keys
-
-| Key | TTL | Read Path | Invalidation |
-| --- | --- | --- | --- |
-| `products:{id}` | `5m` in `cmd/api` | `ProductRepoCache.GetProductByID` | After `UpdateProduct` and `DeleteProductByID`. |
-
-No other Redis keys are currently used by the runtime application.
-
-## Cache-Aside Contract
-
-`internal/cache/cacheaside.go` implements generic cache-aside reads:
-
-- On cache hit, unmarshal JSON and return the cached value.
-- On cache miss, call the loader, marshal JSON, write with TTL, and return the
-  loaded value.
-- Loader errors are returned unchanged and are not cached.
-- Redis read errors fall back to the loader and log a warning.
-- Redis write, marshal, and unmarshal errors log warnings but do not fail the
-  business read path.
-- Negative caching is intentionally not implemented.
-
-## Product Cache Behavior
-
-`ProductRepoCache` satisfies both `service.ProductRepo` and
-`service.ProductCategoryRepo`, so category-related product service behavior
-continues to work after wrapping.
-
-Cached:
-
-- `GetProductByID`
-
-Passed through without caching:
-
-- catalog/list reads through `GetProducts`;
-- `GetProductByIDForUpdate`, because row locking must hit PostgreSQL inside a
-  transaction;
-- price history reads;
-- product category reads and replacements;
-- product creation;
-- stock/reservation changes.
-
-Current staleness caveats:
-
-- `ChangeStockAndReserved` does not invalidate `products:{id}`. Product stock,
-  reserved quantity, available quantity, and derived display state may be stale
-  until the TTL expires.
-- Review create/update/delete does not invalidate `products:{id}`. Product and
-  seller ratings are recalculated by a database trigger, but cached product
-  rating can be stale until the TTL expires.
-- Product category replacement does not invalidate `products:{id}`. The cached
-  product entity does not include category rows, but pages that combine product
-  and category data should be checked carefully before caching broader views.
-
-## Documented But Not Implemented
-
-These keys are architectural conventions, not current runtime behavior:
-Their later implementation is student-owned; do not restore them as an
-incidental change to another lab.
-
-| Key | Intended TTL | Intended Invalidation |
+| Key | Lifetime | Semantics |
 | --- | --- | --- |
-| `products:catalog:page:{n}` | `5m` | Any product change. |
-| `categories:tree` | `1h` | Category CRUD. |
-| `sessions:{token}` | Session lifetime | Logout/token revocation. |
+| `products:{id}` | 5 minutes | Legacy product cache, deliberately unchanged. |
+| `v2:revoked:{jti}` | Remaining JWT lifetime | V2 authentication rejects this token; v1 intentionally ignores the blocklist. |
+| `v2:checkout:{digest}` | Remaining part of 24 hours after completion | Digest scopes buyer ID and normalized UUID; caches the committed checkout receipt. |
+| `v2:products:{database_digest}:{id}:{revision}` | 5 minutes | Complete domain aggregate for exactly one product revision. |
 
-`AuthService` has a `TokenBlocklist` interface, but `cmd/api` currently passes
-`nil`, so logout does not store revoked JWT IDs in Redis.
+Database identity is hashed for the v2 product namespace; the configured DSN
+itself is never placed in a key. Separate databases sharing Redis use separate
+product namespaces. When replacing an entire database with a fresh dataset at
+the same identity, clear only that stand's product namespace or use a new
+identity; do not flush a shared Redis instance.
 
-## Rules For Extending Cache
+## V2 correctness
 
-- Keep Redis mechanics in `internal/cache` or a cache-aware decorator.
-- Do not invalidate cache from handlers or web controllers.
-- Do not cache `FOR UPDATE` reads or anything that must participate in database
-  locking.
-- Use explicit TTLs and document each key in this file.
-- Do not cache auth-sensitive data unless the key format, TTL, and invalidation
-  are documented first.
-- Cache failures should not break reads after startup. Mutations may log failed
-  invalidation but should not hide the database result unless a use case
-  explicitly requires cache consistency.
+Before using a product cache entry, the service reads current revision and
+deleted state from PostgreSQL. A hit must match ID/revision and be active.
+A miss, malformed entry or Redis error falls back to the coherent database
+aggregate. The returned aggregate is published under its own revision, so an
+older concurrent fill cannot replace a newer revision. Old keys expire.
+Services choose public/managed visibility after loading the aggregate; HTTP
+DTOs and actor-specific views are not cached. Internal mutation, review,
+history and transactional paths keep direct database reads. No FOR UPDATE
+read is cached. This design is verified for consistency, not claimed faster
+without measurements.
+
+Checkout commits the normalized request and immutable result to PostgreSQL in
+the same transaction as reserve/split. Cache publication happens after commit.
+A lost cache write cannot reverse the business result; a later request recovers
+from the database receipt before looking for the consumed cart. Replay does
+not extend the 24-hour window. A database transaction guard, not a Redis lease,
+controls concurrent execution of the same key.
+
+If revoked-JWT lookup fails, a protected v2 operation returns a server error.
+It never treats an unavailable blocklist as proof that a token is valid.
+Logout does not report success if revocation storage fails.
+
+## Preserved legacy limitations
+
+Legacy `ProductRepoCache` still invalidates only update/delete, including its
+pre-commit timing. Stock/reserve and review changes may leave `products:{id}`
+stale until TTL. These known v1 defects were explicitly retained. The fresh v2
+metadata path and separate cache do not depend on legacy entries.
+
+Catalog, category-tree and session-object caches remain unimplemented. Redis
+Cluster, automatic failover and cache performance tuning are outside this lab.
+Key mechanics remain in adapters behind service-owned ports; HTTP handlers and
+UI controllers do not invalidate cache.

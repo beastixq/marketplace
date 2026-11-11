@@ -1,7 +1,7 @@
 # Project Map
 
-This map describes the current PPO repository shape and runtime wiring used as
-the WebLabs 2026 starting point. When this document conflicts with code, trust
+This map describes the WebLab#3 runtime, its preserved PPO/v1 path, and the
+shared PostgreSQL/Redis adapters. When this document conflicts with code, trust
 code after checking it directly. The assignment is
 [`WEB_labs/WebLabs_2026_AI_transformation.docx.pdf`](../WEB_labs/WebLabs_2026_AI_transformation.docx.pdf);
 [`AGENTS.md`](../AGENTS.md) tracks the current/planned boundary.
@@ -14,16 +14,18 @@ not the WebLab#2 OpenAPI task. See [testing.md](testing.md) before test work.
 
 | Path | Purpose | Notes |
 | --- | --- | --- |
-| `cmd/api/main.go` | Main HTTP server. | Loads config, connects PostgreSQL, optionally connects Redis, wires repositories/services/handlers/web, starts the order expiration worker, and serves API plus web UI. |
-| `cmd/techui/main.go` | Console technical UI. | Uses the same service layer through component packages. It bypasses HTTP handlers and starts the order expiration worker. |
+| `cmd/api/main.go` | Main HTTP server. | Loads server config, connects PostgreSQL/Redis, wires separate v1/v2 usecases, policy-aware expiration and the HTTP-backed MPA; serves both APIs and Swagger. |
+| `cmd/techui/main.go` | Console technical UI. | Uses the typed v2 HTTP client and config/client.yaml. No database, JWT signing secret, service construction or expiration worker. |
 | `cmd/seed/main.go` | Local data generator. | Inserts synthetic users, sellers, products, orders, reviews, and price history in one transaction. |
 | `cmd/testreport/main.go` | Local report renderer. | Converts Go test JSONL into standalone, browser-readable HTML; used by `make test-report`. |
 
 The API server mounts both surfaces on one `http.ServeMux`:
 
 ```text
-/api/* -> internal/handler router
-/*     -> internal/web router
+/api/v1/* -> legacy internal/handler router
+/api/v2/* -> internal/handler/v2 router
+/swagger/* -> pinned Swagger UI and canonical OpenAPI
+/*         -> HTTP-backed internal/web router
 ```
 
 ## Runtime And Source Flow
@@ -31,15 +33,17 @@ The API server mounts both surfaces on one `http.ServeMux`:
 Runtime request flow:
 
 ```text
-handler / web / techui -> service -> repository implementation -> PostgreSQL
-                                  -> port -> adapter
+TUI / MPA -> apiclient/v2 -> HTTP -> handler/v2 -> service/v2 -> v2 repository -> PostgreSQL
+                                                  -> cache / payment adapters
+v1 handler -> legacy service -> legacy repository
 ```
 
 Source dependency direction:
 
 ```text
-handler / web / techui -> service <- repository implementation
-service -> port <- adapter implementation
+handler/v2 -> service/v2 <- repository / cache adapters
+v1 handler -> legacy service <- legacy repository
+TUI / MPA -> apiclient/v2 -> transport DTOs
 ```
 
 The service layer owns repository interfaces. Repository implementations import
@@ -53,21 +57,22 @@ must not import repositories.
 | `internal/model/` | Domain models and value structs used across service/repository boundaries. |
 | `internal/service/` | Business rules, ownership checks, lifecycle transitions, service-owned repository interfaces, and application errors. |
 | `internal/repository/` | PostgreSQL SQL, pgx/pgxpool access, transactions, row mapping, and DB error translation. |
-| `internal/handler/` | JSON API handlers, DTOs, request validation, router groups, and service error mapping. |
+| `internal/handler/` | Legacy JSON handlers; `v2/` contains canonical v2 routing, validation, mapping and Swagger. |
+| `internal/api/v2/`, `internal/apiclient/v2/` | Shared transport DTOs and the HTTP client used by TUI/MPA. |
 | `internal/web/` | Server-rendered MPA controllers, templates, static CSS, and web form flows. |
 | `internal/middleware/` | Auth, role checks, actor propagation, request logging, and panic recovery. |
-| `internal/cache/` | Redis client setup and cache-aside decorators. Current runtime cache covers product lookup by ID. |
+| `internal/cache/` | Redis clients, separate legacy/v2 product caches, receipt cache and revoked-JWT adapters. |
 | `internal/port/` | External-facing service contracts, currently the payment gateway interface. |
 | `internal/adapter/` | Implementations of ports, currently the mock bank payment gateway. |
-| `internal/component/` | Wiring helpers used by `cmd/techui` and reusable composition paths. `cmd/api` wires manually. |
+| `internal/component/` | Legacy repository/service wiring helpers and HTTP-client TUI composition. `cmd/api` wires the server manually. |
 | `internal/config/` | YAML config loader, environment overrides, and config validation. |
 | `internal/logging/` | slog setup for stdout/file logging. |
 | `internal/testsupport/` | Shared test helpers, currently transaction support. |
 | `internal/mocks/` | Generated gomock mocks. Do not edit manually. |
 | `migrations/` | Goose migrations for schema, indexes, roles, triggers, functions, and constraints. |
 | `config/` | Default local YAML config. |
-| `api/openapi.yaml` | Checked WebLab#2 external `/api/v2` contract draft; not an implemented server route inventory. |
-| `tools/openapi/` | Isolated pinned lint/schema/coverage/Prism checks; not Go runtime dependencies. |
+| `api/openapi.yaml` | Canonical v2 contract, amended in WebLab#3; served directly by Swagger. |
+| `tools/openapi/` | Pinned contract tools, stateless Prism and independent real-server runtime checks. |
 | `docs/` | Maintenance documentation. Keep it synchronized with current code. |
 | `WEB_labs/` | WebLabs 2026 assignment; requirements, not implemented artifacts. |
 | `diagrams/src/` | Editable PPO diagrams and DBML; verify and extend for WebLab#1. |
@@ -84,23 +89,20 @@ report-specific `DBCourseWork/AGENTS.md` remains separate.
 | Path | Purpose |
 | --- | --- |
 | `.codex/config.toml` | Project Codex CLI defaults. |
-| `.codex/agents/` | Codex project agents for backend, frontend, and architecture work. |
+| `.codex/agents/` | Codex project agents for API analysis, backend, frontend, testing, architecture, and independent review; the main chat coordinates development under `AGENTS.md`. |
 
-The existing `/api/v1/` route list is in [`docs/api-contracts.md`](api-contracts.md).
-The two student-selected WebLab#1 decisions are recorded in
-[`docs/ADR.md`](ADR.md): stock reservation at checkout and the draft order as
-the buyer's cart. The [WebLab#2 draft](../api/openapi.yaml) has been checked;
-[design/scenarios/handoff](openapi-spec.md) and [progress](../weblab2plan.md) distinguish
-completed artifact checks from pending student acceptance and WebLab#3 runtime
-implementation. The current
-web surface is an MPA; the WebLab#4 `/legacy` route and WebLab#8 SPA are future
-work, so their paths are not part of the runtime map above.
+The preserved `/api/v1/` inventory is in [api-contracts.md](api-contracts.md).
+The canonical v2 routes and scenarios are in [OpenAPI](../api/openapi.yaml) and
+[its documentation](openapi-spec.md). The [ЛР3 plan](../weblab3plan.md) records
+compatibility decisions and actual progress. V2 persists checkout address
+snapshots and deadlines; legacy orders retain their old representation and
+payment policy. The `/legacy` deployment route and a separate SPA remain future
+WebLabs work.
 
-The v2 design consolidates products/users/sellers/reviews and the role-scoped
-orders list under canonical resource paths; product GET chooses public/full
-fields by rights. [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)
-adds an immutable checkout address snapshot to the contract, with independent
-persistence deferred to WebLab#3. None of these decisions adds current Go routes.
+The service table below identifies the legacy foundation. Current v2 entry
+points are methods of `internal/service/v2.Service`, grouped by resource in
+`auth.go`, `catalog.go`, `buyer.go` and `orders.go`; its repository ports live
+in `ports.go`. UI code calls these usecases through HTTP, never directly.
 
 ## Main Use-Case Map
 
@@ -117,15 +119,16 @@ persistence deferred to WebLab#3. None of these decisions adds current Go routes
 
 ## Important Wiring Details
 
-- `cmd/api` wraps `ProductRepo` with `cache.ProductRepoCache` only when
-  `redis.enabled` is true and Redis ping succeeds.
-- `cmd/api` currently passes `nil` as the auth token blocklist. Logout is a
-  no-op in that runtime path until a blocklist implementation is wired.
-- `cmd/techui` uses `internal/component/repository.New`, which does not enable
-  Redis caching by default.
-- `OrderExpirationWorker` runs in both API and tech UI commands. It expires
-  pending orders using `payment.ttl` and `orders.expiration_check_interval`.
-- PostgreSQL remains the source of truth. Redis is a cache layer only.
+- `cmd/api` retains legacy `AuthService` with nil blocklist and legacy product
+  cache under `redis.enabled`; their known behavior is unchanged.
+- V2 Redis adapters are wired separately for revocation, checkout receipts and
+  versioned product aggregates. PostgreSQL remains authoritative for business
+  data; failed revocation checks block protected v2 operations.
+- TUI uses `internal/component/techui.New` and the typed HTTP client only.
+- The expiration worker runs only in `cmd/api`; its dispatcher routes legacy
+  created-at expiry and v2 persisted-deadline expiry to their own order sets.
+- MPA uses a fixed loopback address from server configuration, forwarding each
+  request's bearer through an immutable client copy.
 
 ## Confirmed Constraints And Requirement Gaps
 
@@ -179,9 +182,8 @@ the student's global Git ignore rather than maintained repository tooling.
 Any additional diagram files need agreement before committing.
 Commit messages are Russian and describe completed changes, not plans;
 see the root AGENTS and the style guide.
-Product-category writes are a confirmed gap in the current JSON
-API; their contract is now specified by WebLab#2, with implementation in WebLab#3, not a
-required architecture choice in WebLab#1. BPMN count and ADR selection are
+Product-category writes remain absent from legacy JSON v1, while canonical v2
+implements them. This was not a required architecture choice in WebLab#1. BPMN count and ADR selection are
 closed. The detailed contradiction review and
 scenario → requirement/entity/screen links are in the
 [`README`](../README.md); [`AI_REVIEW.md`](../AI_REVIEW.md) records actual checks.

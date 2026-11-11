@@ -203,3 +203,41 @@ tool does not report true/false branch outcomes. The native percentage is
 statement coverage, not an exact physical-line percentage. No percentage gate
 is applied; add missing meaningful behaviors and reachable failure cases,
 rather than mocking query builders solely to execute defensive branches.
+
+
+## WebLab#3: API v2 and compatibility
+
+The default `go test ./...` suite includes v2 transport/client/domain, TUI and
+MPA tests. The following explicit gates need dedicated migrated databases;
+missing environment variables fail instead of silently skipping:
+
+```bash
+make test-v2
+V2_DATABASE_URL="$DATABASE_URL" V2_REDIS_ADDR=127.0.0.1:6379 make test-v2-integration
+V2_RUNTIME_URL=http://127.0.0.1:8080 V2_RUNTIME_DATABASE_URL="$DATABASE_URL" make openapi-runtime
+make openapi-runtime-test
+V2_SEED_DEMO_DATABASE_URL="$DEMO_DATABASE_URL" V2_SEED_BULK_DATABASE_URL="$BULK_DATABASE_URL" make test-seed-integration
+```
+
+Use distinct dedicated databases for integration, runtime and seeded profiles.
+The runtime runner creates synthetic accounts/resources and performs mutations;
+it is restricted to loopback. Seed checks read the separately populated demo/bulk
+databases and verify that repeat attempts fail without changing row counts.
+Legacy migration 003 creates cluster-wide roles: when several test databases
+share one cluster, clone a fully migrated template instead of rerunning 003 in
+each database. A separate Docker cluster is another valid isolation boundary.
+
+`tools/openapi/runtime.mjs` validates all 51 operations against actual HTTP
+responses and the canonical YAML, including required headers. It is independent
+of the stateless Prism runner. The deliberate missing-currency build uses
+`go build -overlay`; the same runtime check goes RED, then GREEN on the ordinary
+binary. Original source hashes remain unchanged.
+
+`tools/openapi/runtime-redis.mjs` performs an explicitly configured dedicated
+container stop/start with the volume retained. See the Makefile target
+`test-v2-redis-restart` for its required environment. It must never target a
+shared Redis container or run alongside other checks using that instance.
+
+Actual commands/results are recorded in [the implementation ledger](../weblab3plan.md)
+and `artifacts/weblab3/`. Browser/TUI evidence is separate from HTTP tests;
+none of these checks establishes the future NF load targets.

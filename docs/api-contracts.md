@@ -1,16 +1,22 @@
 # API Contracts
 
+This file is the preserved **v1 inventory**. Its URLs, DTOs and known defects
+remain available. Canonical v2 behavior is defined by [OpenAPI](../api/openapi.yaml),
+served by Swagger at `/swagger/`, and implemented through separate v2 usecases.
+TUI/MPA use v2; [compatibility and checks](../weblab3plan.md) describe the shared
+database, common JWT and deliberately v2-only revocation/live-role guarantees.
+
 This is the current PPO implementation inventory, checked against
 `internal/handler/router.go`. It is not the approved OpenAPI 3.1+ YAML required
-by WebLab#2, nor evidence of contract-test coverage from WebLab#3. Design the
-external REST contract from accepted WebLab#1 scenarios and decisions; update
-this inventory when the implementation changes.
+by WebLab#2, nor evidence of contract-test coverage from WebLab#3. The external REST contract was derived from accepted WebLab#1 scenarios and
+decisions; update this inventory when the v1 implementation changes.
 
-WebLab#2 produced a separately checked [OpenAPI 3.1.0 draft for `/api/v2`](../api/openapi.yaml).
+WebLab#2 produced a checked [OpenAPI 3.1.0 contract for `/api/v2`](../api/openapi.yaml),
+finally accepted by the student on 2026-11-10.
 [Design, scenario mapping, checks and the WebLab#3 handoff](openapi-spec.md) explain
-the intentional differences. Student acceptance is separate from checks and Git versioning;
-the Go server does not implement `/api/v2` yet. WebLab#3 must preserve `/api/v1`
-and its existing error/DTO conventions while implementing the new contract.
+the intentional differences. Contract acceptance does not replace runtime checks or authorize new Git changes;
+the Go server now implements `/api/v2` through separate usecases while preserving
+`/api/v1` and its existing error/DTO conventions. Swagger documents v2 only.
 
 The v2 design uses canonical products/users/sellers/reviews resources and one
 role-scoped `/orders` list. Product GET selects public or managed fields by
@@ -18,7 +24,13 @@ rights, without turning a seller's global catalog into an own-only list.
 Review creation is `POST /products/{product_id}/reviews`; `/me` profile aliases
 are GET-only. The new immutable checkout address snapshot is documented in
 [ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2).
-These are contract decisions for WebLab#3; all routes below remain the current v1.
+These decisions are implemented in WebLab#3; all routes below describe preserved v1.
+V2 lists use `items`, `page`, `limit`, `has_more`. User `search` matches email or
+full_name; category `search` matches name or description. Product search uses
+`name` and matches product name. These parameter names are not aliases.
+Checkout sends `Idempotency-Key` as a plain UUID without surrounding double quotes.
+Order reads and status PATCH return `OrderRead` (strict `Order` or `LegacyOrder`
+according to order policy); checkout returns strict `Order` objects only.
 
 ## Base Contract
 

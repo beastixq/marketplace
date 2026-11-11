@@ -7,7 +7,7 @@
 | email         | VARCHAR(255) | NOT NULL, UNIQUE                                        |
 | password_hash | VARCHAR(255) | NOT NULL                                                |
 | full_name     | VARCHAR(255) | NOT NULL                                                |
-| phone         | VARCHAR(20)  |                                                         |
+| phone         | VARCHAR(30)  |                                                         |
 | role          | VARCHAR(20)  | NOT NULL, CHECK IN ('buyer','seller','admin','analyst') |
 | created_at    | TIMESTAMPTZ  | NOT NULL DEFAULT NOW()                                  |
 | deleted_at    | TIMESTAMPTZ  | мягкое удаление                                         |
@@ -41,6 +41,7 @@
 | stock_quantity    | INTEGER       | NOT NULL DEFAULT 0, CHECK (>= 0)                                              |
 | reserved_quantity | INTEGER       | NOT NULL DEFAULT 0, CHECK (>= 0), CHECK (reserved_quantity <= stock_quantity) |
 | rating            | NUMERIC(3,2)  | пересчитывается триггером                                                     |
+| revision          | BIGINT        | NOT NULL DEFAULT 1, CHECK (> 0), увеличивается DB-триггерами                   |
 | created_at        | TIMESTAMPTZ   | NOT NULL DEFAULT NOW()                                                        |
 | deleted_at        | TIMESTAMPTZ   | мягкое удаление                                                               |
 
@@ -72,9 +73,29 @@
 | address_id   | BIGINT        | FK → addresses(id) ON DELETE RESTRICT (nullable для draft)                      |
 | status       | VARCHAR(30)   | NOT NULL, CHECK IN ('draft','pending','paid','shipped','delivered','cancelled') |
 | seller_id    | BIGINT        | FK → sellers(id) ON DELETE RESTRICT (добавлено миграцией 006)                   |
-| total_amount | NUMERIC(12,2) | NOT NULL, CHECK (>= 0)                                                          |
+| total_amount | NUMERIC       | NOT NULL, конечное неотрицательное значение с не более чем 2 дробными знаками |
 | created_at   | TIMESTAMPTZ   | NOT NULL DEFAULT NOW()                                                          |
 | updated_at   | TIMESTAMPTZ   | NOT NULL DEFAULT NOW()                                                          |
+
+Миграция `013_v2_persistence.sql` добавляет поля checkout:
+
+| Поле | Тип | Ограничения |
+| --- | --- | --- |
+| payment_policy | TEXT | NOT NULL DEFAULT 'legacy', legacy или v2 |
+| checked_out_at | TIMESTAMPTZ | Обязательно для v2 |
+| payment_expires_at | TIMESTAMPTZ | Для v2 обязательно и позже checked_out_at |
+| snapshot_address_id | BIGINT | Исторический ID адреса, обязательно для v2 |
+| snapshot_city | VARCHAR(100) | Обязательно для v2 |
+| snapshot_street | VARCHAR(255) | Обязательно для v2 |
+| snapshot_house | VARCHAR(20) | Обязательно для v2 |
+| snapshot_zip_code | VARCHAR(20) | Обязательно для v2 |
+| snapshot_is_default | BOOLEAN | Исторический флаг, обязательно для v2 |
+
+V2-заказ обязан иметь продавца и ссылку на адрес, его статус не может быть draft.
+Снимок, policy и сроки неизменяемы после checkout. Ссылка `address_id` сохраняет
+запрет удаления используемого адреса; редактирование книги не меняет снимок.
+Legacy-заказы сохраняют прежние nullable-поля и живой адрес. Новые базы создаются
+полным прогоном миграций; массового преобразования legacy-данных нет.
 
 Ограничения:
 - одна draft-корзина на пользователя через partial unique index `ux_orders_one_draft_per_user`;
@@ -137,3 +158,26 @@ CREATE INDEX ON product_categories (category_id);
 CREATE INDEX ON products (id) WHERE deleted_at IS NULL;
 CREATE INDEX ON users (id) WHERE deleted_at IS NULL;
 ```
+
+## `checkout_receipts` — Результаты идемпотентного checkout
+
+| Поле | Тип | Ограничения |
+| --- | --- | --- |
+| buyer_id | BIGINT | FK → users(id) ON DELETE RESTRICT, часть PK |
+| idempotency_key | TEXT | Нормализованный UUID, часть PK, длина 1–200 |
+| payload | BYTEA | NOT NULL, нормализованные cart_id/address_id |
+| result | JSONB | NOT NULL, неизменяемый CheckoutResult |
+| completed_at | TIMESTAMPTZ | NOT NULL |
+| expires_at | TIMESTAMPTZ | NOT NULL, completed_at + 24 часа |
+
+UPDATE receipt запрещён триггером. Истёкший receipt может быть удалён и заменён
+в транзакции с guard ключа. Сохранение заказов, резервов и receipt атомарно.
+Индекс `ix_checkout_receipts_expires_at` поддерживает выборку истёкших записей.
+
+Индексы миграции 013 также покрывают `orders.address_id`, `orders.seller_id`
+и pending v2 deadlines. `products.revision` увеличивается на product writes
+и изменения product_categories, включая cascade при удалении категории.
+
+Миграция 014 расширяет `users.phone` до `VARCHAR(30)` для v2. Legacy-адаптер
+сохраняет прежнюю границу 20 символов. На `checkout_receipts` явно выданы
+`ALL PRIVILEGES` роли `marketplace_admin` и `SELECT` роли `marketplace_analyst`.

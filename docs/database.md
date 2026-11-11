@@ -32,6 +32,8 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5432/marketplace?ssl
 | `010_add_address_house.sql` | Address house/apartment fields. |
 | `011_order_cart_item_invariants.sql` | One draft cart per buyer and one product row per order. |
 | `012_drop_users_phone_unique.sql` | Allow multiple users to share a phone number. |
+| `013_v2_persistence.sql` | Product revisions, unbounded order totals, immutable checkout snapshots, payment policy and checkout receipts. |
+| `014_v2_phone_and_receipt_grants.sql` | V2 phone length and grants for the new receipt table. |
 
 Run:
 
@@ -53,6 +55,7 @@ Core tables:
 - `order_items`
 - `reviews`
 - `product_price_history`
+- `checkout_receipts`
 
 Keep `docs/db-schema.md` synchronized when schema changes.
 
@@ -125,3 +128,39 @@ Database grants are a safety layer. Application service code still enforces owne
 - Use `pgerrcode.*`, not raw SQLSTATE strings.
 - Keep DB row structs private to repository where possible.
 - Test SQL, triggers, constraints, and role behavior against a real database.
+
+## V2 persistence
+
+WebLab#3 uses a fresh database migrated through `014_v2_phone_and_receipt_grants.sql`; it does
+not convert historical legacy orders into v2 snapshots. Both APIs share tables.
+`orders.payment_policy` defaults to `legacy`; v2 checkout writes `v2`, an explicit
+`checked_out_at`, a `payment_expires_at` and typed `snapshot_*` address columns.
+The snapshot and deadline cannot be changed after checkout. The original
+`address_id` foreign key still prevents deleting an address used by an order.
+Legacy reads retain their live address and creation-time payment deadline.
+
+`orders.total_amount` uses `NUMERIC` without a precision limit, constrained to
+finite nonnegative values with at most two fractional digits. Product prices and
+purchase prices remain `NUMERIC(12,2)`. Legacy repository writes explicitly cast
+totals to `NUMERIC(12,2)`, preserving their previous overflow and rounding behavior.
+Rolling migration 013 back also casts all totals to that old range and can fail
+if v2 has already stored a larger amount.
+
+A database trigger increments `products.revision` on every product update,
+including stock, reserve and rating changes by either API. Product-category
+insert/update/delete, including category deletion cascades, updates the affected
+product revision. The v2 repository reads product fields, ordered category IDs
+and revision in one statement. Conditional mutations compare revision in SQL.
+
+`checkout_receipts` stores the normalized UUID key scoped to a buyer, normalized
+cart/address payload, immutable JSON checkout result and completion/expiry times.
+Expiry is exactly 24 hours after completion. Checkout writes the receipt in the
+same transaction as orders and reservations. A nonblocking transaction advisory
+lock protects the key; PostgreSQL remains authoritative when Redis is unavailable.
+An expired receipt can be deleted and replaced under that guard. V1 expiry
+queries select only `legacy`; v2 expiry queries use persisted v2 deadlines.
+
+Migration 014 widens `users.phone` to `VARCHAR(30)` for the v2 contract; legacy
+repository assignments retain their previous 20-character boundary. New receipt
+tables receive explicit admin and analyst grants; migration 003's grants on
+existing tables do not automatically cover newly created tables.

@@ -1,19 +1,21 @@
 # Architecture
 
-This project is an online marketplace backend and server-rendered web app written in Go. PostgreSQL is the source of truth; Redis is part of the target cache/session architecture.
+This project is an online marketplace backend and server-rendered web app written in Go. PostgreSQL is the source of truth. Redis stores v2 token revocations and caches checkout receipts and product aggregates.
 
 ## Runtime Flow Vs Source Dependencies
 
 Runtime call flow:
 
 ```text
-handler / web / techui -> service -> repository implementation
+TUI / MPA -> typed HTTP client -> v2 handler -> v2 service -> repository
+v1 handler -> legacy service -> legacy repository
 ```
 
 Source dependency direction:
 
 ```text
-handler / web / techui -> service <- repository implementation
+v2 handler -> v2 service <- v2 repository / cache adapters
+v1 handler -> legacy service <- legacy repository
 ```
 
 The distinction is mandatory. The service layer uses repository behavior through interfaces, but it does not depend on repository implementations. Service packages export the interfaces they need. Repository packages import service interfaces and implement them.
@@ -84,51 +86,50 @@ Handlers map service/application errors to HTTP status codes in `internal/handle
 
 ## Web And API Surfaces
 
-The JSON API is routed in `internal/handler/router.go` under `/api/v1`.
+The process serves `/api/v1/`, `/api/v2/`, Swagger UI at `/swagger/`, and the
+server-rendered MPA at `/`. The canonical [OpenAPI](../api/openapi.yaml) defines
+v2 transport behavior. Its amended contract and compatibility decisions are
+recorded in [the implementation plan](../weblab3plan.md).
 
-WebLab#2 adds a checked [external `/api/v2` contract draft](../api/openapi.yaml),
-not handlers or a new service architecture. [Its handoff](openapi-spec.md) records
-DTO/access/HTTP differences for WebLab#3, which must retain `/api/v1`.
-Contract lint, example validation and stateless mock are not runtime evidence.
-The demo bank callback is described in the same HTTP contract; the accepted
-scenarios require no broker, push channel or separate payment service here.
+V1 keeps its handlers and legacy usecases, including known role/revocation,
+payment TTL and product-cache defects. New domain types and usecases live in
+`internal/model/v2` and `internal/service/v2`; their ports are implemented by
+separate adapters in the repository package. Shared helpers are reused only
+when legacy semantics remain unchanged. The widened total column retains the
+old numeric cast on legacy writes.
 
-The v2 contract uses canonical resource paths and role-dependent product
-representations. In WebLab#3, service/usecase must decide role, ownership and
-permitted fields; handlers map the permitted domain result to public/managed
-DTOs. A seller login keeps the global catalog; seller_id is only a filter.
-Optional bearer validation rejects invalid supplied tokens instead of falling
-back to a guest. The products collection and detail GETs require no-store and
-Vary Authorization; detail ETags are distinct and strong for public/managed
-representations.
+`internal/api/v2` owns transport-only DTOs shared by the HTTP adapter and typed
+client. It has no service, repository or domain dependency. Domain results are
+mapped explicitly to these DTOs; repository rows never cross into handlers.
+The MPA maps DTOs to view data and calls the same `internal/apiclient/v2` client
+as TUI. Neither UI creates services, inspects JWT signatures, or accesses SQL.
+Bearer values are scoped to an immutable client copy for each user/request.
 
-[ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2) requires an
-immutable checkout address snapshot, persisted independently of the address
-book in WebLab#3. Checkout policy belongs to service/usecase; persistence and
-transaction mechanics belong to repository. Storage/migration design is still
-future implementation work, not a new dependency or database change in WebLab#2.
+Services decide ownership, roles and public/managed product views. A seller
+still sees the common catalog. HTTP handlers parse headers and validation input,
+serialize the permitted view, and map application errors. Strong product ETags
+use a DB-maintained revision and separate public/managed tags. Conditional
+writes compare the version atomically with persistence.
 
-The web MPA is routed in `internal/web/router.go`. Templates live in `internal/web/templates`; shared CSS lives in `internal/web/static/css/style.css`.
+Checkout persists an independent address snapshot and payment deadline for v2
+orders. Its receipt is committed with stock reservation and split orders;
+Redis is populated after commit and can be rebuilt from that receipt. Legacy
+orders retain live-address reads and the old deadline calculation. Payment
+routing and expiration select the order's persisted policy, regardless of the
+callback URL. See [order lifecycle](order-lifecycle.md) and [payments](payments.md).
 
-Both surfaces call service methods. Neither surface owns business policy, persistence, or cache invalidation.
+Swagger serves the canonical embedded YAML with pinned local UI assets; no
+annotation-generated second specification is maintained. Runtime contract tests
+are separate from stateless Prism checks. A SPA and the proxy/deployment stand
+remain later WebLabs work.
 
 ## Cache Boundary
 
-Cache key mechanics belong behind cache abstractions, not handlers. Cache invalidation should be triggered from service/usecase code or service decorators as part of mutations. Current behavior and gaps are tracked in `docs/cache.md`.
+Redis mechanics live in `internal/cache`, behind service-owned ports. Handlers
+and UI controllers do not invalidate cache. See [cache.md](cache.md) for keys,
+TTLs, failure behavior and the deliberately preserved legacy caveats.
 
-Currently implemented runtime keys:
-
-| Key | TTL | Invalidation |
-| --- | --- | --- |
-| `products:{id}` | `5m` | Product update/delete only |
-
-Historical PPO key conventions that are not implemented unless `docs/cache.md`
-says otherwise (later cache work is student-owned):
-
-| Key | TTL | Intended Invalidation |
-| --- | --- | --- |
-| `products:catalog:page:{n}` | `5m` | Any product change |
-| `categories:tree` | `1h` | Category CRUD |
-| `sessions:{token}` | Session lifetime | Logout/token revocation |
-
-Cache failures should not break core business behavior unless the operation explicitly requires cache consistency.
+V2 revocation checks fail closed; revocation storage is an authentication
+dependency. Checkout and product cache failures fall back to PostgreSQL where
+possible. A successful database commit is not reversed by a cache-write failure.
+Catalog, category-tree and session-object caches are not implemented.

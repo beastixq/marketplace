@@ -4,21 +4,39 @@ The current payment implementation is a mock-bank flow for local development and
 coursework demos. It does not persist payment records and does not talk to a
 real bank.
 
-The checked [WebLab#2 draft](../api/openapi.yaml) keeps the same demo boundary:
+The canonical [v2 contract](../api/openapi.yaml) is implemented as
 `GET /api/v2/orders/{order_id}/payment-link` → Mock Bank HTML →
 `POST /api/v2/payment-callbacks/mock-bank`. The padded URL-safe base64 token is
-unsigned, not payment authentication; its decoded payload has schema examples.
-GET neither creates a payment nor extends the deadline. The contract exposes
-`payment_expires_at` from checkout, unlike the current draft-created-at TTL bug.
-Implementation/fault/idempotency checks belong to WebLab#3; [mock checks](openapi-spec.md)
-only validate examples and do not confirm payment processing or fix BUG-001.
+unsigned demo data. It is not payment authentication. No payment records or
+attempt resources are invented.
 
-The v2 order uses one canonical `/orders` collection with role-scoped reads.
-Payment callbacks only update payment state; they do not rewrite the immutable
-checkout address snapshot ([ADR-3](ADR.md#adr-3-фиксировать-снимок-адреса-при-оформлении-v2)).
-Status PATCH returns the general `Order` schema and the requested transition's
-result; pending→paid remains a callback effect, not a client PATCH value.
-These are WebLab#3 implementation obligations, not current v1 behavior.
+## V2 And Legacy Policies
+
+V2 checkout persists `checked_out_at`, `payment_expires_at` and the immutable
+address snapshot in the transaction that reserves stock. GET payment-link
+neither creates a payment nor extends the deadline. At or after the deadline,
+a pending order cannot be paid and the API returns 410. The worker releases
+its reserve once. Paid orders do not expire.
+
+The callback locks the order, checks the result and deadline, and performs
+pending → paid atomically. It does not change stock/reserve. Paid/cancelled
+callbacks acknowledge with 204 without changes; shipped/delivered conflict.
+The UI reads the order after 204 before displaying the actual result. Physical
+stock is decremented only by shipping.
+
+Persisted payment policy selects behavior regardless of callback URL. A legacy
+order still uses `created_at + current legacy TTL`; its old defects are retained.
+A v2 order always uses its saved deadline, even through the callback URL v1.
+Legacy v1 callback responses keep their original format. TUI and MPA now use
+the v2 payment-link/callback flow; neither calls `OrderService.PayOrder` directly.
+
+V2 status PATCH returns the transition's own OrderRead result from the same
+transaction. Clients cannot set paid. Order address snapshots never change
+when payment or status changes. LegacyOrder reads explicitly expose their live
+address and absent checkout timestamp.
+
+The following component details and legacy algorithm document the preserved
+PPO implementation. They are not the path used by the migrated UI.
 
 ## Components
 
@@ -45,16 +63,18 @@ relative, or malformed values.
 
 | Surface | Route | Purpose |
 | --- | --- | --- |
-| JSON API | `POST /api/v1/orders/{id}/payment-link` | Buyer creates a payment link for their own pending order. |
+| JSON API v2 | `GET /api/v2/orders/{order_id}/payment-link` | Read a payment link for an owned pending order. |
+| JSON API v2 | `POST /api/v2/payment-callbacks/mock-bank` | Process a demo result; successful response is 204. |
+| JSON API v1 | `POST /api/v1/orders/{id}/payment-link` | Buyer creates a payment link for their own pending order. |
 | JSON API | `POST /api/v1/payments/callback/mock-bank` | Public mock-bank callback with `{"token":"..."}`. |
 | Web | `POST /orders/{id}/pay` | Buyer starts payment and is redirected to the mock bank page. |
 | Web | `GET /mock_bank/payment?token=...` | Mock bank payment page. |
 | Web | `POST /mock_bank/payment` | Mock bank success/decline submit. |
 
 `OrderService.PayOrder` exists, but the JSON API router does not currently mount
-a direct `/api/v1/orders/{id}/pay` route. The tech UI can call this service path.
+a direct `/api/v1/orders/{id}/pay` route. The migrated tech UI uses v2 HTTP instead of this direct service path.
 
-## Payment Link Flow
+## Legacy Payment Link Flow
 
 1. Checkout creates one or more `pending` orders.
 2. Buyer requests a payment link for one order.
@@ -74,7 +94,7 @@ a direct `/api/v1/orders/{id}/pay` route. The tech UI can call this service path
 The mock token is an implementation detail for local demos. It is base64 JSON,
 not a signed or encrypted payment credential.
 
-## Callback Processing
+## Legacy Callback Processing
 
 `PaymentService.ProcessOrderPayment` performs the state change:
 
@@ -113,7 +133,7 @@ The web flow redirects back to the order page with `payment=success` or
   development/demo use.
 - No webhook signature, retry queue, reconciliation job, or payment audit log is
   implemented.
-- Payment TTL is based on `orders.created_at`, not on payment-link creation time.
+- Legacy payment TTL remains based on `orders.created_at`, not checkout or payment-link creation time.
   For single-seller checkout, the pending order reuses the draft cart row, so a
   long-lived cart can have little or no remaining payment window.
 - Expiration and payment race through status compare-and-swap. This prevents
