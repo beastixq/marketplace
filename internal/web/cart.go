@@ -87,7 +87,12 @@ func (wh *WebHandler) CartAdd(w http.ResponseWriter, r *http.Request) {
 	_, err = wh.api(r).CreateCartItem(r.Context(), api.CartItemCreate{ProductID: id, Quantity: qty})
 	path := "/products/" + strconv.FormatInt(id, 10)
 	if err != nil {
-		redirectMessage(w, r, path, "review_error", err.Error())
+		var p *client.Error
+		if isAPIError(err, http.StatusConflict, &p) && p.Code == "cart_item_exists" {
+			redirectMessage(w, r, path, "notice", "already-in-cart")
+			return
+		}
+		redirectMessage(w, r, path, "review_error", "Could not add the product to your cart. Please try again.")
 		return
 	}
 	redirectMessage(w, r, path, "notice", "added-to-cart")
