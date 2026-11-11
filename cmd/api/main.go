@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -26,18 +27,25 @@ import (
 )
 
 func main() {
+	code, err := run()
+	if err != nil {
+		_, _ = os.Stderr.WriteString("marketplace api: " + err.Error() + "\n")
+		os.Exit(code)
+	}
+}
+
+func run() (int, error) {
 	configPath := flag.String("config", "config/config.yaml", "path to YAML config file")
 	flag.Parse()
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
-		// Logger not yet initialized; fall back to stderr.
-		fatal("load config", err)
+		return 1, fmt.Errorf("load config: %w", err)
 	}
 
 	logger, logCloser, err := logging.New(cfg.Logging)
 	if err != nil {
-		fatal("init logger", err)
+		return 1, fmt.Errorf("init logger: %w", err)
 	}
 	defer logCloser.Close()
 	slog.SetDefault(logger)
@@ -48,13 +56,11 @@ func main() {
 	defer dbCancel()
 	pool, err := pgxpool.New(dbCtx, cfg.Database.DSN)
 	if err != nil {
-		logger.Error("connect database", "error", err)
-		os.Exit(2)
+		return 2, fmt.Errorf("connect database: %w", err)
 	}
 	defer pool.Close()
 	if err = pool.Ping(dbCtx); err != nil {
-		logger.Error("ping database", "error", err)
-		os.Exit(2)
+		return 2, fmt.Errorf("ping database: %w", err)
 	}
 	logger.Info("database connected")
 
@@ -64,8 +70,7 @@ func main() {
 		var err error
 		rdb, err = cache.NewRedisClient(context.Background(), cfg.Redis)
 		if err != nil {
-			logger.Error("connect redis", "error", err)
-			os.Exit(2)
+			return 2, fmt.Errorf("connect redis: %w", err)
 		}
 		defer rdb.Close()
 		logger.Info("redis connected", "addr", cfg.Redis.Addr)
@@ -109,14 +114,6 @@ func main() {
 	v2Repo := repo.NewV2Repository(pool, paymentTTL)
 	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), LegacyPayments: paymentService, ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout)})
 
-	worker := svc.NewOrderExpirationWorker(
-		svcv2.ExpirationDispatcher{Modern: v2Service, Legacy: orderService},
-		cfg.Orders.ExpirationCheckInterval.Std(),
-		paymentTTL,
-		logger.With("component", "order-expiration-worker"),
-	)
-	go worker.Run(context.Background())
-
 	authHandler := handler.NewAuthHandler(authService)
 	userHandler := handler.NewUserHandler(userService)
 	sellerHandler := handler.NewSellerHandler(sellerService, orderService)
@@ -157,18 +154,35 @@ func main() {
 	// /api/v1/* (API) and /* (web).
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", apiRouter)
-	mux.Handle("/api/v2/", handlerv2.NewRouter(v2Service, logger.With("component", "http-v2")))
+	v2Router, err := handlerv2.NewRouter(v2Service, logger.With("component", "http-v2"))
+	if err != nil {
+		return 1, fmt.Errorf("create v2 router: %w", err)
+	}
+	mux.Handle("/api/v2/", v2Router)
 	mux.Handle("/swagger/", handlerv2.Swagger())
 	mux.Handle("/", webHandlerWithLogs)
 
+	worker := svc.NewOrderExpirationWorker(
+		svcv2.ExpirationDispatcher{Modern: v2Service, Legacy: orderService},
+		cfg.Orders.ExpirationCheckInterval.Std(),
+		paymentTTL,
+		logger.With("component", "order-expiration-worker"),
+	)
+
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		worker.Run(workerCtx)
+	}()
+	defer func() {
+		cancelWorker()
+		<-workerDone
+	}()
+
 	logger.Info("listening", "addr", cfg.Server.Addr)
 	if err := http.ListenAndServe(cfg.Server.Addr, mux); err != nil {
-		logger.Error("http server stopped", "error", err)
-		os.Exit(3)
+		return 3, fmt.Errorf("http server stopped: %w", err)
 	}
-}
-
-func fatal(stage string, err error) {
-	_, _ = os.Stderr.WriteString(stage + ": " + err.Error() + "\n")
-	os.Exit(1)
+	return 0, nil
 }

@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	handler "github.com/beastixq/marketplace/internal/handler/v2"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
 	svc "github.com/beastixq/marketplace/internal/service/v2"
@@ -32,7 +31,7 @@ func TestCatalog_PublicListFilterAndPage(t *testing.T) {
 		}
 		return d.List[d.Category]{Items: []d.Category{{ID: 1, Name: "c1"}}, Page: 2, Limit: 1, HasMore: true}, nil
 	}}
-	h := handler.NewRouter(svc.New(repo, nil, nil, svc.Config{}), nil)
+	h := routeRouter(t, svc.New(repo, nil, nil, svc.Config{}))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v2/categories?page=2&limit=1&search=c1&parent=root", nil))
 	if w.Code != 200 {
@@ -57,7 +56,7 @@ func TestCatalog_PublicProductInventoryAndStrongETag(t *testing.T) {
 	repo := catalogRepo{product: func(id int64) (d.Product, error) {
 		return d.Product{Product: m.Product{ID: id, SellerID: 2, Name: "p1", Price: decimal.RequireFromString("9999999999.99"), StockQuantity: 10, ReservedQuantity: 3}, Revision: 7, CategoryIDs: []int64{}}, nil
 	}}
-	h := handler.NewRouter(svc.New(repo, nil, nil, svc.Config{}), nil)
+	h := routeRouter(t, svc.New(repo, nil, nil, svc.Config{}))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v2/products/9223372036854775807", nil))
 	if w.Code != 200 {
@@ -81,7 +80,7 @@ func TestCatalog_PublicProductInventoryAndStrongETag(t *testing.T) {
 }
 
 func TestCatalog_InvalidRequestsDoNotReachPersistence(t *testing.T) {
-	h := handler.NewRouter(svc.New(nil, nil, nil, svc.Config{}), nil)
+	h := routeRouter(t, svc.New(nil, nil, nil, svc.Config{}))
 	for _, path := range []string{"/api/v2/categories?page=0", "/api/v2/categories?limit=101", "/api/v2/categories?parent=0", "/api/v2/products/9223372036854775808", "/api/v2/products/0"} {
 		t.Run(path, func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -105,7 +104,7 @@ func TestCatalog_NotFoundAndInternalProblem(t *testing.T) {
 	}{{"missing", svc.ErrNotFound, 404, "resource_not_found"}, {"internal", errors.New("private database detail"), 500, "internal_error"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := catalogRepo{product: func(int64) (d.Product, error) { return d.Product{}, tc.err }}
-			h := handler.NewRouter(svc.New(repo, nil, nil, svc.Config{}), nil)
+			h := routeRouter(t, svc.New(repo, nil, nil, svc.Config{}))
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequest("GET", "/api/v2/products/1", nil))
 			var got struct {
@@ -122,7 +121,7 @@ func TestCatalog_NotFoundAndInternalProblem(t *testing.T) {
 }
 
 func TestCatalog_CanonicalLiteralRoutesDoNotFallThroughToIDs(t *testing.T) {
-	h := handler.NewRouter(nil, nil)
+	h := routeRouter(t, svc.New(nil, nil, nil, svc.Config{}))
 	for _, tc := range []struct{ method, path, allow string }{{"PATCH", "/api/v2/users/me", "GET"}, {"GET", "/api/v2/users/me/password", "PATCH"}, {"PUT", "/api/v2/products/1", "DELETE, GET, PATCH"}} {
 		t.Run(tc.method+tc.path, func(t *testing.T) {
 			w := httptest.NewRecorder()

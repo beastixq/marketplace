@@ -639,7 +639,11 @@ func TestPersistence_PaymentHTTPDeadlineAndCrossVersionErrors_Integration(t *tes
 	cfg := f.cfg
 	cfg.LegacyPayments = legacyPayment
 	s := svc.New(f.repository, cache.NewV2TokenBlocklist(rc, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), cfg)
-	server := httptest.NewServer(httpv2.NewRouter(s, nil))
+	router, routerErr := httpv2.NewRouter(s, nil)
+	if routerErr != nil {
+		t.Fatal(routerErr)
+	}
+	server := httptest.NewServer(router)
 	defer server.Close()
 	user := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
 	jwt := must(s.IssueToken(f.ctx, user.Email, "password1"))

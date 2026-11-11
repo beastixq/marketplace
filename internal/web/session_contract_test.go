@@ -193,7 +193,10 @@ func TestWebSession_AuthFailureRemainsFailureAndRetainsCookie(t *testing.T) {
 }
 
 func TestWebSession_DoesNotChangeV2InvalidBearerBehavior(t *testing.T) {
-	router := backend.NewRouter(service.New(nil, nil, nil, service.Config{}), nil)
+	router, err := backend.NewRouter(service.New(nil, nil, nil, service.Config{}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	r := httptest.NewRequest("GET", "/api/v2/products", nil)
 	r.Header.Set("Authorization", "Bearer invalid")
 	w := httptest.NewRecorder()

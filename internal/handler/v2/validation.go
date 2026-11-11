@@ -18,74 +18,43 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/beastixq/marketplace/api"
 	dto "github.com/beastixq/marketplace/internal/api/v2"
+	"github.com/go-chi/chi/v5"
 	"gopkg.in/yaml.v3"
 )
 
-type operation struct {
-	path, method string
-	schema       map[string]any
-	parameters   []map[string]any
-	public       bool
-	optionalAuth bool
-	media        string
+// validator owns the embedded field schemas. It only validates requests after
+// chi has selected a route; routing and authentication are defined in router.go.
+type validator struct {
+	document map[string]any
 }
 
-var document map[string]any
-var operations map[string]operation
-
-func init() {
-	if err := yaml.Unmarshal(api.Specification, &document); err != nil {
-		panic(err)
+func newValidator(specification []byte) (*validator, error) {
+	v := &validator{}
+	if err := yaml.Unmarshal(specification, &v.document); err != nil {
+		return nil, fmt.Errorf("decode request validation schemas: %w", err)
 	}
-	operations = map[string]operation{}
-	paths := asMap(document["paths"])
-	for path, p := range paths {
-		pm := asMap(p)
-		for method, m := range pm {
-			op := asMap(m)
-			id, _ := op["operationId"].(string)
-			if id == "" {
-				continue
-			}
-			o := operation{path: path, method: strings.ToUpper(method)}
-			for _, src := range []any{pm["parameters"], op["parameters"]} {
-				for _, v := range asSlice(src) {
-					o.parameters = append(o.parameters, resolve(asMap(v)))
-				}
-			}
-			if security, ok := op["security"]; ok {
-				for _, v := range asSlice(security) {
-					if len(asMap(v)) == 0 {
-						o.public = true
-					}
-				}
-				if len(asSlice(security)) == 0 {
-					o.public = true
-				}
-			}
-			rb := resolve(asMap(op["requestBody"]))
-			for media, v := range asMap(rb["content"]) {
-				o.media = media
-				o.schema = asMap(asMap(v)["schema"])
-			}
-			if o.public && len(asSlice(op["security"])) > 1 {
-				o.optionalAuth = true
-			}
-			operations[id] = o
-		}
+	if len(asMap(v.document["paths"])) == 0 || len(asMap(asMap(v.document["components"])["schemas"])) == 0 {
+		return nil, errors.New("request validation requires paths and component schemas")
 	}
+	return v, nil
 }
+
+func (v *validator) requestDefinition(r *http.Request) (map[string]any, map[string]any) {
+	path := chi.RouteContext(r.Context()).RoutePattern()
+	pathItem := asMap(asMap(v.document["paths"])[path])
+	return pathItem, asMap(pathItem[strings.ToLower(r.Method)])
+}
+
 func asMap(v any) map[string]any { m, _ := v.(map[string]any); return m }
 func asSlice(v any) []any        { s, _ := v.([]any); return s }
-func resolve(s map[string]any) map[string]any {
+func (v *validator) resolve(s map[string]any) map[string]any {
 	if ref, ok := s["$ref"].(string); ok {
-		var v any = document
+		var value any = v.document
 		for _, part := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
-			v = asMap(v)[part]
+			value = asMap(value)[part]
 		}
-		return asMap(v)
+		return asMap(value)
 	}
 	return s
 }
@@ -100,12 +69,12 @@ func number(v any) (*big.Rat, bool) {
 	n, ok := new(big.Rat).SetString(raw)
 	return n, ok
 }
-func schemaError(schema map[string]any, v any, path string) error {
-	s := resolve(schema)
+func (validator *validator) schemaError(schema map[string]any, v any, path string) error {
+	s := validator.resolve(schema)
 	for _, key := range []string{"oneOf", "anyOf"} {
 		if alts := asSlice(s[key]); len(alts) > 0 {
 			for _, alt := range alts {
-				if schemaError(asMap(alt), v, path) == nil {
+				if validator.schemaError(asMap(alt), v, path) == nil {
 					return nil
 				}
 			}
@@ -114,7 +83,7 @@ func schemaError(schema map[string]any, v any, path string) error {
 	}
 	if all := asSlice(s["allOf"]); len(all) > 0 {
 		for _, part := range all {
-			if err := schemaError(asMap(part), v, path); err != nil {
+			if err := validator.schemaError(asMap(part), v, path); err != nil {
 				return err
 			}
 		}
@@ -191,7 +160,7 @@ func schemaError(schema map[string]any, v any, path string) error {
 				}
 				continue
 			}
-			if err := schemaError(asMap(prop), item, path+"/"+name); err != nil {
+			if err := validator.schemaError(asMap(prop), item, path+"/"+name); err != nil {
 				return err
 			}
 		}
@@ -206,7 +175,7 @@ func schemaError(schema map[string]any, v any, path string) error {
 				return fmt.Errorf("%s: duplicate item", path)
 			}
 			seen[string(b)] = true
-			if err := schemaError(asMap(s["items"]), item, path+"/"+strconv.Itoa(i)); err != nil {
+			if err := validator.schemaError(asMap(s["items"]), item, path+"/"+strconv.Itoa(i)); err != nil {
 				return err
 			}
 		}
@@ -321,9 +290,13 @@ func uniqueValue(d *json.Decoder) (any, error) {
 	}
 	return t, nil
 }
-func decodeBody(w http.ResponseWriter, r *http.Request, op operation, target any) bool {
+func (validator *validator) decodeBody(w http.ResponseWriter, r *http.Request, target any) bool {
+	_, definition := validator.requestDefinition(r)
+	requestBody := validator.resolve(asMap(definition["requestBody"]))
+	content := asMap(requestBody["content"])
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != op.media {
+	representation, supported := content[media]
+	if err != nil || !supported {
 		problem(w, r, http.StatusUnsupportedMediaType, "unsupported_media_type", "Unsupported content type")
 		return false
 	}
@@ -337,7 +310,7 @@ func decodeBody(w http.ResponseWriter, r *http.Request, op operation, target any
 		problem(w, r, http.StatusBadRequest, "invalid_request", "Malformed JSON")
 		return false
 	}
-	if err = schemaError(op.schema, v, ""); err != nil {
+	if err = validator.schemaError(asMap(asMap(representation)["schema"]), v, ""); err != nil {
 		writeProblem(w, r, http.StatusUnprocessableEntity, "validation_failed", err.Error(), []dto.Violation{{Field: "", Code: "invalid", Message: err.Error()}})
 		return false
 	}
@@ -347,13 +320,17 @@ func decodeBody(w http.ResponseWriter, r *http.Request, op operation, target any
 	}
 	return true
 }
-func validateQuery(r *http.Request, op operation) error {
+func (validator *validator) validateQuery(r *http.Request) error {
+	pathItem, definition := validator.requestDefinition(r)
+	parameters := append([]any{}, asSlice(pathItem["parameters"])...)
+	parameters = append(parameters, asSlice(definition["parameters"])...)
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil {
 		return err
 	}
 	allowed := map[string]map[string]any{}
-	for _, p := range op.parameters {
+	for _, parameter := range parameters {
+		p := validator.resolve(asMap(parameter))
 		if p["in"] == "query" {
 			allowed[fmt.Sprint(p["name"])] = p
 		}
@@ -366,7 +343,7 @@ func validateQuery(r *http.Request, op operation) error {
 		if len(values) != 1 {
 			return fmt.Errorf("duplicate query parameter %s", name)
 		}
-		s := resolve(asMap(p["schema"]))
+		s := validator.resolve(asMap(p["schema"]))
 		var v any = values[0]
 		if !utf8.ValidString(name) || !utf8.ValidString(values[0]) {
 			return errors.New("invalid UTF-8 query")
@@ -398,7 +375,7 @@ func validateQuery(r *http.Request, op operation) error {
 			}
 			v = items
 		}
-		if err := schemaError(s, v, "/"+name); err != nil {
+		if err := validator.schemaError(s, v, "/"+name); err != nil {
 			return err
 		}
 	}
