@@ -11,10 +11,15 @@ import (
 
 type PaymentHandler struct {
 	paymentService *service.PaymentService
+	callback       service.PaymentCallback
 }
 
 func NewPaymentHandler(ps *service.PaymentService) PaymentHandler {
-	return PaymentHandler{paymentService: ps}
+	return PaymentHandler{paymentService: ps, callback: ps}
+}
+
+func NewPaymentHandlerWithCallback(ps *service.PaymentService, callback service.PaymentCallback) PaymentHandler {
+	return PaymentHandler{paymentService: ps, callback: callback}
 }
 
 // POST /api/v1/orders/:id/payment-link
@@ -61,7 +66,7 @@ func (ph PaymentHandler) MockBankCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := ph.paymentService.ProcessOrderPayment(r.Context(), req.Token); err != nil {
+	if err := ph.callback.ProcessOrderPayment(r.Context(), req.Token); err != nil {
 		writeServiceError(w, err)
 		return
 	}
