@@ -17,10 +17,20 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 
 ## Active Coursework Context
 
-- Active Web task: WebLab#2 on `lab2`, external REST contract `/api/v2` and
-  the complete AI-track workflow; implementation is authorized, final contract
-  acceptance remains separate; the student authorized the three-commit plan
-  and exact 25-file set in section 11 of the ledger. After compaction, read
+- Active task: WebLab#3 implementation on `lab3`, authorized on 2026-11-10.
+  After compaction read [the implementation plan/progress](weblab3plan.md)
+  and its active task reports before continuing. OpenAPI remains the source of
+  truth; agreed amendments are listed in that plan. Implement `/api/v2`, Swagger,
+  TUI and MPA over a shared HTTP client; preserve known `/api/v1` defects through
+  separate usecases. Both versions share PostgreSQL and JWT signing, but only v2
+  checks revocation/current role. Redis receipt cache and revoked JWT are in scope;
+  versioned product caching is late, seeder demo/bulk is last. Fresh databases
+  replace complex historical data backfill. Keep existing user changes and commit
+  completed, verified stages according to the Git Commits rules below.
+- Latest completed Web deliverable: WebLab#2 on `lab2`, external REST contract `/api/v2` and
+  the complete AI-track workflow; the student finally accepted the contract on
+  2026-11-10. The three-commit plan and exact 25-file set in section 11 of the
+  ledger were authorized separately. After compaction, read
   [the plan/progress ledger](weblab2plan.md) before continuing. Read
   [API design, scenario mapping and checks](docs/openapi-spec.md) for this task.
   Preserve the existing `/api/v1`, MPA and unrelated local changes; no server,
@@ -48,7 +58,8 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 - Product: an online marketplace where independent sellers publish products and
   buyers use a shared catalog, draft cart, checkout, mock payment, and reviews.
   Seller, admin, and analyst workflows also exist. PostgreSQL is the source of
-  truth; Redis is an optional product cache.
+  truth; Redis stores v2 revocations and caches receipts/products. The legacy
+  product cache remains optional and preserves its known defects.
 - The PPO baseline is preserved at tag `ppo-final`; `main` retains its earlier
   agent guidance. Work for WebLabs belongs on `lab1` or later task branches.
   Do not rewrite the baseline or assume features exist merely because a lab
@@ -56,18 +67,20 @@ Do not recreate duplicate layer instructions as incidental cleanup.
 - Selected submission path: **Backend (solo), WebLab#1–#6**. WebLab#1 includes
   rough future web screen sketches; WebLab#7–#9 are outside the chosen
   submission path unless the student later expands scope.
-- Current application: one Go HTTP process serves JSON routes under `/api/v1/`
-  and a server-rendered MPA under `/`; `cmd/techui` is a console client of the
-  service layer. The MPA is the legacy interface for WebLab#4. A separately
+- Current application: one Go HTTP process serves `/api/v1/`, `/api/v2/`,
+  Swagger at `/swagger/` and the MPA under `/`. TUI and MPA use the common
+  typed v2 HTTP client; neither directly invokes application services. The MPA is the legacy interface for WebLab#4. A separately
   deployed SPA and its generated browser API client belong to WebLab#8.
-- WebLab#2 has a checked OpenAPI 3.1.0 draft at `api/openapi.yaml`, version 2.0.0;
-  final student acceptance is pending; Git versioning follows the authorized
+- WebLab#2 has a checked OpenAPI 3.1.0 contract at `api/openapi.yaml`, version 2.0.0;
+  final student acceptance was given on 2026-11-10; Git versioning follows the authorized
   historical draft → Money correction → canonical contract plan. `docs/openapi-spec.md`
   records resources, all four scenario maps, HTTP rationale, check commands and
   the WebLab#3 handoff. Actual checks, independent review and accepted corrections
   are recorded in `AI_REVIEW.md` and `weblab2plan.md` (active section 11).
-  `/api/v2` is not implemented; monetary totals/persistence
-  need reconciliation with the wider v2 Money range in WebLab#3.
+  WebLab#3 implements the amended 51-operation contract with separate usecases,
+  unrestricted numeric totals, snapshots, deadlines and transactional receipts.
+  Real HTTP/PG/Redis tests and independent review are recorded in weblab3plan.md;
+  student acceptance remains distinct from implementation verification.
   `docs/ADR.md` retains the two WebLab#1 decisions and the accepted v2 address
   snapshot decision; v2 uses canonical resources with role/ownership-dependent
   product views, not duplicated admin/seller CRUD paths. The v1 inventory
@@ -88,7 +101,7 @@ API or interservice specification, not a route inventory.
 | [WebLabs 2026 assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf) | Normative requirements for WebLab#1–#9 and the AI track. |
 | [PPO technical assignment](docs/tz.md) and [project README](README.md) | Historical PPO product context; reconcile with WebLabs before reuse. |
 | [Current API inventory](docs/api-contracts.md) | Implemented JSON routes and conventions; not the approved OpenAPI 3.1 YAML required in WebLab#2. |
-| [WebLab#2 contract draft](api/openapi.yaml) and [handoff](docs/openapi-spec.md) | Checked external `/api/v2` design, scenarios, review and reproducible checks; acceptance pending, implementation belongs to WebLab#3. |
+| [Accepted WebLab#2 contract](api/openapi.yaml) and [handoff](docs/openapi-spec.md) | External `/api/v2` design accepted on 2026-11-10, with scenarios, review and reproducible checks; implementation and runtime verification are recorded in [weblab3plan.md](weblab3plan.md). |
 | [Current architecture](docs/architecture.md), [project map](docs/project-map.md), [order lifecycle](docs/order-lifecycle.md) | Verified PPO implementation context. |
 | [WebLab#1 ADRs](docs/ADR.md) | Student-selected stock reservation and draft-cart decisions, with alternatives and consequences. |
 
@@ -136,11 +149,10 @@ added to the student's global Git ignore at their request. Do not
 delete the local scripts or present their past checks as runnable from a fresh
 checkout. Any extra files from diagram refinement need separate agreement.
 Keep artifact acceptance distinct from source checks and future runtime checks.
-Agree the exact file list before any Git commit; preserve
-unrelated worktree changes and do not implement application code or later labs
+Preserve unrelated worktree changes and do not implement application code or later labs
 as part of finishing WebLab#1.
 Reuse existing PPO material only after checking it. WebLab#2 creates and
-validates OpenAPI 3.1+ YAML; its checked draft is linked above. WebLab#3 preserves
+validates OpenAPI 3.1+ YAML; its accepted contract is linked above. WebLab#3 preserves
 `/api/v1`, implements `/api/v2` from the accepted contract and tests both APIs;
 WebLab#4 adds the routing/deployment stand and preserves this MPA at `/legacy`;
 WebLab#5 adds measured load, balancing, mirroring, and monitoring; WebLab#6
@@ -204,7 +216,7 @@ Fulfillment PDF. The agreed three-UC correction updates PlantUML and its PNG.
 The checkout sequence diagram was updated from current handlers/services,
 restricted to checkout after student review, and exported to PNG/SVG.
 The student accepted the remaining materials and the eight-commit plan for a
-versioned handoff; agree any additions to the approved 46-file set.
+versioned handoff; that historical file set does not restrict later authorized tasks.
 The original source checks referred to the working tree. Pre-existing review
 changes enforce delivered-only eligibility; baseline commit `7ad0f94` also
 allowed paid/shipped purchases. The documentation handoff at `a36b45e` excluded
@@ -254,10 +266,16 @@ If docs and current code conflict, trust the current code after verifying it dir
 - Describe completed changes in the past tense, not an infinitive or a plan:
   `Разделены текущий PPO и будущие лабораторные`, not `Разделить текущий PPO`.
 - Keep messages concise and specific: state what changed and the relevant
-  boundary or limitation. Split unrelated areas into thematic commits; keep
-  editable diagram sources with their corresponding exports.
-- Agree the exact file set before committing. Do not silently include unrelated
-  staged/worktree changes. See [commit style](docs/style-guide.md#git-commits).
+  boundary or limitation. Keep editable diagram sources with their corresponding
+  exports.
+- Execute large tasks iteratively through clear checkpoints. Commit each
+  logically complete and verified stage as it is finished, rather than saving
+  all commits until the end of the task. Keep unrelated areas in separate commits.
+- During authorized autonomous development, choose commit boundaries and files
+  independently and commit completed, verified checkpoints without requesting
+  additional permission. Inspect the diff and index before each commit; include
+  only changes belonging to the task and preserve unrelated user changes.
+  See [commit style](docs/style-guide.md#git-commits).
 
 ## Cost-Controlled Reads
 
@@ -281,33 +299,67 @@ Prefer targeted reads: `rg`, `Read` with offset/limit, `git status --short`, nar
 
 ## Custom Subagents
 
-Project-scoped subagents:
-- Codex: `.codex/agents/*.toml`
+Project-scoped roles are defined in `.codex/agents/*.toml`. Keep their definitions
+aligned with this file.
 
-Keep the Codex agent definitions aligned with this file.
+For development tasks, the primary agent in the main chat is the coordinator.
+This is standing authorization to delegate work without asking the user again.
+The coordinator clarifies the goal, plans the stages, assigns tasks, coordinates
+dependencies, checks the combined result and reports it to the user. Implementation
+is performed by the appropriate specialist agents. Questions and explanations do
+not require a team of agents.
 
-Use subagents only when the user explicitly asks to delegate or split work.
+| Agent | Use for |
+| --- | --- |
+| `api-analyst` | Requirements, OpenAPI semantics, scenario coverage and differences between the accepted contract and implementation. |
+| `go-backend-dev` | Go backend implementation: services, repositories, API handlers, migrations, payment, caching and bug fixes. |
+| `frontend-dev` | Current MPA implementation; WebLab#7 design and WebLab#8 SPA only when requested. |
+| `qa-engineer` | Independent test design, test implementation and execution against requirements and contracts. |
+| `architecture` | Clean Architecture analysis/design, dependency boundaries and recommendations for cross-layer changes. |
+| `code-reviewer` | Independent review of completed changes for correctness, regressions, security and missing coverage. |
 
-| Agent            | Use for                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| `go-backend-dev` | Go backend implementation: services, repositories, API handlers, migrations, payment, caching, backend tests. |
-| `frontend-dev`   | Current MPA work; future WebLab#7 design and WebLab#8 SPA only when those tasks are requested.                   |
-| `architecture`   | Clean Architecture review/design, dependency-boundary analysis, cross-layer refactors, ownership decisions.   |
+- Each task specifies its scope and completion criteria. Include relevant context
+  and dependencies when needed; executors choose the files needed within that scope.
+- Assign independent responsibilities to separate agents. Run them in parallel
+  when they can progress independently; coordinate overlapping changes and order
+  dependent steps. Preserve other agents' and the user's changes.
+- Assign test design, test implementation and execution to `qa-engineer`, separate
+  from the implementation author. Expected behavior comes from approved requirements
+  and contracts. Developers may run existing focused checks while implementing.
+- Have `code-reviewer`, who did not participate in implementation, review the result.
+  Return findings to the relevant executor, then repeat the affected checks and review.
+- Launch only roles needed for the task. An API-only change does not require a
+  frontend agent; an unambiguous contract does not require another analysis cycle.
+- Only the coordinator creates agents. Executors perform their assigned task,
+  follow this `AGENTS.md` and its task-specific documentation, and return results,
+  actual verification evidence and unresolved issues to the coordinator.
+- This workflow preserves Learning Mode, user-owned decisions, coursework boundaries
+  and the Git Commits rules above.
 
-Do not delegate work only because a matching agent exists. When using agents, keep tasks scoped and make each agent follow this `AGENTS.md` plus the relevant docs above.
+## User-Facing Text
+
+Write interface text for its audience and immediate task. Include information
+that helps the user choose an action, supply valid input or understand a result.
+In Swagger, the user is an API consumer: document observable request/response
+behavior and the rules needed to integrate with the API. Keep development
+history, coursework acceptance, verification procedures and internal mechanisms
+in project documentation unless they affect the consumer's action or outcome.
+Check interface text from the user's perspective before considering it complete.
 
 ## Architecture
 
 Runtime call flow:
 
 ```text
-handler / web / techui -> service -> repository implementation
+TUI / MPA -> typed v2 HTTP client -> handler/v2 -> service/v2 -> repository
+v1 handler -> legacy service -> legacy repository
 ```
 
 Source dependency direction goes inward. Dependency inversion is done through service-owned interfaces.
 
 ```text
-handler / web / techui -> service <- repository implementation
+handler/v2 -> service/v2 <- repository / cache adapters
+v1 handler -> legacy service <- legacy repository
 ```
 
 The service layer does not depend on repository implementations. Service exports the repository interfaces it needs, accepts those interfaces through constructors, and calls through them. Repository implementations depend on service-defined interfaces and satisfy them.
@@ -317,7 +369,8 @@ The service layer does not depend on repository implementations. Service exports
 | `internal/model/`      | Domain models, not DB rows and not HTTP DTOs                     |
 | `internal/service/`    | Business logic, use cases, service-owned repo interfaces, errors |
 | `internal/repository/` | Repository implementations, SQL/pgx code, DB mapping             |
-| `internal/handler/`    | HTTP handlers, request/response DTOs, response helpers           |
+| `internal/handler/`    | Legacy handlers and v2 HTTP adapters/response helpers             |
+| `internal/api/v2/`, `internal/apiclient/v2/` | Shared transport DTOs and the HTTP client for TUI/MPA |
 | `internal/web/`        | Server-rendered MPA controllers, templates, static CSS           |
 | `internal/cache/`      | Redis/cache mechanics and cache-aside abstractions               |
 | `internal/middleware/` | Auth, RBAC, logging, recovery, actor propagation                 |
@@ -327,12 +380,12 @@ The service layer does not depend on repository implementations. Service exports
 | `internal/mocks/`      | Generated mocks; do not edit manually                            |
 | `cmd/api`              | API + web server entry point                                     |
 | `cmd/seed`             | Seed data command                                                |
-| `cmd/techui`           | Console UI driving service-layer use cases without HTTP          |
+| `cmd/techui`           | Console client of the v2 HTTP API                                 |
 | `migrations/`          | Goose schema and database role changes                           |
 | `config/`, `docker-compose.yml` | Current local configuration and PostgreSQL/Redis dependencies |
 | `diagrams/src/`        | Editable PPO diagrams and DBML for review in WebLab#1            |
 | `WEB_labs/`            | WebLabs 2026 assignment; requirements rather than code           |
-| `api/openapi.yaml`     | WebLab#2 external v2 contract draft; not implemented Go routes    |
+| `api/openapi.yaml`     | Canonical implemented v2 contract, served by Swagger UI          |
 | `tools/openapi/`       | Isolated contract checks and stateless mock tools                |
 | `docs/`, `README.md`   | Current PPO documentation and future WebLab design context       |
 | `.codex/`             | Codex defaults and scoped specialist definitions                 |
@@ -412,7 +465,8 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 
 ## Handler Layer
 
-- HTTP DTOs live in `internal/handler`.
+- Legacy HTTP DTOs live in `internal/handler`; v2 transport-only DTOs live in
+  `internal/api/v2` and are shared with `internal/apiclient/v2`.
 - Request validation happens at the handler boundary.
 - Request DTOs may expose `Validate() error`, or validation may use a dedicated validator.
 - Business invariants stay in the service layer.
@@ -421,7 +475,7 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Handlers must not perform cache invalidation.
 - Handlers must not know database details.
 - Current PPO routes use `/api/v1/` and `{"error":"message"}`; preserve them.
-  The WebLab#2 `/api/v2` draft specifies separate DTOs, JSON Merge Patch and
+  The accepted WebLab#2 `/api/v2` contract specifies separate DTOs, JSON Merge Patch and
   Problem Details. Implement those only when WebLab#3 is requested, using the
   accepted source YAML and its handoff rather than changing v1 conventions.
   For v2, the service/use case decides whether the caller may see stock/reserve;
@@ -433,20 +487,23 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Templates live in `internal/web/templates/*.html`. Each page defines `title` and `content`, then renders through `templates/layout.html`.
 - Shared CSS lives in `internal/web/static/css/style.css`.
 - Web handlers live in `internal/web/web_handler.go`; routes live in `internal/web/router.go`.
-- Web handlers may parse request/form data, call services, shape view data, set cookies, redirect, and render templates.
-- Web handlers must not import `internal/repository`, must not contain business invariants, and must not perform cache invalidation.
+- Web handlers parse forms, call the typed v2 HTTP client, map DTOs to view data,
+  set cookies, redirect, and render templates. Current MPA handlers do not call
+  services or repositories directly.
+- Web handlers must not import `internal/service` or `internal/repository`,
+  contain business invariants, or perform cache invalidation.
 - Use POST forms for mutations and redirect after success.
 
 ## Cache / Redis
 
 Handlers must not perform cache invalidation. Redis/key mechanics belong in `internal/cache`. Cache-aside behavior should be implemented behind cache abstractions or service decorators. Service/usecase code or a cache-aware decorator should trigger invalidation as part of mutations. Keep [docs/cache.md](docs/cache.md) synchronized with the implemented keys.
 
-The only current runtime key is `products:{id}` (5m in `cmd/api`), invalidated
-after product update/delete. Stock and review changes can leave this value stale
-until TTL. Catalog, category, and session keys remain unimplemented conventions;
-the student intends to implement later cache work personally. Do not restore
-these keys as incidental cleanup; see [docs/cache.md](docs/cache.md) before
-changing cache behavior.
+Legacy `products:{id}` keeps its 5m TTL and known invalidation gaps. V2 uses
+`v2:revoked:{jti}`, receipt-cache keys and database-scoped product revision keys;
+see [docs/cache.md](docs/cache.md) for exact formats, TTLs and failure semantics.
+Revocation lookup fails closed; product/receipt cache failures fall back to PG
+without reversing a committed checkout. Catalog/category/session-object caches
+remain unimplemented and must not be added as incidental cleanup.
 
 Cache failures should not break core business behavior unless the operation explicitly requires cache consistency.
 
@@ -466,9 +523,9 @@ Cache failures should not break core business behavior unless the operation expl
 - Buyer can review only products from `delivered` orders.
 - An order can contain a product only once; quantity changes update the existing item.
 - `price_at_purchase` is fixed when draft becomes `pending`.
-- Target v2 only: checkout fixes an immutable delivery-address snapshot;
-  subsequent address-book edits do not change the order. ADR-3 is a contract
-  decision, not a claim that the PPO schema already stores this snapshot.
+- V2 checkout fixes an immutable delivery-address snapshot; later address-book
+  edits do not change it. LegacyOrder reads explicitly retain live-address
+  semantics. Migration 013 persists v2 snapshots and per-order payment policy.
 - Product price history may be enforced by a database trigger as an audit/data-integrity guarantee.
 - Service logic must still explicitly enforce business rules such as fixing `price_at_purchase`.
 - `get_seller_statistics(seller_id, date_from, date_to)` returns:

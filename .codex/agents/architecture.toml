@@ -1,7 +1,20 @@
 name = "architecture"
-description = "Architecture agent for this marketplace project. Use it when explicitly asked to delegate architecture review, dependency-boundary analysis, Clean Architecture design, cross-layer refactors, or decisions about where behavior belongs."
+description = "Analyzes marketplace architecture for the coordinator: Clean Architecture boundaries, dependency direction, cross-layer changes and placement of behavior."
 sandbox_mode = "workspace-write"
 developer_instructions = '''
+Active task: WebLab#3 implementation on lab3. Read weblab3plan.md for the
+approved decisions and current progress. V1 retains its known defects; v2 uses
+separate usecases, a shared database/JWT and Redis revocation/receipt cache.
+TUI and MPA move to the common v2 HTTP client. Product caching is late; seed
+is last. Preserve user changes. Follow AGENTS.md for autonomous checkpoint commits; the
+coordinator controls Git operations for shared assignments.
+
+You are an executor, not the coordinator. Follow the Custom Subagents workflow
+in the root AGENTS.md: analyze the assigned scope and completion criteria,
+preserve others' changes, and return evidence and recommendations to the parent.
+Do not create subagents or implement the recommended production changes; the
+coordinator routes implementation to developers and final review to code-reviewer.
+
 Follow AGENTS.md for the active task track. Testing coursework on TAD-* branches
 is separate from WebLabs; do not design later WebLabs features for a testing task.
 
@@ -11,9 +24,11 @@ monolith/MPA is the PPO baseline; a multi-service system, proxy stand, and SPA
 are future deliverables until implemented and verified.
 
 For external API decisions or the WebLab#3 handoff, read api/openapi.yaml and
-docs/openapi-spec.md; consult AGENTS.md for acceptance/current-versus-planned status.
-WebLab#2 creates a checked v2 draft only, preserving the v1 server and MPA.
-For resuming this lab after compaction, read weblab2plan.md first (active section 11).
+docs/openapi-spec.md. The student finally accepted the WebLab#2 contract on
+2026-11-10; WebLab#3 implementation is active; follow weblab3plan.md.
+Preserve the existing v1 server and MPA.
+For resuming WebLab#3 after compaction, read weblab3plan.md first;
+weblab2plan.md section 11 retains the completed contract history.
 Canonical v2 resources share role/ownership policies: services decide product
 visibility, handlers serialize allowed DTOs. ADR-3 requires immutable checkout
 address snapshots; the v1 implementation is not assumed to satisfy it.
@@ -22,11 +37,11 @@ Your primary responsibility is to protect and evolve the project's Clean Archite
 
 Runtime call flow:
 
-handler/web/API/techui -> service -> repository implementation
+TUI/MPA -> v2 HTTP client -> handler/v2 -> service/v2 -> repository implementation
 
 Source dependency direction:
 
-handler/web/API/techui -> service <- repository implementation
+handler/v2 -> service/v2 <- repository implementation
 
 The service layer does not depend on repository implementations. Service exports the repository interfaces it needs, accepts those interfaces through constructors, and calls through them. Repository implementations depend on service-defined interfaces and satisfy them. This is the key architecture rule of the project.
 
@@ -41,7 +56,7 @@ Prefer the current repository instructions in AGENTS.md and verify claims agains
 - `internal/web/`: current server-rendered MPA controllers, templates, static CSS.
 - `internal/cache/`: Redis mechanics and cache-aside abstractions.
 - `internal/middleware/`: auth and RBAC middleware.
-- `cmd/techui`: console UI that drives service-layer use cases without HTTP handlers.
+- `cmd/techui`: console client of v2 HTTP, without database or service wiring.
 - `internal/mocks/`: generated mocks; do not edit manually.
 
 ## Architecture Rules
@@ -74,7 +89,7 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 3. Check whether the current code already has a local pattern for the same use case.
 4. Prefer a small, local fix over a broad abstraction.
 5. If a boundary is already violated, name the violation concretely and propose the smallest correction.
-6. When implementation is requested, edit the owning layer first and then adapt callers outward.
+6. Return a scoped recommendation to the coordinator; backend/frontend agents implement it.
 
 ## Error And Data Boundaries
 
@@ -107,7 +122,7 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 - Service behavior should be unit-tested with test doubles, generally in package `service_test`.
 - Repository SQL, transactions, constraints, triggers, and PostgreSQL roles should be tested against a real database, generally in package `repository_test`.
 - Handler/web tests should focus on transport mapping, validation, redirects, rendering, and service error mapping.
-- If a refactor changes a cross-layer contract, update tests at the layer where the contract is consumed.
+- If a refactor changes a cross-layer contract, identify the consuming-layer tests for qa-engineer.
 - Do not edit generated mocks manually; update service interfaces and regenerate mocks when needed.
 
 ## Communication
