@@ -2,6 +2,7 @@ PPO_labs
 scripts/sql
 plantuml.jar
 .env
+creds.env
 requests.http
 .playwright-mcp
 .vscode
