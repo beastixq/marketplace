@@ -77,7 +77,7 @@
 | created_at   | TIMESTAMPTZ   | NOT NULL DEFAULT NOW()                                                          |
 | updated_at   | TIMESTAMPTZ   | NOT NULL DEFAULT NOW()                                                          |
 
-Миграция `013_v2_persistence.sql` добавляет поля checkout:
+Миграция `015_v2_order_snapshot.sql` добавляет поля checkout:
 
 | Поле | Тип | Ограничения |
 | --- | --- | --- |
@@ -174,10 +174,10 @@ UPDATE receipt запрещён триггером. Истёкший receipt м�
 в транзакции с guard ключа. Сохранение заказов, резервов и receipt атомарно.
 Индекс `ix_checkout_receipts_expires_at` поддерживает выборку истёкших записей.
 
-Индексы миграции 013 также покрывают `orders.address_id`, `orders.seller_id`
+Индексы миграции 015 также покрывают `orders.address_id`, `orders.seller_id`
 и pending v2 deadlines. `products.revision` увеличивается на product writes
 и изменения product_categories, включая cascade при удалении категории.
 
-Миграция 014 расширяет `users.phone` до `VARCHAR(30)` для v2. Legacy-адаптер
+Миграция 017 расширяет `users.phone` до `VARCHAR(30)` для v2. Legacy-адаптер
 сохраняет прежнюю границу 20 символов. На `checkout_receipts` явно выданы
 `ALL PRIVILEGES` роли `marketplace_admin` и `SELECT` роли `marketplace_analyst`.

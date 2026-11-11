@@ -32,8 +32,11 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5432/marketplace?ssl
 | `010_add_address_house.sql` | Address house/apartment fields. |
 | `011_order_cart_item_invariants.sql` | One draft cart per buyer and one product row per order. |
 | `012_drop_users_phone_unique.sql` | Allow multiple users to share a phone number. |
-| `013_v2_persistence.sql` | Product revisions, unbounded order totals, immutable checkout snapshots, payment policy and checkout receipts. |
-| `014_v2_phone_and_receipt_grants.sql` | V2 phone length and grants for the new receipt table. |
+| `013_v2_product_revision.sql` | Product revision and its product/category triggers. |
+| `014_v2_order_totals.sql` | Unbounded finite order totals with at most two fractional digits. |
+| `015_v2_order_snapshot.sql` | Immutable checkout snapshot, payment policy, deadlines and order indexes. |
+| `016_v2_checkout_receipts.sql` | Checkout receipts, immutability trigger, expiry index and grants. |
+| `017_v2_phone.sql` | V2 phone length. |
 
 Run:
 
@@ -131,7 +134,7 @@ Database grants are a safety layer. Application service code still enforces owne
 
 ## V2 persistence
 
-WebLab#3 uses a fresh database migrated through `014_v2_phone_and_receipt_grants.sql`; it does
+WebLab#3 uses a fresh database migrated through `017_v2_phone.sql`; it does
 not convert historical legacy orders into v2 snapshots. Both APIs share tables.
 `orders.payment_policy` defaults to `legacy`; v2 checkout writes `v2`, an explicit
 `checked_out_at`, a `payment_expires_at` and typed `snapshot_*` address columns.
@@ -143,7 +146,7 @@ Legacy reads retain their live address and creation-time payment deadline.
 finite nonnegative values with at most two fractional digits. Product prices and
 purchase prices remain `NUMERIC(12,2)`. Legacy repository writes explicitly cast
 totals to `NUMERIC(12,2)`, preserving their previous overflow and rounding behavior.
-Rolling migration 013 back also casts all totals to that old range and can fail
+Rolling migration 014 back also casts all totals to that old range and can fail
 if v2 has already stored a larger amount.
 
 A database trigger increments `products.revision` on every product update,
@@ -160,7 +163,13 @@ lock protects the key; PostgreSQL remains authoritative when Redis is unavailabl
 An expired receipt can be deleted and replaced under that guard. V1 expiry
 queries select only `legacy`; v2 expiry queries use persisted v2 deadlines.
 
-Migration 014 widens `users.phone` to `VARCHAR(30)` for the v2 contract; legacy
+Migration 017 widens `users.phone` to `VARCHAR(30)` for the v2 contract; legacy
 repository assignments retain their previous 20-character boundary. New receipt
 tables receive explicit admin and analyst grants; migration 003's grants on
-existing tables do not automatically cover newly created tables.
+existing tables do not automatically cover newly created tables. Those grants
+are part of migration 016, alongside the receipt table.
+
+The unreleased combined migrations 013/014 were split by the student's request
+on 2026-11-11. Databases with the previous Goose numbering must be recreated;
+their version records cannot be treated as the new migration sequence. Migrations
+001–012 are unchanged. This project uses fresh seed data for this transition.

@@ -535,7 +535,7 @@ Cache failures should not break core business behavior unless the operation expl
 - `price_at_purchase` is fixed when draft becomes `pending`.
 - V2 checkout fixes an immutable delivery-address snapshot; later address-book
   edits do not change it. LegacyOrder reads explicitly retain live-address
-  semantics. Migration 013 persists v2 snapshots and per-order payment policy.
+  semantics. Migration 015 persists v2 snapshots and per-order payment policy.
 - Product price history may be enforced by a database trigger as an audit/data-integrity guarantee.
 - Service logic must still explicitly enforce business rules such as fixing `price_at_purchase`.
 - `get_seller_statistics(seller_id, date_from, date_to)` returns:

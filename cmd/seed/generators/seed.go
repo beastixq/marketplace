@@ -59,7 +59,7 @@ func requireFresh(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `LOCK TABLE users, sellers, categories, products, product_categories,
  addresses, orders, order_items, reviews, product_price_history, checkout_receipts
  IN SHARE ROW EXCLUSIVE MODE`); err != nil {
-		return fmt.Errorf("lock fresh seed database (migrate through 014 first): %w", err)
+		return fmt.Errorf("lock fresh seed database (migrate through 017 first): %w", err)
 	}
 	for _, table := range []string{"sellers", "categories", "products", "product_categories", "addresses", "orders", "order_items", "reviews", "product_price_history", "checkout_receipts"} {
 		query, args, err := psql.Select("1").From(table).Limit(1).ToSql()
