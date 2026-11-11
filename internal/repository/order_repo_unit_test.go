@@ -117,7 +117,7 @@ func TestOrderRepo_GetExpiredPendingOrders(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		db := newMockPool(t)
-		db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2").WithArgs("pending", unitNow).WillReturnRows(orderRows(m.StatusPending)).RowsWillBeClosed()
+		db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2 AND payment_policy = \\$3").WithArgs("pending", unitNow, "legacy").WillReturnRows(orderRows(m.StatusPending)).RowsWillBeClosed()
 		got, err := repository.NewOrderRepo(db).GetExpiredPendingOrders(ctx, unitNow)
 		requireErrorIs(t, err, nil)
 		if len(got) != 1 {
@@ -126,7 +126,7 @@ func TestOrderRepo_GetExpiredPendingOrders(t *testing.T) {
 	})
 	t.Run("query failure", func(t *testing.T) {
 		db := newMockPool(t)
-		db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2").WithArgs("pending", unitNow).WillReturnError(unitErr)
+		db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2 AND payment_policy = \\$3").WithArgs("pending", unitNow, "legacy").WillReturnError(unitErr)
 		_, err := repository.NewOrderRepo(db).GetExpiredPendingOrders(ctx, unitNow)
 		requireErrorIs(t, err, repository.ErrQuery)
 	})
@@ -141,7 +141,7 @@ func TestOrderRepo_GetExpiredPendingOrders(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 
 			db := newMockPool(t)
-			db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2").WithArgs("pending", unitNow).WillReturnRows(tc.rows).RowsWillBeClosed()
+			db.ExpectQuery("SELECT (.+) FROM orders WHERE status = \\$1 AND created_at <= \\$2 AND payment_policy = \\$3").WithArgs("pending", unitNow, "legacy").WillReturnRows(tc.rows).RowsWillBeClosed()
 			_, err := repository.NewOrderRepo(db).GetExpiredPendingOrders(ctx, unitNow)
 			requireErrorIs(t, err, tc.wantErr)
 

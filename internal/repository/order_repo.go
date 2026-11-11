@@ -79,6 +79,7 @@ func (or OrderRepoImpl) GetExpiredPendingOrders(ctx context.Context, deadline ti
 		From("orders").
 		Where(sq.Eq{"status": "pending"}).
 		Where(sq.LtOrEq{"created_at": deadline}).
+		Where(sq.Eq{"payment_policy": "legacy"}).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrToSql, err)
@@ -104,7 +105,7 @@ func (or OrderRepoImpl) GetExpiredPendingOrders(ctx context.Context, deadline ti
 
 func (or OrderRepoImpl) CreateOrder(ctx context.Context, oc m.OrderCreate) (id int64, err error) {
 	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
-	sql, args, err := psql.Insert("orders").Columns("user_id", "address_id", "seller_id", "status", "total_amount").Values(oc.UserID, oc.AddressID, oc.SellerID, oc.Status, oc.TotalAmount).Suffix("RETURNING id").ToSql()
+	sql, args, err := psql.Insert("orders").Columns("user_id", "address_id", "seller_id", "status", "total_amount").Values(oc.UserID, oc.AddressID, oc.SellerID, oc.Status, sq.Expr("?::numeric(12,2)", oc.TotalAmount)).Suffix("RETURNING id").ToSql()
 	if err != nil {
 		return 0, fmt.Errorf("%w: %v", ErrToSql, err)
 	}
@@ -135,7 +136,7 @@ func (or OrderRepoImpl) UpdateOrder(ctx context.Context, id int64, ou m.OrderUpd
 		ub = ub.Set("status", *ou.Status)
 	}
 	if ou.TotalAmount != nil {
-		ub = ub.Set("total_amount", *ou.TotalAmount)
+		ub = ub.Set("total_amount", sq.Expr("?::numeric(12,2)", *ou.TotalAmount))
 	}
 	ub = ub.Suffix("RETURNING id, user_id, address_id, seller_id, status, total_amount, created_at, updated_at")
 	sql, args, err := ub.ToSql()

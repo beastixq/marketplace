@@ -94,6 +94,10 @@ func (ur UserRepoImpl) GetUserByEmail(ctx context.Context, email string) (u m.Us
 }
 
 func (ur UserRepoImpl) CreateUser(ctx context.Context, uc m.UserCreate) (id int64, err error) {
+	uc.Phone, err = legacyPhoneValue(uc.Phone)
+	if err != nil {
+		return 0, err
+	}
 	psql := sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 	sql, args, err := psql.
 		Insert("users").
@@ -112,6 +116,10 @@ func (ur UserRepoImpl) CreateUser(ctx context.Context, uc m.UserCreate) (id int6
 }
 
 func (ur UserRepoImpl) UpdateUser(ctx context.Context, id int64, uu m.UserUpdate) (u m.User, err error) {
+	uu.Phone, err = legacyPhoneValue(uu.Phone)
+	if err != nil {
+		return m.User{}, err
+	}
 	if uu.Email == nil && uu.FullName == nil && uu.Phone == nil && uu.Role == nil {
 		return m.User{}, service.ErrNoChangesInUpdate
 	}
@@ -168,4 +176,23 @@ func (ur UserRepoImpl) DeleteUserByID(ctx context.Context, id int64) (err error)
 		return fmt.Errorf("%w: %v", ErrExec, err)
 	}
 	return nil
+}
+
+// legacyPhoneValue preserves the old varchar(20) assignment boundary after the
+// shared column was widened for v2, including PostgreSQL trailing-space handling.
+func legacyPhoneValue(phone *string) (*string, error) {
+	if phone == nil {
+		return nil, nil
+	}
+	chars := []rune(*phone)
+	if len(chars) <= 20 {
+		return phone, nil
+	}
+	for _, char := range chars[20:] {
+		if char != ' ' {
+			return nil, fmt.Errorf("%w: phone exceeds legacy storage length", ErrToScan)
+		}
+	}
+	value := string(chars[:20])
+	return &value, nil
 }
