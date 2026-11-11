@@ -1,41 +1,39 @@
 openapi: 3.1.0
-jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 info:
   title: Marketplace — внешний REST API
   version: 2.0.0
   description: |
-    Контракт WebLab#2 для реализации в WebLab#3, не инвентаризация PPO.
-    Существующий /api/v1 сохраняется. Публичная внешняя граница не означает
-    анонимный доступ: bearer JWT, актуальная роль и владение проверяются сервером.
-    Все цены и суммы — decimal strings RUB; серверные поля не принимаются в PATCH.
-    PATCH — JSON Merge Patch: отсутствие сохраняет, null удаляет необязательное
-    значение, массив заменяется целиком. Phone/description/comment после очистки
-    сериализуются с прежним required ключом и canonical null. Пустой patch/удаление обязательного поля — 422.
-    Защищённые ответы — Cache-Control: no-store. Стандартные 405 содержат Allow;
-    неподдерживаемый request Content-Type — 415. Без бизнес-изменений при отказе.
-    Идемпотентность checkout действует только с Idempotency-Key; mock stateless,
-    не доказывает транзакции, актуальную роль, отзыв токена или повтор платежа.
+    API маркетплейса: каталог товаров, корзина, заказы, оплата и отзывы.
+    Для защищённых операций передавайте bearer JWT в заголовке Authorization.
+    Доступ зависит от текущей роли пользователя и владения ресурсом.
+    Цены и суммы передаются десятичными строками в RUB.
+    PATCH использует JSON Merge Patch: пропущенные поля сохраняются, null очищает
+    необязательные значения, массивы заменяются целиком. Пустой patch и удаление
+    обязательных полей дают 422. Очищенные phone/description/comment возвращаются как null.
 servers:
+  - url: /
+    description: Текущий origin, в том числе Swagger UI
   - url: http://localhost:8080
-    description: Будущий сервер v2; текущий PPO реализует только v1
-  - url: http://127.0.0.1:4010
-    description: Локальный stateless Prism mock
+    description: Локальный сервер Marketplace
 security:
   - bearerAuth: []
 tags:
-  - {name: Identity, description: 'Регистрация, текущий пользователь и токены'}
-  - {name: Catalog, description: Публичный каталог и справочники}
-  - {name: Sellers, description: Профили продавцов и управление своими товарами}
-  - {name: Buyer, description: 'Собственные адреса, draft-корзина и отзывы'}
-  - {name: Orders, description: 'Checkout, чтение и допустимые переходы статуса'}
-  - {name: Payments, description: Учебная HTTP-интеграция Mock Bank}
-  - {name: Admin, description: Административное управление и модерация}
-  - {name: Reports, description: Авторизованные агрегированные отчёты}
+  - {name: Users, description: Пользователи и учётные записи}
+  - {name: Tokens, description: Выдача и отзыв токенов}
+  - {name: Products, description: Каталог и управление товарами}
+  - {name: Categories, description: Категории товаров}
+  - {name: Sellers, description: Профили и статистика продавцов}
+  - {name: Addresses, description: Адреса доставки}
+  - {name: Cart, description: Корзина и её позиции}
+  - {name: Orders, description: Оформление и управление заказами}
+  - {name: Reviews, description: Отзывы о товарах}
+  - {name: Payments, description: Оплата и платёжные уведомления}
+  - {name: Reports, description: Агрегированные отчёты}
 paths:
   /api/v2/users:
     post:
       operationId: registerUser
-      tags: [Identity]
+      tags: [Users]
       summary: Зарегистрировать покупателя или продавца
       description: Саморегистрация не позволяет выбрать admin/analyst. Пароль никогда не возвращается.
       security: []
@@ -66,14 +64,16 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     get:
       operationId: listUsers
-      tags: [Admin]
+      tags: [Users]
       summary: Активные пользователи для администратора
-      description: Только admin, сортировка id ASC; password_hash не возвращается.
+      description: Только admin, сортировка id ASC; password_hash не возвращается. Search ищет подстроку email или full_name без учёта регистра; search и role применяются через AND.
       x-access: [admin]
       x-requirements: [F-5]
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/Limit'}
+        - {name: search, in: query, description: Подстрока email или full_name без учёта регистра, schema: {type: string, minLength: 1, maxLength: 255}, example: p1}
+        - {name: role, in: query, description: Роль пользователя, schema: {$ref: '#/components/schemas/UserRole'}, example: buyer}
       responses:
         '200':
           description: Страница пользователей
@@ -91,7 +91,7 @@ paths:
   /api/v2/tokens:
     post:
       operationId: issueToken
-      tags: [Identity]
+      tags: [Tokens]
       summary: Выдать текущему пользователю JWT
       description: Проверяет email/пароль и активность учётной записи. JWT применяется как bearer token, не cookie-сессия.
       security: []
@@ -123,10 +123,10 @@ paths:
   /api/v2/tokens/current:
     delete:
       operationId: revokeCurrentToken
-      tags: [Identity]
+      tags: [Tokens]
       summary: Отозвать предъявленный JWT
       description: |
-        Немедленно запрещает дальнейшие защищённые запросы именно с этим JWT.
+        Немедленно запрещает дальнейшие защищённые запросы v2 именно с этим JWT.
         Другие токены пользователя остаются действующими. Повтор тем же отозванным
         токеном получает 401; эффект DELETE остаётся идемпотентным.
       x-access: [buyer, seller, admin, analyst]
@@ -138,7 +138,7 @@ paths:
   /api/v2/users/me:
     get:
       operationId: getCurrentUser
-      tags: [Identity]
+      tags: [Users]
       summary: Прочитать свой профиль
       description: Alias собственного /users/{user_id}; актуальная роль определяется состоянием пользователя, не старым claim JWT.
       x-access: [buyer, seller, admin, analyst]
@@ -158,7 +158,7 @@ paths:
   /api/v2/users/me/password:
     patch:
       operationId: changeCurrentPassword
-      tags: [Identity]
+      tags: [Users]
       summary: Изменить собственный пароль
       description: Требуется текущий пароль; этот patch не меняет профиль/роль и не обещает отзыв остальных JWT.
       x-access: [buyer, seller, admin, analyst]
@@ -181,15 +181,26 @@ paths:
   /api/v2/categories:
     get:
       operationId: listCategories
-      tags: [Catalog]
+      tags: [Categories]
       summary: Список категорий
-      description: Публичное чтение; сортировка id ASC. Пустой список — 200.
+      description: Публичное чтение; сортировка id ASC. Пустой список — 200. Search ищет подстроку name или description без учёта регистра. Parent=root выбирает категории без родителя, parent=Id — непосредственных детей; search и parent применяются через AND. Гарантия ацикличного дерева не вводится.
       security: []
       x-access: [guest]
       x-requirements: [F-1, F-5]
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/Limit'}
+        - {name: search, in: query, description: Подстрока name или description без учёта регистра, schema: {type: string, minLength: 1, maxLength: 255}, example: c1}
+        - name: parent
+          in: query
+          description: root для корневых категорий или ID непосредственного родителя
+          schema:
+            oneOf:
+              - {type: string, const: root}
+              - {$ref: '#/components/schemas/Id'}
+          examples:
+            root: {value: root}
+            children: {value: 1}
       responses:
         '200':
           description: Страница категорий
@@ -197,15 +208,15 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CategoryPage'}
               examples:
-                electronics: {value: {items: [{id: 1, name: Электроника}], page: 1, limit: 20, has_more: false}}
+                electronics: {value: {items: [{id: 1, name: Электроника, parent_id: null, description: null}], page: 1, limit: 20, has_more: false}}
                 empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '500': {$ref: '#/components/responses/InternalError'}
     post:
       operationId: createCategory
-      tags: [Admin]
+      tags: [Categories]
       summary: Создать категорию
-      description: Только admin; имя категории уникально.
+      description: Только admin; имя категории уникально. Parent_id ссылается на существующую категорию либо null. Отсутствующие parent_id и description означают null; проверка ацикличности дерева не обещается.
       x-access: [admin]
       x-requirements: [F-5]
       requestBody:
@@ -225,7 +236,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Category'}
               examples:
-                electronics: {value: {id: 1, name: Электроника}}
+                electronics: {value: {id: 1, name: Электроника, parent_id: null, description: null}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -238,7 +249,7 @@ paths:
       - {$ref: '#/components/parameters/CategoryId'}
     get:
       operationId: getCategory
-      tags: [Catalog]
+      tags: [Categories]
       summary: Прочитать категорию
       description: Публичное чтение одной категории.
       security: []
@@ -251,24 +262,25 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Category'}
               examples:
-                electronics: {value: {id: 1, name: Электроника}}
+                electronics: {value: {id: 1, name: Электроника, parent_id: null, description: null}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
     patch:
       operationId: patchCategory
-      tags: [Admin]
-      summary: Переименовать категорию
-      description: Только admin; id не меняется, name нельзя удалить.
+      tags: [Categories]
+      summary: Изменить категорию
+      description: Только admin; id не меняется, name нельзя удалить. Null очищает parent_id или description; отсутствие поля сохраняет значение. Родитель должен существовать; проверка ацикличности дерева не обещается.
       x-access: [admin]
       x-requirements: [F-5]
       requestBody:
         required: true
         content:
           application/merge-patch+json:
-            schema: {$ref: '#/components/schemas/CategoryCreate'}
+            schema: {$ref: '#/components/schemas/CategoryPatch'}
             examples:
               rename: {value: {name: Электроника и аксессуары}}
+              clearParent: {value: {parent_id: null}}
       responses:
         '200':
           description: Обновлённая категория
@@ -278,7 +290,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Category'}
               examples:
-                renamed: {value: {id: 1, name: Электроника и аксессуары}}
+                renamed: {value: {id: 1, name: Электроника и аксессуары, parent_id: null, description: null}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -289,7 +301,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteCategory
-      tags: [Admin]
+      tags: [Categories]
       summary: Удалить категорию
       description: Только admin; удаление не удаляет товары и не меняет историю заказов.
       x-access: [admin]
@@ -305,13 +317,14 @@ paths:
   /api/v2/products:
     get:
       operationId: listProducts
-      tags: [Catalog]
+      tags: [Products]
       summary: Каталог активных товаров
       description: |
         Общий каталог всех продавцов; вход seller не ограничивает коллекцию собственными товарами.
         Admin получает ManagedProduct для каждого товара; seller — ManagedProduct только для своих,
         чужие товары, guest/buyer/analyst получают PublicProduct без stock_quantity/reserved_quantity.
-        seller_id — обычный фильтр, не разрешение на managed-поля. Сортировка id ASC.
+        seller_id — обычный фильтр, не разрешение на managed-поля. Без sorting_order сортировка id ASC;
+        sorting_order=asc|desc сортирует price в выбранном направлении, затем id в том же направлении.
         Категории фильтруются по ID (OR внутри списка); остальные фильтры AND.
         Min/max price включительно; min_price <= max_price, иначе 400.
         Bearer необязателен; предъявленный недействительный/истёкший/отозванный JWT — 401, без fallback к guest.
@@ -327,6 +340,7 @@ paths:
         - {name: category_ids, in: query, description: ID хотя бы одной категории, style: form, explode: false, schema: {type: array, minItems: 1, uniqueItems: true, items: {$ref: '#/components/schemas/Id'}}, example: [1]}
         - {name: seller_id, in: query, description: Товары указанного продавца, schema: {$ref: '#/components/schemas/Id'}, example: 10}
         - {name: min_price, in: query, description: Нижняя граница цены RUB, schema: {$ref: '#/components/schemas/Money'}, example: '0.00'}
+        - {name: sorting_order, in: query, description: Направление сортировки price и затем id; без параметра id ASC, schema: {type: string, enum: [asc, desc]}, example: asc}
         - {name: max_price, in: query, description: Верхняя граница цены RUB, schema: {$ref: '#/components/schemas/Money'}, example: '5000.00'}
       responses:
         '200':
@@ -347,7 +361,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
     post:
       operationId: createProduct
-      tags: [Sellers]
+      tags: [Products]
       summary: Опубликовать товар
       description: |
         Seller публикует товар своего профиля: seller_id задаёт сервер, переданный seller_id — 422.
@@ -381,7 +395,7 @@ paths:
       - {$ref: '#/components/parameters/ProductId'}
     get:
       operationId: getProduct
-      tags: [Catalog]
+      tags: [Products]
       summary: Прочитать доступное представление активного товара
       description: |
         Admin и seller-владелец получают ManagedProduct с полными stock_quantity/reserved_quantity;
@@ -402,7 +416,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
     patch:
       operationId: patchProduct
-      tags: [Sellers]
+      tags: [Products]
       summary: Частично обновить товар
       description: |
         Seller-владелец или admin; остальные роли и чужой seller — 403. Атомарный JSON Merge Patch.
@@ -430,7 +444,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteProduct
-      tags: [Sellers]
+      tags: [Products]
       summary: Логически удалить товар с проверкой версии
       description: Seller-владелец или admin; чужой seller и остальные роли — 403. If-Match сравнивается с текущим managed ETag сильным сравнением. История заказов сохраняется.
       x-access: [seller, admin]
@@ -452,15 +466,32 @@ paths:
       - {$ref: '#/components/parameters/ProductId'}
     get:
       operationId: listProductPriceHistory
-      tags: [Catalog]
+      tags: [Products]
       summary: История изменений цены
-      description: Публичное чтение; сортировка changed_at DESC, id DESC. История не изменяется клиентом.
+      description: |
+        Публичное чтение; сортировка changed_at DESC, id DESC. История не изменяется клиентом.
+        Date_from и date_to — независимые необязательные границы changed_at в RFC 3339:
+        нижняя включительно, верхняя исключительно, интервал [date_from,date_to).
+        Без границы соответствующая сторона интервала не ограничена.
+        Если заданы обе даты, date_from должна быть меньше date_to; иначе 400.
       security: []
       x-access: [guest]
       x-requirements: [F-1, F-5]
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/Limit'}
+        - name: date_from
+          in: query
+          required: false
+          description: Необязательная включительная нижняя граница changed_at в RFC 3339
+          schema: {type: string, format: date-time}
+          example: '2026-10-13T00:00:00Z'
+        - name: date_to
+          in: query
+          required: false
+          description: Необязательная исключительная верхняя граница changed_at в RFC 3339; при наличии date_from должна быть больше неё
+          schema: {type: string, format: date-time}
+          example: '2026-10-14T00:00:00Z'
       responses:
         '200':
           description: Страница истории цены
@@ -472,12 +503,38 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/products/{product_id}/review-eligibility:
+    parameters:
+      - {$ref: '#/components/parameters/ProductId'}
+    get:
+      operationId: getProductReviewEligibility
+      tags: [Products]
+      summary: Проверить доступность формы отзыва
+      description: Только buyer. Can_review=true при наличии delivered-покупки товара и отсутствии уже опубликованного своего отзыва. Это предварительная UI-проекция; POST отзыва повторяет все проверки. Не раскрывает чужие покупки или отзывы.
+      x-access: [buyer]
+      x-requirements: [F-6]
+      responses:
+        '200':
+          description: Предварительное право текущего покупателя оставить отзыв
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewEligibility'}
+              examples:
+                eligible: {value: {can_review: true}}
+                ineligible: {value: {can_review: false}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
   /api/v2/products/{product_id}/reviews:
     parameters:
       - {$ref: '#/components/parameters/ProductId'}
     get:
       operationId: listProductReviews
-      tags: [Catalog]
+      tags: [Reviews]
       summary: Публичные отзывы о товаре
       description: Сортировка created_at DESC, id DESC; email/телефон автора не выдаются.
       security: []
@@ -493,7 +550,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     post:
       operationId: createProductReview
-      tags: [Buyer]
+      tags: [Reviews]
       summary: Оставить единственный отзыв о товаре после delivered
       description: |
         Только buyer; product_id берётся из пути и запрещён в теле (422).
@@ -574,7 +631,7 @@ paths:
       - {$ref: '#/components/parameters/SellerId'}
     get:
       operationId: getSeller
-      tags: [Catalog]
+      tags: [Sellers]
       summary: Публичный профиль продавца
       description: Компания, описание и рейтинг; не раскрывает email/телефон владельца.
       security: []
@@ -587,7 +644,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     patch:
       operationId: patchSeller
-      tags: [Admin]
+      tags: [Sellers]
       summary: Частично изменить профиль компании
       description: |
         Seller изменяет только свой профиль; admin — любой. Чужой seller и остальные роли — 403.
@@ -607,7 +664,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteSeller
-      tags: [Admin]
+      tags: [Sellers]
       summary: Удалить профиль компании
       description: Seller удаляет только свой профиль; admin — любой. Зависимые данные/исторические заказы не удаляются каскадом; препятствующие удалению зависимости — 409.
       x-access: [seller, admin]
@@ -623,7 +680,7 @@ paths:
   /api/v2/users/me/addresses:
     get:
       operationId: listCurrentAddresses
-      tags: [Buyer]
+      tags: [Addresses]
       summary: Собственная адресная книга
       description: Только buyer; сортировка id ASC, empty 200. Чужие адреса не включаются.
       x-access: [buyer]
@@ -648,7 +705,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     post:
       operationId: createCurrentAddress
-      tags: [Buyer]
+      tags: [Addresses]
       summary: Добавить собственный адрес
       description: Только buyer; user_id задаёт сервер. Адрес можно выбрать при checkout.
       x-access: [buyer]
@@ -682,7 +739,7 @@ paths:
       - {$ref: '#/components/parameters/AddressId'}
     get:
       operationId: getCurrentAddress
-      tags: [Buyer]
+      tags: [Addresses]
       summary: Прочитать собственный адрес
       description: Только buyer, проверка владения; отсутствующий адрес — 404.
       x-access: [buyer]
@@ -696,7 +753,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     patch:
       operationId: patchCurrentAddress
-      tags: [Buyer]
+      tags: [Addresses]
       summary: Изменить собственный адрес
       description: "Только buyer, без переназначения user_id/id. Обязательные части нельзя удалить через null. Изменяется только адресная книга: снимки всех ранее созданных заказов, включая pending, остаются неизменными."
       x-access: [buyer]
@@ -719,7 +776,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteCurrentAddress
-      tags: [Buyer]
+      tags: [Addresses]
       summary: Удалить собственный адрес
       description: Только buyer; используемый историческим заказом адрес нельзя каскадно удалить, конфликт — 409.
       x-access: [buyer]
@@ -735,7 +792,7 @@ paths:
   /api/v2/users/me/cart:
     get:
       operationId: getCurrentCart
-      tags: [Buyer]
+      tags: [Cart]
       summary: Прочитать единственный собственный draft
       description: |
         Только buyer. Чтение не создаёт draft: если его нет, 404 cart_not_found.
@@ -760,8 +817,8 @@ paths:
                     currency: RUB
                     total_amount: '3800.00'
                     items:
-                      - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
-                      - {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00'}
+                      - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00', deleted_at: null}
+                      - {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00', deleted_at: null}
                 ready: {$ref: '#/components/examples/ReadyCart'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -770,10 +827,10 @@ paths:
   /api/v2/users/me/cart/items:
     post:
       operationId: createCartItem
-      tags: [Buyer]
+      tags: [Cart]
       summary: Добавить новую позицию в собственную корзину
       description: |
-        Только buyer; создаёт draft при первом добавлении. Не резервирует stock.
+        Только buyer; создаёт draft при первом добавлении. Не резервирует stock. Quantity сверх текущего доступного остатка даёт 409 insufficient_stock; checkout проверяет остаток повторно.
         Один product_id встречается в корзине один раз; повтор POST уже имеющейся
         позиции — 409 cart_item_exists, изменение количества выполняется PATCH.
         Конкурентные добавления не создают второй draft или вторую позицию.
@@ -802,7 +859,7 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {$ref: '#/components/responses/Conflict'}
+        '409': {$ref: '#/components/responses/CartConflict'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/UnprocessableContent'}
         '500': {$ref: '#/components/responses/InternalError'}
@@ -811,9 +868,9 @@ paths:
       - {$ref: '#/components/parameters/ProductId'}
     patch:
       operationId: patchCartItem
-      tags: [Buyer]
+      tags: [Cart]
       summary: Установить количество существующей позиции
-      description: Только buyer; quantity абсолютное положительное, ноль/удаление через null не принимается. Для удаления — DELETE.
+      description: Только buyer; quantity абсолютное положительное, ноль/удаление через null не принимается. Для удаления — DELETE. Превышение доступного остатка даёт 409 insufficient_stock; draft не резервирует товар, checkout проверяет остаток повторно.
       x-access: [buyer]
       x-requirements: [F-2]
       requestBody:
@@ -832,17 +889,18 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/CartItem'}
               examples:
-                threeCases: {value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00'}}
+                threeCases: {value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00', deleted_at: null}}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/CartConflict'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
         '422': {$ref: '#/components/responses/UnprocessableContent'}
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteCartItem
-      tags: [Buyer]
+      tags: [Cart]
       summary: Удалить позицию собственной draft-корзины
       description: Только buyer; отсутствие позиции/draft — 404. Не изменяет reserve/stock.
       x-access: [buyer]
@@ -892,6 +950,7 @@ paths:
         Сначала проверяется replay, затем наличие draft. Новый key — новая попытка;
         изменённый payload/запрос в работе — разные 409. Ошибки до commit не
         сохраняются как успешный результат. Не обещает dedup за пределами 24 часов.
+        Выбранный адрес должен быть полным; legacy пустой house даёт 422 до оформления.
       x-access: [buyer]
       x-requirements: [F-3]
       parameters:
@@ -952,7 +1011,7 @@ paths:
         переход — 409 order_transition_invalid, не повторное списание. Отказ/ошибка
         сохранения откатывает весь переход. PATCH не объявляется идемпотентным методом;
         повтор эффекта запрещён бизнес-правилом, результаты повторного запроса различаются.
-        Ответ — снимок завершённого перехода в форме общей Order, даже если другой запрос
+        Ответ — снимок завершённого перехода в форме OrderRead согласно policy заказа, даже если другой запрос
         изменит заказ позже. Это обещание данного API: status равен запрошенному
         shipped/delivered/cancelled, а не прежнему pending/paid.
       x-access: [buyer, seller, admin]
@@ -1046,7 +1105,7 @@ paths:
       - {$ref: '#/components/parameters/SellerId'}
     get:
       operationId: getSellerStatistics
-      tags: [Reports]
+      tags: [Sellers]
       summary: Статистика продаж продавца за период
       description: |
         Seller own; admin/analyst any; guest/buyer запрещены. Date_from <= created_at < date_to,
@@ -1163,7 +1222,7 @@ paths:
       - {$ref: '#/components/parameters/UserId'}
     get:
       operationId: getUser
-      tags: [Admin]
+      tags: [Users]
       summary: Прочитать доступный профиль пользователя
       description: Любая действующая роль читает только свой профиль; admin — любой. Пароль/хеш не выдаются.
       x-access: [buyer, seller, admin, analyst]
@@ -1177,7 +1236,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     patch:
       operationId: patchUser
-      tags: [Admin]
+      tags: [Users]
       summary: Частично изменить профиль пользователя
       description: |
         Любая действующая роль изменяет собственные email/full_name/phone; admin — любой профиль.
@@ -1209,7 +1268,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteUser
-      tags: [Admin]
+      tags: [Users]
       summary: Логически удалить учётную запись
       description: Любая действующая роль удаляет только себя; admin — любого. Токены удалённой записи немедленно перестают авторизовать, исторические заказы сохраняются.
       x-access: [buyer, seller, admin, analyst]
@@ -1223,13 +1282,13 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '500': {$ref: '#/components/responses/InternalError'}
   /api/v2/reviews:
-    get: {operationId: listReviews, tags: [Buyer], summary: Список доступных отзывов, description: "Buyer получает только собственные отзывы; admin — все для модерации. Остальные роли — 403. Фильтр product_id позволяет найти отзыв при duplicate; сортировка created_at DESC, id DESC.", x-access: [buyer, admin], x-requirements: [F-5, F-6], parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Limit'}, {name: product_id, in: query, description: Отзывы на конкретный товар, schema: {$ref: '#/components/schemas/Id'}, example: 101}], responses: {'200': {$ref: '#/components/responses/ReviewList'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '500': {$ref: '#/components/responses/InternalError'}}}
+    get: {operationId: listReviews, tags: [Reviews], summary: Список доступных отзывов, description: "Buyer получает только собственные отзывы; admin — все для модерации. Остальные роли — 403. Фильтр product_id позволяет найти отзыв при duplicate; сортировка created_at DESC, id DESC.", x-access: [buyer, admin], x-requirements: [F-5, F-6], parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/Limit'}, {name: product_id, in: query, description: Отзывы на конкретный товар, schema: {$ref: '#/components/schemas/Id'}, example: 101}], responses: {'200': {$ref: '#/components/responses/ReviewList'}, '400': {$ref: '#/components/responses/BadRequest'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '500': {$ref: '#/components/responses/InternalError'}}}
   /api/v2/reviews/{review_id}:
     parameters:
       - {$ref: '#/components/parameters/ReviewId'}
     get:
       operationId: getReview
-      tags: [Buyer]
+      tags: [Reviews]
       summary: Прочитать доступный отзыв
       description: Buyer читает только свой отзыв; admin — любой. Чужой отзыв для buyer — 403; отсутствующий — 404. Контакты автора не выдаются.
       x-access: [buyer, admin]
@@ -1243,7 +1302,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     patch:
       operationId: patchReview
-      tags: [Buyer]
+      tags: [Reviews]
       summary: Изменить оценку или комментарий собственного отзыва
       description: Только buyer-владелец; admin не может переписывать мнение автора (403). Автор/product_id/ID неизменяемы (422). null очищает comment, ключ сохраняется со значением null в ответе.
       x-access: [buyer]
@@ -1267,7 +1326,7 @@ paths:
         '500': {$ref: '#/components/responses/InternalError'}
     delete:
       operationId: deleteReview
-      tags: [Buyer]
+      tags: [Reviews]
       summary: Удалить доступный отзыв
       description: Buyer удаляет только свой отзыв; admin — любой при модерации. Rating пересчитывает сервер; мнение от имени автора не переписывается.
       x-access: [buyer, admin]
@@ -1288,7 +1347,7 @@ components:
       description: |
         JWT проверяется криптографически, по сроку, отзыву текущего токена,
         активности пользователя и актуальной роли. Роль/владение — x-access и
-        description операции; OAuth scopes не моделируются. Только учебные данные в примерах.
+        description операции. Отзыв запрещает использование только текущего токена.
   parameters:
     Page: {name: page, in: query, description: Номер страницы, schema: {type: integer, minimum: 1, default: 1}, example: 1}
     Limit: {name: limit, in: query, description: Размер страницы, schema: {type: integer, minimum: 1, maximum: 100, default: 20}, example: 20}
@@ -1325,11 +1384,11 @@ components:
       in: header
       required: true
       description: |
-        Соглашение этого API, не действующий RFC: строка UUID в двойных кавычках.
+        UUID без окружающих двойных кавычек.
         Только checkout, scope user+operation, срок успешного результата 24 часа;
         отсутствие/некорректный формат — 400. Не переиспользовать key с другим payload.
-      schema: {type: string, pattern: '^"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"$'}
-      example: '"26f15be8-7b87-4539-912c-7ebf133fbf13"'
+      schema: {type: string, pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'}
+      example: 26f15be8-7b87-4539-912c-7ebf133fbf13
   headers:
     NoStore:
       required: true
@@ -1409,7 +1468,7 @@ components:
             absoluteStock: {value: {stock_quantity: 12}}
             clearDescription: {value: {description: null}}
   schemas:
-    Id: {type: integer, format: int64, minimum: 1, maximum: 9223372036854776000}
+    Id: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775807}
     Count: {type: integer, minimum: 0}
     Quantity: {type: integer, minimum: 1, maximum: 2147483647}
     Stock: {type: integer, minimum: 0, maximum: 2147483647}
@@ -1433,7 +1492,7 @@ components:
       required: [email, password, full_name, role]
       properties:
         email: {type: string, format: email, maxLength: 255}
-        password: {type: string, minLength: 8, maxLength: 72, writeOnly: true}
+        password: {type: string, minLength: 8, maxLength: 72, pattern: '^[\x20-\x7E]+$', writeOnly: true, description: Новый пароль — печатный ASCII U+0020…U+007E; длина 8–72 байта}
         full_name: {type: string, minLength: 1, maxLength: 255}
         phone: {type: [string, 'null'], minLength: 1, maxLength: 30}
         role: {type: string, enum: [buyer, seller]}
@@ -1443,13 +1502,13 @@ components:
       required: [email, password]
       properties:
         email: {type: string, format: email, maxLength: 255}
-        password: {type: string, minLength: 1, maxLength: 72, writeOnly: true}
+        password: {type: string, minLength: 1, maxLength: 72, writeOnly: true, description: Legacy-совместимый пароль; ограничение ASCII новых паролей не применяется}
     Token:
       type: object
       additionalProperties: false
       required: [access_token, token_type, expires_at]
       properties:
-        access_token: {type: string, minLength: 1, description: JWT в реализации; mock возвращает только учебный placeholder}
+        access_token: {type: string, minLength: 1, description: Bearer JWT}
         token_type: {type: string, const: Bearer}
         expires_at: {type: string, format: date-time}
     User:
@@ -1458,8 +1517,8 @@ components:
       required: [id, email, full_name, phone, role, created_at]
       properties:
         id: {$ref: '#/components/schemas/Id'}
-        email: {type: string, format: email}
-        full_name: {type: string, minLength: 1}
+        email: {type: string, description: Чтение сохраняет в том числе legacy email без проверки формата}
+        full_name: {type: string, description: Может быть пустым после legacy-записи}
         phone: {type: [string, 'null']}
         role: {$ref: '#/components/schemas/UserRole'}
         created_at: {type: string, format: date-time}
@@ -1478,15 +1537,15 @@ components:
       additionalProperties: false
       required: [current_password, new_password]
       properties:
-        current_password: {type: string, minLength: 1, maxLength: 72, writeOnly: true}
-        new_password: {type: string, minLength: 8, maxLength: 72, writeOnly: true}
+        current_password: {type: string, minLength: 1, maxLength: 72, writeOnly: true, description: Legacy-совместимый текущий пароль; ASCII не требуется}
+        new_password: {type: string, minLength: 8, maxLength: 72, pattern: '^[\x20-\x7E]+$', writeOnly: true, description: Новый пароль — печатный ASCII U+0020…U+007E; длина 8–72 байта}
     Seller:
       type: object
       additionalProperties: false
       required: [id, company_name, description, rating, created_at]
       properties:
         id: {$ref: '#/components/schemas/Id'}
-        company_name: {type: string, minLength: 1}
+        company_name: {type: string, description: Может быть пустым после legacy-записи}
         description: {type: [string, 'null']}
         rating: {$ref: '#/components/schemas/Rating'}
         created_at: {type: string, format: date-time}
@@ -1507,16 +1566,28 @@ components:
     Category:
       type: object
       additionalProperties: false
-      required: [id, name]
+      required: [id, name, parent_id, description]
       properties:
         id: {$ref: '#/components/schemas/Id'}
         name: {type: string, minLength: 1}
+        parent_id: {anyOf: [{$ref: '#/components/schemas/Id'}, {type: 'null'}]}
+        description: {type: [string, 'null']}
     CategoryCreate:
       type: object
       additionalProperties: false
       required: [name]
       properties:
         name: {type: string, minLength: 1, maxLength: 255}
+        parent_id: {anyOf: [{$ref: '#/components/schemas/Id'}, {type: 'null'}]}
+        description: {type: [string, 'null'], maxLength: 5000}
+    CategoryPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+        parent_id: {anyOf: [{$ref: '#/components/schemas/Id'}, {type: 'null'}]}
+        description: {type: [string, 'null'], maxLength: 5000}
     PublicProduct:
       type: object
       additionalProperties: false
@@ -1597,7 +1668,7 @@ components:
         id: {$ref: '#/components/schemas/Id'}
         city: {type: string, minLength: 1}
         street: {type: string, minLength: 1}
-        house: {type: string, minLength: 1}
+        house: {type: string, description: Может быть пустым после legacy-записи; v2 checkout требует полный адрес}
         zip_code: {type: string, minLength: 1}
         is_default: {type: boolean}
     AddressCreate:
@@ -1636,7 +1707,7 @@ components:
     CartItem:
       type: object
       additionalProperties: false
-      required: [product_id, seller_id, name, quantity, unit_price, line_amount]
+      required: [product_id, seller_id, name, quantity, unit_price, line_amount, deleted_at]
       properties:
         product_id: {$ref: '#/components/schemas/Id'}
         seller_id: {$ref: '#/components/schemas/Id'}
@@ -1644,6 +1715,7 @@ components:
         quantity: {$ref: '#/components/schemas/Quantity'}
         unit_price: {$ref: '#/components/schemas/Price'}
         line_amount: {$ref: '#/components/schemas/Money'}
+        deleted_at: {type: [string, 'null'], format: date-time, description: Время soft delete товара; удалённая позиция остаётся видимой в draft и может быть удалена покупателем}
     Cart:
       type: object
       additionalProperties: false
@@ -1693,6 +1765,28 @@ components:
         created_at: {type: string, format: date-time, description: Может сохранять время создания draft в single-seller ветке}
         checked_out_at: {type: string, format: date-time, readOnly: true}
         payment_expires_at: {type: string, format: date-time, readOnly: true}
+    LegacyOrder:
+      description: Заказ legacy policy; address — текущее значение адресной книги либо null без гарантии snapshot; seller_id также может быть null. Адрес читается после проверки доступа к заказу, без требования владения адресной книгой
+      type: object
+      additionalProperties: false
+      required: [id, buyer_id, seller_id, address, status, items, total_amount, currency, created_at, checked_out_at, payment_expires_at]
+      properties:
+        id: {$ref: '#/components/schemas/Id'}
+        buyer_id: {$ref: '#/components/schemas/Id'}
+        seller_id: {anyOf: [{$ref: '#/components/schemas/Id'}, {type: 'null'}]}
+        address: {anyOf: [{$ref: '#/components/schemas/Address'}, {type: 'null'}]}
+        status: {$ref: '#/components/schemas/OrderStatus'}
+        items: {type: array, minItems: 1, items: {$ref: '#/components/schemas/OrderItem'}}
+        total_amount: {$ref: '#/components/schemas/Money'}
+        currency: {type: string, const: RUB}
+        created_at: {type: string, format: date-time, description: Может сохранять время создания draft в single-seller ветке}
+        checked_out_at: {type: 'null', readOnly: true, description: Признак legacy заказа без сохранённого checkout timestamp}
+        payment_expires_at: {type: string, format: date-time, readOnly: true, description: Вычисляется как created_at + legacy payment TTL; не срок от checkout}
+    OrderRead:
+      description: V2 заказ со snapshot и datetime checked_out_at либо legacy заказ с живым адресом и checked_out_at=null
+      oneOf:
+        - {$ref: '#/components/schemas/Order'}
+        - {$ref: '#/components/schemas/LegacyOrder'}
     OrderStatusPatch:
       type: object
       additionalProperties: false
@@ -1732,14 +1826,21 @@ components:
     Review:
       type: object
       additionalProperties: false
-      required: [id, product_id, author_id, rating, comment, created_at]
+      required: [id, product_id, author_id, author_name, rating, comment, created_at]
       properties:
         id: {$ref: '#/components/schemas/Id'}
         product_id: {$ref: '#/components/schemas/Id'}
         author_id: {$ref: '#/components/schemas/Id'}
+        author_name: {type: string, minLength: 1, description: Текущее публичное full_name без контактов; для пустого имени — Покупатель. Soft delete пользователя не анонимизирует опубликованный отзыв.}
         rating: {type: integer, minimum: 1, maximum: 5}
         comment: {type: [string, 'null']}
         created_at: {type: string, format: date-time}
+    ReviewEligibility:
+      type: object
+      additionalProperties: false
+      required: [can_review]
+      properties:
+        can_review: {type: boolean}
     ReviewCreate:
       type: object
       additionalProperties: false
@@ -1868,7 +1969,7 @@ components:
       additionalProperties: false
       required: [items, page, limit, has_more]
       properties:
-        items: {type: array, items: {$ref: '#/components/schemas/Order'}}
+        items: {type: array, items: {$ref: '#/components/schemas/OrderRead'}}
         page: {type: integer, minimum: 1}
         limit: {type: integer, minimum: 1, maximum: 100}
         has_more: {type: boolean}
@@ -1964,9 +2065,9 @@ components:
     Address:
       value: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}
     PhoneCartItem:
-      value: {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
+      value: {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00', deleted_at: null}
     CaseCartItem:
-      value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00'}
+      value: {product_id: 202, seller_id: 20, name: Чехол, quantity: 1, unit_price: '300.00', line_amount: '300.00', deleted_at: null}
     ReadyCart:
       value:
         id: 700
@@ -1974,8 +2075,8 @@ components:
         currency: RUB
         total_amount: '4400.00'
         items:
-          - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00'}
-          - {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00'}
+          - {product_id: 101, seller_id: 10, name: Смартфон, quantity: 1, unit_price: '3500.00', line_amount: '3500.00', deleted_at: null}
+          - {product_id: 202, seller_id: 20, name: Чехол, quantity: 3, unit_price: '300.00', line_amount: '900.00', deleted_at: null}
     PendingPhoneOrder:
       value: &pending_phone_order
         id: 9001
@@ -1988,6 +2089,19 @@ components:
         created_at: '2026-10-13T12:00:00Z'
         checked_out_at: '2026-10-13T12:00:00Z'
         payment_expires_at: '2026-10-13T12:02:00Z'
+        items: [{product_id: 101, name: Смартфон, quantity: 1, price_at_purchase: '3500.00', line_amount: '3500.00'}]
+    LegacyPhoneOrder:
+      value:
+        id: 8001
+        buyer_id: 1
+        seller_id: 10
+        address: {id: 501, city: Москва, street: Учебная, house: '', zip_code: '101000', is_default: true}
+        status: pending
+        total_amount: '3500.00'
+        currency: RUB
+        created_at: '2026-10-13T11:00:00Z'
+        checked_out_at: null
+        payment_expires_at: '2026-10-13T11:02:00Z'
         items: [{product_id: 101, name: Смартфон, quantity: 1, price_at_purchase: '3500.00', line_amount: '3500.00'}]
     PendingCaseOrder:
       value: &pending_case_order
@@ -2032,7 +2146,7 @@ components:
       value:
         orders: [*pending_phone_order, *pending_case_order]
     Review:
-      value: {id: 601, product_id: 101, author_id: 1, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}
+      value: {id: 601, product_id: 101, author_id: 1, author_name: Покупатель, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}
     BadRequest:
       value: {type: 'https://marketplace.example.test/problems/invalid-request', title: Некорректный запрос, status: 400, detail: 'Некорректный JSON, параметр или обязательный заголовок.', code: invalid_request}
     Unauthorized:
@@ -2052,7 +2166,7 @@ components:
         code: validation_failed
         errors: [{field: /rating, code: range, message: Оценка должна быть от 1 до 5.}]
     InsufficientStock:
-      value: {type: 'https://marketplace.example.test/problems/insufficient-stock', title: Недостаточный остаток, status: 409, detail: Не хватает товара 202; оформление полностью отклонено., code: insufficient_stock}
+      value: {type: 'https://marketplace.example.test/problems/insufficient-stock', title: Недостаточный остаток, status: 409, detail: Не хватает товара 202; изменение полностью отклонено., code: insufficient_stock}
     KeyMismatch:
       value: {type: 'https://marketplace.example.test/problems/idempotency-key-reused', title: Ключ использован для другого запроса, status: 409, detail: Повторите исходный payload или используйте новый key., code: idempotency_key_reused}
     CheckoutInProgress:
@@ -2072,9 +2186,9 @@ components:
     AddressUpdated:
       value: {id: 501, city: Москва, street: Учебная, house: "2", zip_code: '101000', is_default: true}
     EditedReview:
-      value: {id: 601, product_id: 101, author_id: 1, rating: 4, comment: Уточнённый комментарий., created_at: '2026-10-13T13:00:00Z'}
+      value: {id: 601, product_id: 101, author_id: 1, author_name: Покупатель, rating: 4, comment: Уточнённый комментарий., created_at: '2026-10-13T13:00:00Z'}
     ClearedReview:
-      value: {id: 601, product_id: 101, author_id: 1, rating: 5, comment: null, created_at: '2026-10-13T13:00:00Z'}
+      value: {id: 601, product_id: 101, author_id: 1, author_name: Покупатель, rating: 5, comment: null, created_at: '2026-10-13T13:00:00Z'}
     StockUpdatedManagedPhone:
       value: {id: 101, seller_id: 10, name: Смартфон, description: Учебный товар, price: '5000.00', currency: RUB, category_ids: [1], rating: null, available_quantity: 12, stock_quantity: 12, reserved_quantity: 0, created_at: '2026-10-01T10:00:00Z'}
     DescriptionClearedManagedPhone:
@@ -2146,9 +2260,10 @@ components:
         Cache-Control: {$ref: '#/components/headers/NoStore'}
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Order'}
+          schema: {$ref: '#/components/schemas/OrderRead'}
           examples:
             pendingPhone: {$ref: '#/components/examples/PendingPhoneOrder'}
+            legacy: {$ref: '#/components/examples/LegacyPhoneOrder'}
             pendingCase: {$ref: '#/components/examples/PendingCaseOrder'}
             paidPhone: {$ref: '#/components/examples/PaidPhoneOrder'}
             paidCase: {$ref: '#/components/examples/PaidCaseOrder'}
@@ -2171,7 +2286,7 @@ components:
           schema: {$ref: '#/components/schemas/ReviewPage'}
           examples:
             empty: {value: {items: [], page: 1, limit: 20, has_more: false}}
-            deliveredReview: {value: {items: [{id: 601, product_id: 101, author_id: 1, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}], page: 1, limit: 20, has_more: false}}
+            deliveredReview: {value: {items: [{id: 601, product_id: 101, author_id: 1, author_name: Покупатель, rating: 5, comment: 'Товар получен, всё работает.', created_at: '2026-10-13T13:00:00Z'}], page: 1, limit: 20, has_more: false}}
     ReviewDetails:
       description: Отзыв покупателя
       headers:
@@ -2229,6 +2344,16 @@ components:
           examples:
             conflict: {$ref: '#/components/examples/Conflict'}
             stockBelowReserved: {value: {type: 'https://marketplace.example.test/problems/stock-below-reserved', title: Остаток меньше резерва, status: 409, detail: Абсолютный stock нельзя установить ниже актуального reserved_quantity., code: stock_below_reserved}}
+    CartConflict:
+      description: Недостаточно доступного товара или позиция уже существует
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            insufficientStock: {$ref: '#/components/examples/InsufficientStock'}
+            itemExists: {value: {type: 'https://marketplace.example.test/problems/cart-item-exists', title: Позиция уже существует, status: 409, detail: Измените количество существующей позиции через PATCH., code: cart_item_exists}}
     CheckoutConflict:
       description: Не хватает stock, empty draft, payload mismatch или checkout ещё в работе
       headers:
@@ -2325,14 +2450,14 @@ components:
           examples:
             duplicate: {value: {type: 'https://marketplace.example.test/problems/review-exists', title: Отзыв уже существует, status: 409, detail: Найдите собственный отзыв и отредактируйте его., code: review_exists}}
     InternalError:
-      description: Неожиданная серверная ошибка без SQL/stack trace/секретов в ответе
+      description: Внутренняя ошибка сервера
       headers:
         Cache-Control: {$ref: '#/components/headers/NoStore'}
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
           examples:
-            internalError: {value: {type: 'https://marketplace.example.test/problems/internal-error', title: Внутренняя ошибка, status: 500, detail: Запрос не удалось завершить; сообщите идентификатор обращения., code: internal_error}}
+            internalError: {value: {type: 'https://marketplace.example.test/problems/internal-error', title: Внутренняя ошибка, status: 500, detail: Запрос не удалось завершить., code: internal_error}}
     UserDetails:
       description: Доступный профиль пользователя без password_hash
       headers:
@@ -2380,7 +2505,7 @@ components:
         Cache-Control: {$ref: '#/components/headers/NoStore'}
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Order'}
+          schema: {$ref: '#/components/schemas/OrderRead'}
           examples:
             shipped:
               value: {id: 9001, buyer_id: 1, seller_id: 10, address: {id: 501, city: Москва, street: Учебная, house: '1', zip_code: '101000', is_default: true}, status: shipped, total_amount: '3500.00', currency: RUB, created_at: '2026-10-13T12:00:00Z', checked_out_at: '2026-10-13T12:00:00Z', payment_expires_at: '2026-10-13T12:02:00Z', items: [{product_id: 101, name: Смартфон, quantity: 1, price_at_purchase: '3500.00', line_amount: '3500.00'}]}
