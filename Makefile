@@ -138,3 +138,32 @@ $(OUT_DIR)/%.svg: $(SRC_DIR)/%.puml | $(OUT_DIR)
 
 clean:
 	rm -f $(OUT_DIR)/*.png $(OUT_DIR)/*.svg
+
+# WebLab#3 proof against the implemented API and dedicated migrated PG/Redis.
+.PHONY: test-v2 test-v2-integration openapi-runtime openapi-runtime-test
+
+test-v2:
+	go test ./internal/apiclient/v2 ./internal/handler/v2 ./internal/service/v2 ./internal/web ./internal/techui
+
+test-v2-integration:
+	@test -n "$$V2_DATABASE_URL" || (echo 'V2_DATABASE_URL is required'; exit 1)
+	@test -n "$$V2_REDIS_ADDR" || (echo 'V2_REDIS_ADDR is required'; exit 1)
+	go test -tags=integration -count=1 ./internal/service/v2
+
+openapi-runtime:
+	@test -n "$$V2_RUNTIME_DATABASE_URL" || (echo 'V2_RUNTIME_DATABASE_URL is required'; exit 1)
+	node tools/openapi/runtime.mjs
+
+openapi-runtime-test:
+	node --test tools/openapi/runtime.test.mjs
+
+# Explicit stand recovery check: only the dedicated marketplace-lab3-qa Redis.
+.PHONY: test-v2-redis-restart
+test-v2-redis-restart:
+	node tools/openapi/runtime-redis.mjs
+
+.PHONY: test-seed-integration
+test-seed-integration:
+	@test -n "$$V2_SEED_DEMO_DATABASE_URL" || (echo 'V2_SEED_DEMO_DATABASE_URL is required'; exit 1)
+	@test -n "$$V2_SEED_BULK_DATABASE_URL" || (echo 'V2_SEED_BULK_DATABASE_URL is required'; exit 1)
+	go test -tags=integration -count=1 ./cmd/seed/generators

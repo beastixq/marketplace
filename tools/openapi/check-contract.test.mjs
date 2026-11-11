@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createValidator, checkExamples, checkCoverage, loadContract, dereference, exampleValues } from './check-contract.mjs';
+import { createValidator, checkExamples, checkCoverage, loadContract, dereference, exampleValues, operations, checkExactIdMaximum } from './check-contract.mjs';
 
 // Hand-derived data: scripts must catch invalid nested fields, formats and table links.
 const fixture = {
@@ -125,7 +125,7 @@ test('Money represents exact line amount of valid maximum price and quantity', a
   const cents = 999999999999n * 2147483647n;
   const lineAmount = `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
   assert.equal(lineAmount, '21474836469978525163.53');
-  const item = { ...input, seller_id: 10, name: product.name, unit_price: product.price, line_amount: lineAmount };
+  const item = { ...input, seller_id: 10, name: product.name, unit_price: product.price, line_amount: lineAmount, deleted_at: null };
   assert.equal(validate({ $ref: '#/components/schemas/CartItem' }, item).valid, true);
   for (const amount of ['-1.00', '1.0', '01.00', 1]) {
     assert.equal(validate({ $ref: '#/components/schemas/Money' }, amount).valid, false);
@@ -171,5 +171,110 @@ test('PATCH response examples reflect edits and canonical null clearing', async 
     const response = dereference(spec, op.responses['200']).content['application/json'];
     const result = exampleValues(spec, response).find(([name]) => name === responseName)[1];
     for (const [field, value] of Object.entries(patch)) assert.deepEqual(result[field], value, `${path}/${field}`);
+  }
+});
+
+test('Lab 3 contract exposes 51 unique operations and current-origin Swagger', async () => {
+  const { spec } = await loadContract();
+  const ids = operations(spec).map(({ operation }) => operation.operationId);
+  assert.equal(ids.length, 51);
+  assert.equal(new Set(ids).size, 51);
+  assert.equal(spec.servers[0].url, '/');
+  const eligibility = spec.paths['/api/v2/products/{product_id}/review-eligibility'].get;
+  assert.equal(eligibility.operationId, 'getProductReviewEligibility');
+  assert.deepEqual(eligibility['x-access'], ['buyer']);
+});
+
+test('price history supports independent optional RFC3339 period bounds', async () => {
+  const { spec } = await loadContract();
+  const validate = createValidator(spec);
+  const operation = spec.paths['/api/v2/products/{product_id}/price-history'].get;
+  const parameters = operation.parameters.map(parameter => dereference(spec, parameter));
+  assert.deepEqual(parameters.map(parameter => parameter.name), ['page', 'limit', 'date_from', 'date_to']);
+  for (const name of ['date_from', 'date_to']) {
+    const parameter = parameters.find(parameter => parameter.name === name);
+    assert.equal(parameter.in, 'query');
+    assert.equal(parameter.required, false);
+    assert.equal(validate(parameter.schema, '2026-10-13T12:00:00Z').valid, true);
+    assert.equal(validate(parameter.schema, '2026-10-13T15:00:00+03:00').valid, true);
+    for (const value of ['', '2026-10-13', '2026-10-13T12:00:00', 'invalid', null]) {
+      assert.equal(validate(parameter.schema, value).valid, false, `${name}: ${value}`);
+    }
+  }
+  assert.ok(operation.responses['400']);
+});
+
+test('MaxInt64 source is checked without Number rounding', async () => {
+  const { source } = await loadContract();
+  assert.doesNotThrow(() => checkExactIdMaximum(source));
+  for (const replacement of ['9223372036854775808', '9223372036854776000', '9223372036854775806', "'9223372036854775807'"]) {
+    assert.throws(() => checkExactIdMaximum(source.replace('maximum: 9223372036854775807', `maximum: ${replacement}`)), /exact integer/);
+  }
+});
+
+test('new passwords require printable ASCII while login and current password allow legacy Unicode', async () => {
+  const { spec } = await loadContract();
+  const validate = createValidator(spec);
+  const ref = name => ({ $ref: `#/components/schemas/${name}` });
+  for (const password of ['12345678', 'a '.repeat(36)]) {
+    assert.equal(validate(ref('UserRegistration'), { email: 'p1@example.test', password, full_name: 'p1', role: 'buyer' }).valid, true);
+    assert.equal(validate(ref('PasswordPatch'), { current_password: 'я'.repeat(50), new_password: password }).valid, true);
+  }
+  for (const password of ['1234567', 'a'.repeat(73), 'пароль123', 'abcdefgh\n', 'abcd\u007fefgh']) {
+    assert.equal(validate(ref('UserRegistration'), { email: 'p1@example.test', password, full_name: 'p1', role: 'buyer' }).valid, false, password);
+    assert.equal(validate(ref('PasswordPatch'), { current_password: 'p1', new_password: password }).valid, false, password);
+  }
+  assert.equal(validate(ref('Credentials'), { email: 'p1@example.test', password: 'я'.repeat(50) }).valid, true);
+});
+
+test('read compatibility preserves strict writes, snapshots and checkout results', async () => {
+  const { spec } = await loadContract();
+  const validate = createValidator(spec);
+  const valid = (name, value) => validate({ $ref: `#/components/schemas/${name}` }, value).valid;
+  const user = { ...spec.components.examples.Buyer.value, email: 'p1', full_name: '' };
+  assert.equal(valid('User', user), true);
+  assert.equal(valid('UserPatch', { email: 'p1' }), false);
+  assert.equal(valid('UserPatch', { full_name: '' }), false);
+  assert.equal(valid('Seller', { ...spec.components.examples.Seller.value, company_name: '' }), true);
+  assert.equal(valid('SellerPatch', { company_name: '' }), false);
+  const address = { ...spec.components.examples.Address.value, house: '' };
+  assert.equal(valid('Address', address), true);
+  const { id: addressId, ...addressInput } = address;
+  assert.equal(valid('AddressCreate', addressInput), false);
+  assert.equal(valid('OrderAddressSnapshot', address), false);
+  const strict = spec.components.examples.PendingPhoneOrder.value;
+  const legacy = spec.components.examples.LegacyPhoneOrder.value;
+  assert.equal(valid('OrderRead', strict), true);
+  assert.equal(valid('OrderRead', legacy), true);
+  assert.equal(valid('Order', legacy), false);
+  assert.equal(valid('LegacyOrder', strict), false);
+  assert.equal(valid('LegacyOrder', { ...legacy, seller_id: null, address: null }), true);
+  assert.equal(valid('OrderRead', { ...strict, checked_out_at: null, address }), true);
+  assert.equal(valid('OrderRead', { ...strict, checked_out_at: 'invalid' }), false);
+  assert.equal(valid('CheckoutResult', { orders: [strict] }), true);
+  assert.equal(valid('CheckoutResult', { orders: [legacy] }), false);
+  assert.equal(valid('PublicProduct', { ...spec.components.examples.Phone.value, category_ids: [] }), true);
+  assert.equal(valid('ProductCreate', { name: 'p1', price: '1.00', stock_quantity: 1, category_ids: [] }), false);
+});
+
+test('CategoryPatch, deleted cart items and review author projection are explicit', async () => {
+  const { spec } = await loadContract();
+  const validate = createValidator(spec);
+  const valid = (name, value) => validate({ $ref: `#/components/schemas/${name}` }, value).valid;
+  for (const patch of [{ parent_id: null }, { parent_id: 1 }, { description: null }, { name: 'c1' }]) {
+    assert.equal(valid('CategoryPatch', patch), true);
+  }
+  for (const patch of [{}, { name: null }, { parent_id: 0 }, { id: 1 }]) assert.equal(valid('CategoryPatch', patch), false);
+  const item = spec.components.examples.PhoneCartItem.value;
+  assert.equal(valid('CartItem', { ...item, deleted_at: '2026-11-10T12:00:00Z' }), true);
+  const { deleted_at, ...missing } = item;
+  assert.equal(valid('CartItem', missing), false);
+  assert.equal(valid('Review', { ...spec.components.examples.Review.value, author_name: '' }), false);
+  assert.equal(valid('ReviewEligibility', { can_review: false }), true);
+  assert.equal(valid('ReviewEligibility', { can_review: true, author_id: 1 }), false);
+  for (const [path, method] of [['/api/v2/users/me/cart/items', 'post'], ['/api/v2/users/me/cart/items/{product_id}', 'patch']]) {
+    const response = dereference(spec, spec.paths[path][method].responses['409']);
+    const examples = exampleValues(spec, response.content['application/problem+json']);
+    assert.ok(examples.some(([, value]) => value.code === 'insufficient_stock'));
   }
 });

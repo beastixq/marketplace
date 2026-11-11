@@ -74,7 +74,7 @@ export async function smoke({ contractPath = resolve(root, 'api/openapi.yaml') }
   const { spec, source } = await loadContract(contractPath);
   const origin = 'http://127.0.0.1:4010';
   await assertPortFree(4010); // Never reuse or kill someone else's server.
-  const artifacts = resolve(root, 'artifacts/weblab2');
+  const artifacts = resolve(root, 'artifacts/weblab3');
   await mkdir(artifacts, { recursive: true });
   const child = spawn(resolve(root, 'tools/openapi/node_modules/.bin/prism'), [
     'mock', contractPath, '--host', '127.0.0.1', '--port', '4010',
@@ -177,8 +177,20 @@ export async function smoke({ contractPath = resolve(root, 'api/openapi.yaml') }
     assert.equal(Object.hasOwn(phone, 'stock_quantity'), false);
     assert.equal(Object.hasOwn(phone, 'reserved_quantity'), false);
     await request('listProductPriceHistory', 200, 'reduction', { path: { product_id: phone.id }, query: page });
+    for (const bounds of [
+      { date_from: '2026-10-13T00:00:00Z' },
+      { date_to: '2026-10-14T00:00:00Z' },
+      { date_from: '2026-10-13T00:00:00Z', date_to: '2026-10-14T00:00:00Z' },
+    ]) {
+      await request('listProductPriceHistory', 200, 'reduction', {
+        path: { product_id: phone.id }, query: { ...page, ...bounds },
+      });
+    }
     const token = (await request('issueToken', 201, 'buyer', { requestExample: 'buyer' })).body;
     authorization = `Bearer ${token.access_token}`;
+    const eligibility = (await request('getProductReviewEligibility', 200, 'eligible', { path: { product_id: phone.id } })).body;
+    assert.equal(eligibility.can_review, true);
+    await request('getProductReviewEligibility', 200, 'ineligible', { path: { product_id: phone.id } });
     await request('createCartItem', 201, 'phone', { body: { product_id: phone.id, quantity: 1 } });
     const caseCatalog = (await request('listProducts', 200, 'checkoutCatalog', { query: { ...page, name: 'Чехол' } })).body;
     const caseProduct = (await request('getProduct', 200, 'case', { path: { product_id: caseCatalog.items.find(product => product.id === 202).id } })).body;
@@ -191,7 +203,7 @@ export async function smoke({ contractPath = resolve(root, 'api/openapi.yaml') }
     await request('listCurrentAddresses', 200, 'empty', { query: page });
     const address = (await request('createCurrentAddress', 201, 'defaultAddress', { requestExample: 'defaultAddress' })).body;
     await request('listCurrentAddresses', 200, 'own', { query: page });
-    const key = '"26f15be8-7b87-4539-912c-7ebf133fbf13"';
+    const key = '26f15be8-7b87-4539-912c-7ebf133fbf13';
     const checkoutOptions = { body: { cart_id: cart.id, address_id: address.id }, headers: { 'Idempotency-Key': key } };
     const orders = (await request('checkoutCart', 201, 'twoSellers', checkoutOptions)).body.orders;
     assert.deepEqual(orders.map(order => [order.id, order.seller_id, order.total_amount]), [[9001, 10, '3500.00'], [9002, 20, '900.00']]);
@@ -252,6 +264,10 @@ export async function smoke({ contractPath = resolve(root, 'api/openapi.yaml') }
     const patchOptions = { path: { product_id: 101 }, requestExample: 'priceAndCategories', headers: { 'If-Match': '"product-101-v0"' } };
     await request('patchProduct', 412, 'staleProduct', patchOptions);
     await request('createProductReview', 422, 'validation', { path: { product_id: 101 }, requestExample: 'deliveredPurchase' });
+    await request('createCartItem', 409, 'insufficientStock', { body: { product_id: 101, quantity: 2147483647 } });
+    await request('patchCartItem', 409, 'insufficientStock', { path: { product_id: 101 }, body: { quantity: 2147483647 } });
+    const legacy = (await request('getOrder', 200, 'legacy', { path: { order_id: 8001 } })).body;
+    assert.equal(legacy.checked_out_at, null);
     await request('patchProduct', 428, 'missingIfMatch', patchOptions);
     await runOrderTransitions(request, 9001, { buyer: authorization, seller: 'Bearer mock-only-seller' });
   } catch (error) {

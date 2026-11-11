@@ -190,7 +190,18 @@ export function checkCoverage(spec, markdown) {
 
 export async function loadContract(path = resolve(root, 'api/openapi.yaml')) {
   const source = await readFile(path, 'utf8');
+  checkExactIdMaximum(source);
   return { source, spec: YAML.parse(source) };
+}
+
+// Number rounds int64 boundaries. Read this scalar as BigInt before passing
+// the remaining JSON Schema to Ajv, whose numeric representation is Number.
+export function checkExactIdMaximum(source) {
+  const exact = YAML.parseDocument(source, { intAsBigInt: true })
+    .getIn(['components', 'schemas', 'Id', 'maximum']);
+  if (exact !== 9223372036854775807n) {
+    throw new Error('Id.maximum must be the exact integer 9223372036854775807');
+  }
 }
 
 async function main() {
@@ -198,7 +209,7 @@ async function main() {
   if (!['examples', 'coverage'].includes(mode)) throw new Error('Usage: node check-contract.mjs examples|coverage [--snapshot]');
   const { source, spec } = await loadContract();
   const result = mode === 'examples' ? checkExamples(spec) : checkCoverage(spec, await readFile(resolve(root, 'docs/openapi-spec.md'), 'utf8'));
-  const artifacts = resolve(root, 'artifacts/weblab2');
+  const artifacts = resolve(root, 'artifacts/weblab3');
   await mkdir(artifacts, { recursive: true });
   const report = { mode, checked_at: new Date().toISOString(), sha256: createHash('sha256').update(source).digest('hex'), ...result };
   await writeFile(resolve(artifacts, `${mode}.json`), `${JSON.stringify(report, null, 2)}\n`);

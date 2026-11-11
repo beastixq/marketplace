@@ -14,7 +14,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { root } from './check-contract.mjs';
 
 const { spec } = await loadContract();
-const page = { items: [{ id: 1, name: 'Электроника' }], page: 1, limit: 20, has_more: false };
+const page = { items: [{ id: 1, name: 'Электроника', parent_id: null, description: null }], page: 1, limit: 20, has_more: false };
 const reply = (body, status = 200, contentType = 'application/json') => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': contentType, 'cache-control': 'no-store', vary: 'Authorization' },
 });
@@ -47,6 +47,8 @@ test('full HTTP smoke keeps transition requests with inline and renamed response
   try {
     for (const shape of ['inline', 'renamed']) {
       const copy = structuredClone(spec);
+      // Preserve the exact source boundary when serializing a modified fixture.
+      copy.components.schemas.Id.maximum = 9223372036854775807n;
       const op = copy.paths['/api/v2/orders/{order_id}'].patch;
       const response = structuredClone(dereference(copy, op.responses['200']));
       if (shape === 'inline') op.responses['200'] = response;
@@ -61,7 +63,7 @@ test('full HTTP smoke keeps transition requests with inline and renamed response
         await smoke({contractPath: process.argv[1]}).catch(error => { console.error(error); process.exitCode=error.exitCode??1; });
       `, [filename]);
       assert.equal(result.code, 0, result.output);
-      const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab2/smoke.json'), 'utf8'));
+      const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab3/smoke.json'), 'utf8'));
       assert.equal(report.passed, true);
       assert.deepEqual(report.steps.filter(step => step.operationId === 'patchOrderStatus').map(step => step.response.status),
         ['shipped', 'delivered', 'cancelled'], shape);
@@ -83,7 +85,7 @@ test('interrupt during final log write cannot produce a successful report', { ti
     await smoke().catch(error => { console.error(error.message); process.exitCode=error.exitCode??1; });
   `);
   assert.equal(result.code, 130, result.output);
-  const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab2/smoke.json'), 'utf8'));
+  const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab3/smoke.json'), 'utf8'));
   assert.equal(report.passed, false);
   assert.match(report.error, /SIGINT/);
 });
@@ -134,7 +136,7 @@ test('interrupting smoke stops its own Prism and records an unsuccessful run', {
           socket.once('error', () => ok(false));
         });
         assert.equal(listening, false, 'own Prism must release the port');
-        const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab2/smoke.json'), 'utf8'));
+        const report = JSON.parse(await readFile(resolve(root, 'artifacts/weblab3/smoke.json'), 'utf8'));
         assert.equal(report.passed, false);
         assert.match(report.error, new RegExp(signal));
       } finally {
