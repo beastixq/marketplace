@@ -86,7 +86,7 @@ report-specific `DBCourseWork/AGENTS.md` remains separate.
 
 The existing `/api/v1/` route list is in [`docs/api-contracts.md`](api-contracts.md).
 The two student-selected WebLab#1 decisions are recorded in
-[`docs/ADR.md`](ADR.md): stock reservation at checkout and the draft order as
+[ADR catalog](adr/README.md): stock reservation at checkout and the draft order as
 the buyer's cart. There is no approved WebLab#2 OpenAPI YAML yet. The current
 web surface is an MPA; the WebLab#4 `/legacy` route and WebLab#8 SPA are future
 work, so their paths are not part of the runtime map above.

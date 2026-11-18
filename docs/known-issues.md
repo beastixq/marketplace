@@ -333,7 +333,7 @@ BPMN оформления показывает проверку наличия �
 Artifacts:
 - [Редактируемый источник BPMN](../diagrams/src/BPMN_Checkout.graphml).
 - [Текущий экспорт](../diagrams/out/BPMN_Checkout.png).
-- [ADR-1](ADR.md#adr-1-резервировать-товар-при-оформлении-заказа).
+- [ADR-1](adr/0001-reserve-stock-at-checkout.md).
 - [Жизненный цикл заказа](order-lifecycle.md).
 
 Expected:

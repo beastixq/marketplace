@@ -48,7 +48,7 @@
   service layer. The MPA is the legacy interface for WebLab#4. A separately
   deployed SPA and its generated browser API client belong to WebLab#8.
 - Current state has no approved WebLab OpenAPI YAML. The student selected two
-  WebLab#1 architectural decisions, recorded in `docs/ADR.md`. The existing API
+  WebLab#1 architectural decisions, recorded in [the ADR catalog](adr/README.md). The existing API
   inventory and PPO diagrams are inputs to WebLab#1/#2; verify them before
   treating them as accepted results. Treat unverified requirements and future
   designs as plans.
@@ -69,7 +69,7 @@ API or interservice specification, not a route inventory.
 | [PPO technical assignment](tz.md) and [project README](../README.md) | Historical PPO product context; reconcile with WebLabs before reuse. |
 | [Current API inventory](api-contracts.md) | Implemented JSON routes and conventions; not the approved OpenAPI 3.1 YAML required in WebLab#2. |
 | [Current architecture](architecture.md), [project map](project-map.md), [order lifecycle](order-lifecycle.md) | Verified PPO implementation context. |
-| [WebLab#1 ADRs](ADR.md) | Student-selected stock reservation and draft-cart decisions, with alternatives and consequences. |
+| [WebLab#1 ADRs](adr/README.md) | Student-selected stock reservation and draft-cart decisions, with alternatives and consequences. |
 
 The WebLab#1 review set in `README.md` includes the project brief, measurable
 target requirements, four scenarios with success/error criteria and links to
