@@ -116,9 +116,12 @@ test infrastructure, and CI automation, regardless of language.
 
 ## SQL Style
 
+The query-building conventions below apply to application repository code.
+For layer boundaries and the scope of migration and cleanup scripts, see
+[Dependency Rules](architecture.md#dependency-rules).
+
 - Use parameterized SQL only.
 - Do not concatenate SQL with user input.
-- Keep SQL and pgx code in repository.
 - Build queries with squirrel (`sq.StatementBuilder.PlaceholderFormat(sq.Dollar)`). Reach for raw `const sql = "..."` strings only when a query genuinely cannot be expressed through the builder (rare — CTEs and dialect-specific clauses are the typical exceptions). `Suffix(...)` is the idiomatic way to attach `RETURNING ...`, `ON CONFLICT ...`, and `FOR UPDATE` to a squirrel-built query.
 - Existence checks use `SELECT 1 ... LIMIT 1` and treat `pgx.ErrNoRows` as "absent". Do not use `SELECT EXISTS (...)` unless there is a concrete reason squirrel cannot express the underlying query.
 - Keep transactions explicit.
@@ -167,7 +170,10 @@ test infrastructure, and CI automation, regardless of language.
 
 - Update docs when changing contracts, architecture boundaries, setup steps, migrations, or test workflow.
 - Prefer short, actionable docs over exhaustive prose.
-- If docs and code conflict, trust current code and update docs.
+- Code establishes implemented behavior; agreed requirements and contracts
+  establish expected behavior. When they conflict, verify whether the code is
+  defective or the documentation is outdated. Do not redefine expected behavior
+  to match the implementation without agreement.
 
 ## Git Commits
 

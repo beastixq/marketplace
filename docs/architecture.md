@@ -34,6 +34,11 @@ The distinction is mandatory. The service layer uses repository behavior through
 
 ## Dependency Rules
 
+- Application SQL belongs in `internal/repository`. SQL in production service,
+  HTTP/API handlers, web controllers, or tech UI violates the Clean Architecture
+  boundaries. Migrations and standalone test cleanup scripts such as
+  `tests/e2e/cleanup.sql` are outside these application layers; this placement
+  rule and the repository's squirrel conventions do not apply to those scripts.
 - `internal/service` must not import `internal/repository`, `pgx`, `pgconn`, SQLSTATE values, or constraint names.
 - External `service_test` integration tests may wire real repository adapters and
   PostgreSQL. This exception applies only to test composition, not service code.

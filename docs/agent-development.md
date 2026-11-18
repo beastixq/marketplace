@@ -102,6 +102,10 @@ var _ service.ProductRepo = (*ProductRepository)(nil)
 
 ## Repository Layer
 
+These query-building rules apply to application repository code. For the SQL
+boundary and the scope of migration and cleanup scripts, see
+[Dependency Rules](architecture.md#dependency-rules).
+
 - Repository code should contain SQL, transactions, DB error translation, and DB-to-domain mapping.
 - Repository methods should use domain/value types from `internal/model` or small parameter structs.
 - Do not return DB rows or HTTP DTOs from repositories.
@@ -259,15 +263,7 @@ stacks alone do not prove safe concurrent tests on the same shared database.
 
 ## Git Commits
 
-- Write commit subjects and bodies in Russian. Keep technical names and paths
-  as identifiers, but do not use English subjects or message prose.
-- Describe completed changes in the past tense, not an infinitive or a plan:
-  `Разделены текущий PPO и будущие лабораторные`, not `Разделить текущий PPO`.
-- Keep messages concise and specific: state what changed and the relevant
-  boundary or limitation. Split unrelated areas into thematic commits; keep
-  editable diagram sources with their corresponding exports.
-- Agree the exact file set before committing. Do not silently include unrelated
-  staged/worktree changes. See [commit style](style-guide.md#git-commits).
+Before preparing a commit, read [Git Commits](style-guide.md#git-commits).
 
 ## Cost-Controlled Reads
 
