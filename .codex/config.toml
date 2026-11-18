@@ -1,9 +1,6 @@
 # Project Codex CLI defaults. AGENTS.md separates Testing coursework from
 # WebLabs context; these settings and specialist agents do not define completion.
 
-model = "gpt-5.6-sol"
-project_doc_max_bytes = 65536
-
 # Safer default for local coding.
 approval_policy = "on-request"
 sandbox_mode = "workspace-write"
@@ -36,11 +33,6 @@ enabled = true
 # Lets shell commands such as npm/pnpm/pip/curl reach the internet.
 # This is separate from Codex's web search tool.
 network_access = true
-
-[features]
-multi_agent = true
-hooks = true
-skill_mcp_dependency_install = true
 
 [agents]
 enabled = true

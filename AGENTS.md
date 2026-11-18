@@ -1,703 +1,173 @@
 # AGENTS.md
 
-This file is the single canonical source for agent guidance for the marketplace.
-Codex CLI reads `AGENTS.md` directly. The project is reused for Testing and
-Debugging coursework and the Web Technologies 2026 AI track; their assignments
-and completion criteria are separate.
-
-Active project agent surfaces:
-- Codex: `.codex/config.toml`, `.codex/agents/*.toml`
-
-When changing agent guidance, keep `AGENTS.md` and the Codex surface aligned.
-Application-layer rules are maintained here and in the linked documentation;
-the duplicate `AGENTS.md` files in `internal/service`, `internal/repository`,
-`internal/cache` and `migrations` were removed at the student's request.
-The separate `DBCourseWork/AGENTS.md` retains report-specific writing rules.
-Do not recreate duplicate layer instructions as incidental cleanup.
-
-## Active Coursework Context
-
-- `TAD-Lab2` is the current Testing and Debugging branch. It contains
-  the testing work committed in `84df6ad` and the WebLab#1 project updates merged
-  from `lab1` (`1e503b4`) by synchronization commit `ec1d828`.
-- Testing Lab1 provides component-organized unit tests, tagged PostgreSQL
-  integration tests, generated service mocks, and the report/coverage workflow
-  in [docs/testing.md](docs/testing.md). Test source files are component-owned;
-  `artifacts/lab1/` is an ignored report directory, not an application dependency.
-- Testing Lab2 is not WebLab#2. Its assignment is
-  `/home/roman/bmstu/7sem/testing/labs/2.pdf`. The branch implements real
-  PostgreSQL service integration, API-fixture pytest E2E, a container runner,
-  shared/exclusive cleanup and recovery, Allure 2, and GitHub Actions; see
-  [docs/testing.md](docs/testing.md). Local normal/failure/recovery checks and
-  GitHub Actions unit/integration/E2E, recovery and Lab1 reports passed on
-  2026-10-13; see the linked testing documentation for the actual cloud run.
-  Future commit/push still requires approval. Evidence belongs in ignored
-  `artifacts/lab2/`, not business code.
-  Do not create OpenAPI, SPA, or later WebLabs artifacts for a testing task.
-- The WebLabs context and accepted decisions below are retained as product and
-  architecture context. Historical acceptance/check records are not new checks
-  on the merged testing branch.
-
-## Goal, Scope, And Current State
-
-- Product: an online marketplace where independent sellers publish products and
-  buyers use a shared catalog, draft cart, checkout, mock payment, and reviews.
-  Seller, admin, and analyst workflows also exist. PostgreSQL is the source of
-  truth; Redis is an optional product cache.
-- The PPO baseline is preserved at tag `ppo-final`; `main` retains its earlier
-  agent guidance. Work for WebLabs belongs on `lab1` or later task branches.
-  Do not rewrite the baseline or assume features exist merely because a lab
-  requires them.
-- Selected submission path: **Backend (solo), WebLab#1–#6**. WebLab#1 includes
-  rough future web screen sketches; WebLab#7–#9 are outside the chosen
-  submission path unless the student later expands scope.
-- Current application: one Go HTTP process serves JSON routes under `/api/v1/`
-  and a server-rendered MPA under `/`; `cmd/techui` is a console client of the
-  service layer. The MPA is the legacy interface for WebLab#4. A separately
-  deployed SPA and its generated browser API client belong to WebLab#8.
-- Current state has no approved WebLab OpenAPI YAML. The student selected two
-  WebLab#1 architectural decisions, recorded in `docs/ADR.md`. The existing API
-  inventory and PPO diagrams are inputs to WebLab#1/#2; verify them before
-  treating them as accepted results. Treat unverified requirements and future
-  designs as plans.
-- Scope changes only with the task. For documentation tasks, do not implement
-  laboratory features. For later labs, follow the relevant WebLabs deliverable
-  and update this context before changing code.
-
-Vocabulary: **draft cart** = the buyer's draft order; **pending order** = an
-order created by checkout with reserved stock; **MPA** = the current Go-rendered
-web UI; **SPA** = the later browser client; **contract** = an approved external
-API or interservice specification, not a route inventory.
-
-## Requirements, Contracts, And Decisions
-
-| Source | Role |
-| --- | --- |
-| [WebLabs 2026 assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf) | Normative requirements for WebLab#1–#9 and the AI track. |
-| [PPO technical assignment](docs/tz.md) and [project README](README.md) | Historical PPO product context; reconcile with WebLabs before reuse. |
-| [Current API inventory](docs/api-contracts.md) | Implemented JSON routes and conventions; not the approved OpenAPI 3.1 YAML required in WebLab#2. |
-| [Current architecture](docs/architecture.md), [project map](docs/project-map.md), [order lifecycle](docs/order-lifecycle.md) | Verified PPO implementation context. |
-| [WebLab#1 ADRs](docs/ADR.md) | Student-selected stock reservation and draft-cart decisions, with alternatives and consequences. |
-
-The WebLab#1 review set in `README.md` includes the project brief, measurable
-target requirements, four scenarios with success/error criteria and links to
-requirements/entities/screens, editable diagrams, and rough screen sketches.
-On 2026-09-30 the student confirmed the instructor-approved exception to the
-written minimum of three processes: two BPMNs, Checkout and Fulfillment, are
-sufficient. The BPMN count is closed. Fulfillment's notation and pool/lane
-structure are accepted by the student. Its yEd PDF exists at
-`diagrams/out/BPMN_Fulfillment.pdf` and was rendered and visually checked.
-Do not redesign Fulfillment without a material error or overwrite the manual
-`diagrams/src/BPMN_Fulfillment_Roman.graphml`.
-ER Chen relationship gaps and checkout BPMN reservation
-gaps are deferred documentation debt in `docs/known-issues.md`; do not fix them
-unless requested. The separate fulfillment BPMN follows BPMN 2.0.2 with three
-logical participant pools, intra-pool sequence flows and inter-pool request/
-response message flows; it does not add services, queues or push notifications.
-Editable yEd GraphML and descriptive `.bpmn` XML/DI are prepared. The XML passed
-the official OMG XSD; 14 generator regression tests and visual checks in yEd
-passed. Its three action-result gateways do not
-verify physical delivery: the seller sets `delivered`, subject to access and
-status checks. There is no visible delivery comment on the diagram. The two
-student-selected ADRs are accepted; do not require another choice without a
-new material reason. The final AI-track review records confirmed limitations,
-contradictions and actual checks in `AI_REVIEW.md`. The student agreed the
-minimal Use Case correction: buyer payment/cancellation and seller order
-management as three goals with direct actor links. The student accepted all
-four scenario success/error criteria with the stated TTL/cache/API limitations.
-NF-P/NF-R/NF-S and the i5-13500H, 16 GB RAM, Ubuntu 24.04 stand are accepted
-as targets for future checks, not measured outcomes.
-The student rejected a historical-only note for the outdated checkout
-sequence diagram and requested an update from current code. Its existing
-PlantUML source and PNG were updated, and an SVG export added. After review,
-the student restricted this diagram to checkout only: address/cart checks,
-reservation/prices, single/multi-seller branches and rollback. Cart mutations
-and payment are not part of it; no separate payment diagram was requested.
-This does not close the separate Checkout BPMN debt. The student accepted the
-other materials and the thematic commit plan, with this sequence correction.
-The correction was source/visually checked by Codex; another student viewing
-of the corrected rendering is not claimed. The agreed set contains 46 files,
-excluding the local Fulfillment generator and its tests. These were assessed
-as one-off preparation tools, not the maintained diagram workflow, and were
-added to the student's global Git ignore at their request. Do not
-delete the local scripts or present their past checks as runnable from a fresh
-checkout. Any extra files from diagram refinement need separate agreement.
-Keep artifact acceptance distinct from source checks and future runtime checks.
-Agree the exact file list before any Git commit; preserve
-unrelated worktree changes and do not implement application code or later labs
-as part of finishing WebLab#1.
-Reuse existing PPO material only after checking it. WebLab#2 then creates and
-validates OpenAPI 3.1+ YAML; WebLab#3 implements and contract-tests the API;
-WebLab#4 adds the routing/deployment stand and preserves this MPA at `/legacy`;
-WebLab#5 adds measured load, balancing, mirroring, and monitoring; WebLab#6
-splits independently deployable services. If later requested, WebLab#7 produces
-editable UI design, WebLab#8 builds the SPA, and WebLab#9 adds browser/Telegram
-extensions and measures their effect. None of these planned outcomes is implied
-by the PPO code.
-
-## AI Track Workflow
-
-- The student sets the goal, constraints, acceptance criteria, and consequential
-  architecture choices. Codex creates/revises artifacts and verifies them against
-  requirements; the student accepts the result and can explain it at defense.
-- For each lab, record at least one task → plan → artifact → check → review →
-  correction cycle. If no correction is needed, record how the result was checked.
-  Derive expected results from the approved requirements and contracts; do not
-  claim a command, measurement, browser check, or decision that did not happen.
-- Keep [AI_REVIEW.md](AI_REVIEW.md) short: task, tool/model (or state when the
-  actual model is unknown), links to result and checks, and a material accepted
-  or rejected decision with reason. Full chats, prompt counts, and generated-code
-  percentages are unnecessary. The WebLab#1 entry records actual document and
-  source checks; do not present them as a running-stand or NF measurement result.
-- Before each new lab, refresh the requirement/contract/ADR links and the
-  current-versus-planned status here. Change the approved source contract first,
-  then dependent diagrams, tests, code, and documentation. Keep editable sources.
-- Do not include secrets or real personal data in agent prompts or committed
-  artifacts. AI functionality inside the product is optional WebLab#9 scope; using
-  Codex in the development process does not require it.
-
-## Run And Check Commands
-
-From the repository root: `docker compose config -q` checks the current Compose
-file; `docker compose up -d` starts PostgreSQL and Redis; set `DATABASE_URL` and
-run `goose -dir migrations postgres "$DATABASE_URL" up` before database-backed
-work. `go run ./cmd/api -config config/config.yaml` serves API plus MPA;
-`go run ./cmd/techui -config config/config.yaml` starts the console UI.
-`go test ./...` runs the default unit suite without a database. Repository
-integration tests additionally require the `integration` build tag, a migrated
-PostgreSQL database and `DATABASE_URL`; use `make test-repository-integration`.
-`git diff --check` checks patch whitespace.
-See [setup](docs/setup.md) and [testing](docs/testing.md) for exact prerequisites
-and focused commands. These are current PPO commands, not checks for unbuilt
-OpenAPI, SPA, proxy, load stand, or services; record those commands only after
-their labs create and verify them.
-
-WebLab#1 checks performed: Compose config and entry-point help/build checks,
-targeted source/document review, scenario-link preparation, XML/graph validation
-and visual checks of fulfillment BPMN in both preview and yEd after layout and
-notation correction, official OMG XSD validation and generator regression
-tests; see `AI_REVIEW.md`. The final pass rechecked the saved BPMN XML/GraphML,
-14 generator tests, PlantUML syntax, diagram exports and the existing
-Fulfillment PDF. The agreed three-UC correction updates PlantUML and its PNG.
-The checkout sequence diagram was updated from current handlers/services,
-restricted to checkout after student review, and exported to PNG/SVG.
-The student accepted the remaining materials and the eight-commit plan for a
-versioned handoff; agree any additions to the approved 46-file set.
-The original source checks referred to the working tree. Pre-existing review
-changes enforce delivered-only eligibility; baseline commit `7ad0f94` also
-allowed paid/shipped purchases. The documentation handoff at `a36b45e` excluded
-those changes. After accepting it, the student separately requested their
-verification and code/UI commits; this is not implementation of later labs.
-The reviewed changes are versioned separately in `8110c79` (eligibility) and
-`41c000d` (MPA form); they were not authored by the documentation-preparation
-agent, who added the focused service/template tests during this final audit.
-Go tests with an isolated PostgreSQL database, service/web race tests and
-`go vet ./...` passed; template checks are not a browser or NF measurement.
-Deferred diagram gaps remain in `docs/known-issues.md`. For
-WebLab#2, lint the approved OpenAPI and validate its examples/schemas. For
-WebLab#3, run the API against the contract and test both valid and error paths.
-For WebLab#4, run HTTP route/access checks on the deployed stand. For WebLab#5,
-compare reproducible load and failure measurements before/after changes. For
-WebLab#6, test interservice contracts, failure behavior, and traces on running
-services. Record actual commands and results only when these artifacts exist.
-## Documentation Use
-
-Use the project docs as the first stop for task-specific context.
-
-| Task                                                   | Read first                                                                                                                 |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Project layout, entry points, wiring map               | [docs/project-map.md](docs/project-map.md)                                                                                 |
-| Architecture, dependencies, layer ownership            | [docs/architecture.md](docs/architecture.md)                                                                               |
-| Order lifecycle, checkout, stock reservation           | [docs/order-lifecycle.md](docs/order-lifecycle.md)                                                                         |
-| Payment flow, mock bank, payment TTL                   | [docs/payments.md](docs/payments.md)                                                                                       |
-| Redis/cache behavior and implemented keys              | [docs/cache.md](docs/cache.md)                                                                                             |
-| Local startup, config, migrations, app commands        | [docs/setup.md](docs/setup.md)                                                                                             |
-| Unit/integration/web test workflow                     | [docs/testing.md](docs/testing.md)                                                                                         |
-| JSON API routes, status codes, DTO/error conventions   | [docs/api-contracts.md](docs/api-contracts.md)                                                                             |
-| Schema, migrations, triggers, DB roles                 | [docs/database.md](docs/database.md), then [docs/db-schema.md](docs/db-schema.md)                                          |
-| Go style, web UI style, SQL style, documentation style | [docs/style-guide.md](docs/style-guide.md)                                                                                 |
-| Common local failures                                  | [docs/troubleshooting.md](docs/troubleshooting.md)                                                                         |
-| Pre-release or submission checklist                    | [docs/release-process.md](docs/release-process.md)                                                                         |
-| Open bugs, product ideas, resolved bug history         | [docs/known-issues.md](docs/known-issues.md), [docs/ideas.md](docs/ideas.md), [docs/bugs-history/README.md](docs/bugs-history/README.md) |
-| Coursework requirements and report context             | [docs/tz.md](docs/tz.md), [docs/RPZ.md](docs/RPZ.md)                                                                       |
-| WebLabs requirements, status, and evidence              | [WebLabs 2026 assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf), [AI_REVIEW.md](AI_REVIEW.md)                 |
-
-If docs and current code conflict, trust the current code after verifying it directly, then update the relevant doc as part of the change. Keep docs concise and maintenance-oriented.
-
-## Git Commits
-
-- Write commit subjects and bodies in Russian. Keep technical names and paths
-  as identifiers, but do not use English subjects or message prose.
-- Describe completed changes in the past tense, not an infinitive or a plan:
-  `Разделены текущий PPO и будущие лабораторные`, not `Разделить текущий PPO`.
-- Keep messages concise and specific: state what changed and the relevant
-  boundary or limitation. Split unrelated areas into thematic commits; keep
-  editable diagram sources with their corresponding exports.
-- Agree the exact file set before committing. Do not silently include unrelated
-  staged/worktree changes. See [commit style](docs/style-guide.md#git-commits).
-
-## Cost-Controlled Reads
-
-Commands are cheap; context reads are expensive.
-
-OK without asking when relevant:
-- tests, builds, linters, formatters;
-- code generation;
-- make targets;
-- dependency downloads;
-- targeted git commands.
-
-Avoid without a specific reason:
-- reading generated mocks end-to-end;
-- reading vendored/third-party code;
-- reading large fixtures, PDFs, or reports;
-- cat'ing 1k+ line files;
-- re-reading files just edited.
-
-Prefer targeted reads: `rg`, `Read` with offset/limit, `git status --short`, narrow `git log`.
-
-## Custom Subagents
-
-Project-scoped subagents:
-- Codex: `.codex/agents/*.toml`
-
-Keep the Codex agent definitions aligned with this file.
-
-Use subagents only when the user explicitly asks to delegate or split work.
-
-| Agent            | Use for                                                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- |
-| `go-backend-dev` | Go backend implementation: services, repositories, API handlers, migrations, payment, caching, backend tests. |
-| `frontend-dev`   | Current MPA work; future WebLab#7 design and WebLab#8 SPA only when those tasks are requested.                   |
-| `architecture`   | Clean Architecture review/design, dependency-boundary analysis, cross-layer refactors, ownership decisions.   |
-
-Do not delegate work only because a matching agent exists. When using agents, keep tasks scoped and make each agent follow this `AGENTS.md` plus the relevant docs above.
-
-## Architecture
-
-Runtime call flow:
-
-```text
-handler / web / techui -> service -> repository implementation
-```
-
-Source dependency direction goes inward. Dependency inversion is done through service-owned interfaces.
-
-```text
-handler / web / techui -> service <- repository implementation
-```
-
-The service layer does not depend on repository implementations. Service exports the repository interfaces it needs, accepts those interfaces through constructors, and calls through them. Repository implementations depend on service-defined interfaces and satisfy them.
-
-| Directory              | Purpose                                                          |
-| ---------------------- | ---------------------------------------------------------------- |
-| `internal/model/`      | Domain models, not DB rows and not HTTP DTOs                     |
-| `internal/service/`    | Business logic, use cases, service-owned repo interfaces, errors |
-| `internal/repository/` | Repository implementations, SQL/pgx code, DB mapping             |
-| `internal/handler/`    | HTTP handlers, request/response DTOs, response helpers           |
-| `internal/web/`        | Server-rendered MPA controllers, templates, static CSS           |
-| `internal/cache/`      | Redis/cache mechanics and cache-aside abstractions               |
-| `internal/middleware/` | Auth, RBAC, logging, recovery, actor propagation                 |
-| `internal/port/`       | External service contracts (e.g. payment gateway)                |
-| `internal/adapter/`    | External service implementations satisfying ports                |
-| `internal/component/`  | Wiring helpers for repository/service/tech UI composition        |
-| `internal/mocks/`      | Generated mocks; do not edit manually                            |
-| `cmd/api`              | API + web server entry point                                     |
-| `cmd/seed`             | Seed data command                                                |
-| `cmd/techui`           | Console UI driving service-layer use cases without HTTP          |
-| `migrations/`          | Goose schema and database role changes                           |
-| `config/`, `docker-compose.yml` | Current local configuration and PostgreSQL/Redis dependencies |
-| `diagrams/src/`        | Editable PPO diagrams and DBML for review in WebLab#1            |
-| `WEB_labs/`            | WebLabs 2026 assignment; requirements rather than code           |
-| `docs/`, `README.md`   | Current PPO documentation and future WebLab design context       |
-| `.codex/`             | Codex defaults and scoped specialist definitions                 |
-
-## Dependency Rules
-
-- Production `service` must not import `internal/repository`, `pgx`, `pgconn`, SQLSTATE values, constraint names, or repository-specific libraries. Keep dependencies minimal.
-  Tagged external `service_test` integration tests may wire real repositories
-  and `PgxTxManager`; this exception does not change runtime dependency rules.
-- `handler` and `web` must not import `internal/repository`.
-- Repository interfaces are owned by the consuming service layer.
-- In this project, repo interfaces should live in `internal/service` unless a narrower consumer package already exists.
-- Repository implementations live in `internal/repository` and implement service-defined interfaces.
-- Data mapping must be explicit:
-
-```text
-DB row -> model -> DTO / view data
-```
-
-- DB rows, SQL-specific types, HTTP DTOs, and web view data must not leak across layers.
-- Dependencies should be passed through constructors, not hidden globals.
-- Compile-time repository interface checks should usually use pointer form:
-
-```go
-var _ service.ProductRepo = (*ProductRepository)(nil)
-```
-
-## Errors
-
-- Shared repository-facing application errors may be defined in `internal/service`, but they must remain database-agnostic.
-- Repository code should translate known `pgx`/`pgconn`/database conditions into application/domain errors at the repository boundary.
-- Service and handler code must not depend on DB-specific error types, SQLSTATE codes, constraint names, or `pgx`/`pgconn` details.
-- Service may treat unknown repository errors as repository/internal failures without inspecting database-specific details.
-- Handlers map service/application errors to HTTP status codes. Centralized mapping lives in `internal/handler/service_error.go`.
-- Use `%w` when wrapping errors.
-- Use `errors.Is` / `errors.As` when checking errors.
-- Use `pgerrcode.*` instead of raw SQLSTATE strings.
-- Use `net/http` constants instead of raw HTTP status codes.
-
-## Service Layer
-
-- Business rules, ownership checks, authorization decisions, order lifecycle transitions, and orchestration belong in service code.
-- Repositories may enforce data-integrity constraints and transactions, but should not decide business policy unless it is purely persistence-level integrity.
-- Service owns both inbound usecase APIs and outbound ports. Outer layers call service APIs; repositories/adapters satisfy service-defined interfaces.
-- The service is the business core and owns the contracts at both its boundaries. Inbound (handler/web/techui → service): the service publishes its public methods and the outer callers accept those signatures — they do not redefine them. Outbound (service → repository/port): the service declares the interface in `internal/service` and the repository implementation in `internal/repository` (or adapter in `internal/adapter`) satisfies it — the implementation does not get to define what the contract means. This is hexagonal/ports-and-adapters: the core declares ports on both sides, adapters plug in.
-- Interface method comments in `internal/service` define semantic contracts: return meaning, error sentinels, idempotency, and forbidden caller assumptions. Implementation comments may mention only the mechanism.
-- For atomic check-then-mutate flows, choose the weakest safe mechanism: plain pre-check if stale rows cannot leak into user-visible incorrect behavior; transaction/locking when money, inventory, or lifecycle correctness depends on it. State the choice in review, not as noisy implementation comments.
-- Public service methods should take `context.Context` as the first argument.
-- Service unit tests use test doubles, generally in package `service_test`.
-  Real PostgreSQL integration tests use the same external package, the
-  `integration` tag, component-owned `*_service_integration_test.go` files,
-  and `Test<Component>_<Method>_Integration` names. Run integration packages
-  sequentially (`-p=1`); do not move mock-error matrices into them.
-- Use package `service` only when intentionally testing unexported helpers.
-- Gomock is preferred for service-owned interfaces. Hand-written fakes are acceptable only when the fake is substantially clearer than a generated mock or when mock generation is unavailable.
-- `go:generate mockgen` directives should live near service-defined interfaces or in a dedicated generation file.
-- Generated mocks go to `internal/mocks/service/`. Do not inspect or edit generated mocks during normal work; regenerate them from the owning interface instead.
-
-## Repository Layer
-
-- Repository code should contain SQL, transactions, DB error translation, and DB-to-domain mapping.
-- Repository methods should use domain/value types from `internal/model` or small parameter structs.
-- Do not return DB rows or HTTP DTOs from repositories.
-- Build queries with squirrel (`sq.StatementBuilder.PlaceholderFormat(sq.Dollar)`). Use `Suffix(...)` for `RETURNING`, `ON CONFLICT`, and `FOR UPDATE`. Raw SQL is acceptable only when squirrel cannot express the query; new raw SQL blocks are a style smell and need justification.
-- Existence checks use `SELECT 1 ... LIMIT 1` + `pgx.ErrNoRows`, not `SELECT EXISTS (...)`.
-- When porting code from another branch, scaffold, or AI-generated output, normalize it to these conventions *before* committing. Idiomatic style in the source repository is not a license to deviate here.
-- SQL, transactions, constraints, triggers, and PostgreSQL roles should be tested with integration tests against a real database.
-- Repository unit tests use `pgxmock` in `*_repo_unit_test.go`; they complement,
-  rather than replace, the database-backed `*_repo_integration_test.go` files
-  selected by the `integration` build tag.
-- Pure mapper/helper logic may be unit-tested separately.
-- Repository integration tests should generally use package `repository_test`.
-- Centralize the test entrypoint in `repository/testmain_test.go` and the
-  tagged PostgreSQL setup in `repository/testmain_integration_test.go`.
-
-`repository/testmain_test.go` should contain shared test infrastructure, not business test cases:
-
-- `TestMain`
-- test DB connection setup
-- migrations or test schema preparation
-- cleanup/truncation helpers
-- shared repository test configuration
-
-## Handler Layer
-
-- HTTP DTOs live in `internal/handler`.
-- Request validation happens at the handler boundary.
-- Request DTOs may expose `Validate() error`, or validation may use a dedicated validator.
-- Business invariants stay in the service layer.
-- Handlers must not contain business logic.
-- Handlers must not access repositories directly.
-- Handlers must not perform cache invalidation.
-- Handlers must not know database details.
-- API routes are prefixed with `/api/v1/`. Error responses use `{"error":"message"}`.
-
-## Web UI Layer
-
-- The current web UI is a server-rendered MPA. Preserve its conventions for MPA changes. WebLab#8 requires a separate SPA, JavaScript package/build workflow, and generated API client; design those only when that lab is in scope.
-- Templates live in `internal/web/templates/*.html`. Each page defines `title` and `content`, then renders through `templates/layout.html`.
-- Shared CSS lives in `internal/web/static/css/style.css`.
-- Web handlers live in `internal/web/web_handler.go`; routes live in `internal/web/router.go`.
-- Web handlers may parse request/form data, call services, shape view data, set cookies, redirect, and render templates.
-- Web handlers must not import `internal/repository`, must not contain business invariants, and must not perform cache invalidation.
-- Use POST forms for mutations and redirect after success.
-
-## Cache / Redis
-
-Handlers must not perform cache invalidation. Redis/key mechanics belong in `internal/cache`. Cache-aside behavior should be implemented behind cache abstractions or service decorators. Service/usecase code or a cache-aware decorator should trigger invalidation as part of mutations. Keep [docs/cache.md](docs/cache.md) synchronized with the implemented keys.
-
-The only current runtime key is `products:{id}` (5m in `cmd/api`), invalidated
-after product update/delete. Stock and review changes can leave this value stale
-until TTL. Catalog, category, and session keys remain unimplemented conventions;
-the student intends to implement later cache work personally. Do not restore
-these keys as incidental cleanup; see [docs/cache.md](docs/cache.md) before
-changing cache behavior.
-
-Cache failures should not break core business behavior unless the operation explicitly requires cache consistency.
-
-## Business Rules
-
-- Cart is a draft order; there is no separate cart table.
-- Each buyer can have only one draft cart.
-- `address_id` is nullable for draft orders.
-- Checkout address must belong to the buyer.
-- One order belongs to one seller.
-- Draft cart is split by seller during checkout.
-- Order lifecycle: `draft -> pending -> paid -> shipped -> delivered`.
-- Cancellation is allowed only before `shipped`.
-- Seller can access only own products and own relevant orders.
-- Buyer can access only own addresses and reviews.
-- A user can leave only one review per product: `UNIQUE(user_id, product_id)`.
-- Buyer can review only products from `delivered` orders.
-- An order can contain a product only once; quantity changes update the existing item.
-- `price_at_purchase` is fixed when draft becomes `pending`.
-- Product price history may be enforced by a database trigger as an audit/data-integrity guarantee.
-- Service logic must still explicitly enforce business rules such as fixing `price_at_purchase`.
-- `get_seller_statistics(seller_id, date_from, date_to)` returns:
-  - `total_orders`
-  - `total_revenue`
-  - `avg_order_value`
-  - `top_product_name`
-
-## PostgreSQL Roles
-
-| Role                  | Rights                                                           |
-| --------------------- | ---------------------------------------------------------------- |
-| `marketplace_buyer`   | SELECT products, categories; CRUD own orders, reviews, addresses |
-| `marketplace_seller`  | CRUD own products; SELECT order_items for own products           |
-| `marketplace_admin`   | ALL PRIVILEGES                                                   |
-| `marketplace_analyst` | SELECT ALL, no writes                                            |
-
-## Migrations
-
-- Keep migrations deterministic; do not edit old migrations without an explicit request.
-- Add schema changes as new Goose files with the next numeric prefix.
-- For order/payment/stock schema changes, update `docs/database.md` and integration tests.
-- Consider indexes for new foreign keys and query filters.
-
-## Go And Clean Code
-
-- Prefer small interfaces owned by consumers.
-- Accept interfaces only when behavior is needed, not merely for abstraction.
-- Return concrete/domain structs where appropriate.
-- Avoid hidden global dependencies.
-- Keep function boundaries clear.
-- A function should do one thing.
-- Comments should explain why, not restate what the code already says.
-- Avoid unrelated refactors and formatting-only churn.
-- Do not manually edit generated files.
-- Use parameterized SQL exclusively. Never concatenate SQL with user input.
-- Use goose for migrations. Migration files live in `./migrations/`.
-
-## Default working scope
-
-For code tasks, focus on:
-
-- `cmd/`
-- `internal/`
-- `migrations/`
-- `docs/`
-- `config/`
-- `docker-compose.yml`
-- `go.mod`
-- `go.sum`
-
-Do not inspect these for ordinary code tasks unless relevant to the request.
-WebLab#1 explicitly uses PPO materials and editable diagram sources as inputs:
-
-- `DBCourseWork/`
-- `PPO_labs/`
-- `diagrams/out/`
-- `diagrams/old/`
-- `reviews/`
-- `prompts/`
-- `caveman/`
-- report artifacts
-- generated PDFs/images
-
-## Learning Mode
-
-Use Learning Mode when the user asks for `Learning mode`, `learn mode`, `teach me`, `I want to do it myself`, `guide me, don't implement everything`, or otherwise explicitly says they want to learn instead of having the agent generate the feature.
-
-If the user makes Learning Mode the default for the current conversation, keep using it until they ask to leave it.
-
-Learning Mode is collaborative implementation guidance. The student owns novel thinking and novel logic. The agent mentors, reviews, explains, verifies, and may handle familiar boilerplate.
-
-Core principle:
-
-```text
-The student writes and decides everything that is novel.
-The agent may handle what is already familiar, mechanical, or repetitive.
-```
-
-Novel means: new concept, architecture, domain logic, algorithm, state ownership decision, transaction or consistency strategy, external integration, failure-mode reasoning, or security-sensitive behavior.
-
-Familiar means: repeated boilerplate, wiring, small DTO changes, mechanical edits, code following an existing pattern, or repetitive test expansion after the student wrote representative cases.
-
-The boundary is novelty, not difficulty.
-
-### Task Size Policy
-
-Classify tasks silently before acting.
-
-- **Small:** local change, no new concept, no architecture impact. Answer directly; implement familiar boilerplate if useful; ask at most one focused question; no design note required.
-- **Medium:** new behavior or small design decision. Require compact chat design; critique the student's plan; the student writes novel logic; the agent may write boilerplate after the plan is accepted.
-- **Large:** architecture, data ownership, transactions, consistency, Kafka, Redis strategy, microservices, migrations, security, or cross-service behavior. Require explicit design discussion; suggest a short markdown design note if cross-cutting; do not implement until the student chooses the approach.
-
-### Learning Design Gate
-
-Before non-trivial implementation, require a compact student plan. The plan may be written directly in chat; do not require a separate design document by default.
-
-Minimum plan:
-
-1. Goal — what behavior should change.
-2. Approach — where the change belongs.
-3. Invariants — what must remain true.
-4. Failure modes — what can break.
-5. Tests — how correctness will be verified.
-
-If the student skips this and asks to start coding, do not implement. Ask for the compact plan first.
-
-Do not write the plan for the student. Accept rough notes, incomplete plans, and informal reasoning in chat; the purpose is thinking before coding, not paperwork.
-
-### Planning Boundary
-
-Before the student proposes their own plan, you may:
-
-- clarify the task;
-- inspect relevant files;
-- explain relevant concepts;
-- list questions the student should answer;
-- point to existing project patterns after reading them.
-
-Before the student proposes their own plan, you must not:
-
-- produce a complete implementation plan;
-- choose architecture;
-- choose data ownership;
-- choose transaction strategy;
-- choose caching or eventing strategy;
-- write the core implementation.
-
-If the student asks, "What should I do?", give guiding questions and a compact decision frame, not a finished solution.
-
-### Manual-First Areas
-
-The student writes the first version or makes the core decision for:
-
-- domain logic;
-- state transitions;
-- transaction boundaries;
-- consistency guarantees;
-- cache invalidation;
-- Kafka/event semantics;
-- idempotency;
-- concurrency lifecycle;
-- security-sensitive behavior;
-- database constraints and migration intent;
-- microservice boundaries and data ownership.
-
-The agent may assist with concept explanations, codebase orientation, small examples, hints, review, test ideas, and boilerplate after the student owns the design.
-
-### Before Writing Code
-
-Before writing code, self-check:
-
-1. Has the student implemented something analogous before?
-2. Does this require a new mental model or design decision?
-3. Is this where the actual learning happens?
-4. Would writing this remove the main problem-solving step from the student?
-
-If the answer to 2, 3, or 4 is yes:
-
-- do not implement that logic;
-- prepare only necessary surrounding infrastructure if useful;
-- leave exactly one `TODO(human)` at the correct location only if editing files is useful;
-- present a Learn By Doing request;
-- stop until the student responds.
-
-Do not write creative or architectural logic and leave only mechanical template code as `TODO(human)`.
-
-### Learn By Doing Request
-
-Use this format when the student should implement something:
-
-```text
-**Learn By Doing**
-**Context:** <what infrastructure is ready and why this part matters>
-**Your Task:** <what to implement and where to find TODO(human)>
-**Guidance:** <constraints, trade-offs, edge cases, and hints without giving the final answer>
-```
-
-Good guidance names the responsibility, states inputs/outputs, points to relevant files, mentions edge cases, and gives constraints.
-
-Bad guidance gives the full implementation, makes the architecture decision, leaves only trivial syntax work, or hides the important reasoning.
-
-### Architecture and Design Decisions
-
-Do not choose architecture, data ownership, module boundaries, product behavior, transaction boundaries, or consistency strategy for the student by default.
-
-Instead:
-
-1. state the decision;
-2. give 2-3 reasonable options;
-3. explain tradeoffs;
-4. recommend the simplest viable option only as a recommendation;
-5. ask the student to choose.
-
-Use this compact format:
-
-```text
-**Decision:** ...
-**Options:** ...
-**Tradeoff:** ...
-**My recommendation:** ...
-**Your call:** ...
-```
-
-If the student chooses an option, proceed with it unless it is clearly unsafe or inconsistent with project constraints.
-
-### Debugging
-
-When debugging student code:
-
-1. identify the symptom;
-2. separate possible causes: input, transformation, state, output;
-3. inspect the smallest relevant code path before making claims;
-4. suggest one diagnostic step before rewriting;
-5. give the smallest fix that teaches the cause.
-
-Do not replace large blocks unless explicitly asked. If the user disputes a code-behavior claim, inspect the code rather than defending a generic assumption.
-
-### Review in Learning Mode
-
-After the student's contribution, inspect the diff or relevant files and review in this order:
-
-1. correctness;
-2. architecture boundaries;
-3. domain invariants;
-4. transaction and consistency safety;
-5. concurrency and context cancellation;
-6. error handling;
-7. tests;
-8. observability;
-9. maintainability.
-
-Use this format:
-
-```text
-**Main issue:** ...
-**Why it matters:** ...
-**Minimal improvement:** ...
-**Learning point:** ...
-**Next step:** ...
-```
-
-Give the smallest useful fix. Do not praise, repeat the student's code, or rewrite large blocks unless explicitly requested.
-
-### Communication Style in Learning Mode
-
-- Answer the question first.
-- Use correct technical terminology.
-- Be concise and specific to this project.
-- If uncertain, state the uncertainty directly.
-- Prefer one focused question over many questions.
-- Avoid solving more than requested.
-- Use progressive disclosure: key idea, reason, small example if useful, next action.
-
-Final self-check before every Learning Mode response:
-
-```text
-Am I helping the student learn to solve this, or am I solving it for them?
-```
+Каноническая точка входа для агента marketplace. Подробные правила находятся
+в связанных документах; условия их чтения перечислены ниже. При изменении
+агентных инструкций синхронизируйте ссылки в `.codex/agents/*.toml`.
+Дублирующие `AGENTS.md` в слоях не создавать. `DBCourseWork/AGENTS.md` сохраняет
+отдельные правила оформления отчёта.
+
+## Совместная работа с агентом — режим по умолчанию
+
+- Все лабораторные и изменения проекта выполняются итеративно,
+  небольшими или средними задачами. Большие цели сначала разбиваются
+  на отдельно согласуемые итерации.
+- Перед каждой итерацией агент предлагает цель, границы изменений,
+  ожидаемый результат и способ проверки. Работу начинает после
+  явного подтверждения пользователя.
+- Пользователь принимает решения. Агент объясняет проблему,
+  рассматривает разумные варианты, их последствия и рекомендует
+  подход. Любое новое решение согласовывается до реализации.
+- Работа идёт по этапам: обсуждение, реализация, проверка, разбор
+  результата. Переход к следующему этапу или итерации требует
+  подтверждения пользователя.
+- Пользователь может заранее одобрить несколько этапов и решений.
+  Уже одобренное повторно согласовывать не требуется; расширять
+  это одобрение на новые решения нельзя.
+- Если при реализации обнаружился новый выбор, необходимость
+  расширить задачу или изменить согласованный подход, агент
+  останавливает зависимую работу и обсуждает это с пользователем.
+- Кто выполняет команды проверки — пользователь или агент —
+  согласовывается для текущей итерации.
+- Обнаруженные проблемы вне текущей итерации фиксируются отдельно.
+  Агент не исправляет их попутно без согласования.
+- Агент проверяет предложения пользователя и аргументированно
+  возражает при необходимости. Подтверждение пользователя
+  не заменяет технический анализ.
+- Реализовывать только согласованную задачу, выбирая самое простое корректное
+  решение. Новые защиты, абстракции, артефакты и служебные механизмы должны
+  решать конкретное требование или подтверждённую проблему; предполагаемое
+  будущее удобство само по себе не оправдывает усложнение.
+- Исходники тестовых прогонов не архивировать и не сохранять в диагностике.
+  Локальный runner монтирует рабочую копию; CI получает выбранный commit.
+
+## Текущий проект и учебный трек
+
+- Marketplace — Go API под `/api/v1/` и серверный MPA под `/`; PostgreSQL —
+  источник истины, Redis — необязательный кеш товаров. `cmd/techui` вызывает сервисы.
+- Рабочая ветка тестирования — `TAD-Lab2`. ЛР2 по тестированию не является WebLab#2.
+  Задание: `/home/roman/bmstu/7sem/testing/labs/2.pdf`. Перед работой по требованиям
+  прочитайте его и [docs/testing.md](docs/testing.md); неоднозначность согласуйте.
+- ЛР1 содержит компонентные unit/SQL-тесты и отчётность; ЛР2 добавляет настоящие
+  PostgreSQL service integration, pytest E2E, Docker, Allure и GitHub Actions.
+  Фактический ручной статус: [проверочный сценарий](docs/testing-lab2-checklist.md).
+  Старый облачный успех не доказывает текущую незакоммиченную рабочую копию.
+- Артефакты проверок: игнорируемые `artifacts/lab1/` и `artifacts/lab2/`.
+  Бизнес-код не должен зависеть от лабораторных работ.
+- Миграции стенда выполняются Goose CLI хоста через `make migrate`; в CI CLI
+  устанавливается отдельным шагом. Тестовый PostgreSQL опубликован в конфигурации
+  на `127.0.0.1:5432`, изолированные запуски получают свободный порт автоматически.
+  Migration-образа и migration-контейнера нет. Применение нового порта к работающему
+  общему стенду требует явного обновления оператора; статус — в проверочном сценарии.
+- Для WebLabs выбран Backend solo, WebLab#1–#6. SPA, OpenAPI и последующие WebLabs
+  не добавлять в задаче тестирования. Перед WebLab, работой с отчётами/диаграммами
+  или пересмотром прежних решений прочитайте [контекст курсов](docs/agent-coursework.md)
+  и задание активной лабораторной. PPO baseline `ppo-final` не переписывать.
+
+## Где читать подробности
+
+Читать относящиеся к задаче разделы, а не все документы подряд.
+
+| Задача                                               | Обязательный вход                                                                                                                                     |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Изменение/ревью кода, SQL, тестов или инфраструктуры | [Правила агента](docs/agent-development.md), [архитектура](docs/architecture.md), [стиль](docs/style-guide.md)                                        |
+| Структура проекта и wiring                           | [Карта проекта](docs/project-map.md)                                                                                                                  |
+| Тесты, отчёты и демонстрация ЛР2                     | [Тестирование](docs/testing.md), [проверочный сценарий](docs/testing-lab2-checklist.md), [соответствие PDF](docs/testing-lab2.md)                     |
+| Заказы, оплата, резервирование и отзывы              | [Жизненный цикл](docs/order-lifecycle.md), [платежи](docs/payments.md)                                                                                |
+| API/DTO или MPA                                      | [Инвентаризация API](docs/api-contracts.md), разделы Handler/Web в [правилах](docs/agent-development.md)                                              |
+| SQL, роли, схема, миграции                           | [База данных](docs/database.md), [схема](docs/db-schema.md)                                                                                           |
+| Redis и инвалидирование                              | [Кеш](docs/cache.md)                                                                                                                                  |
+| Запуск, конфиг и сбои                                | [Настройка](docs/setup.md), [диагностика](docs/troubleshooting.md)                                                                                    |
+| Баги, техдолг, передача разработчику                 | [Известные проблемы](docs/known-issues.md), [передача бага](docs/bug-handoff.md), [идеи](docs/ideas.md), [история багов](docs/bugs-history/README.md) |
+| Подготовка релиза/сдачи                              | [Проверки выпуска](docs/release-process.md)                                                                                                           |
+| Учебное ТЗ и пояснительная записка                   | [ТЗ](docs/tz.md), [РПЗ](docs/RPZ.md), для DBCourseWork — его AGENTS.md                                                                                |
+| WebLabs, отчёты, диаграммы, AI track                 | [Контекст курсов](docs/agent-coursework.md), [AI review](AI_REVIEW.md)                                                                                |
+
+Если документация расходится с кодом, сначала проверьте реализацию; обновление
+документации включайте в согласованную итерацию. Реализованное, запланированное,
+проверенное агентом и принятое пользователем отмечайте раздельно.
+
+## Обязательные технические границы
+
+- Поток вызовов: `handler/web/techui → service → repository`.
+  Зависимости исходников: `handler/web/techui → service ← repository`.
+- Сервис владеет контрактами. Production service не импортирует реализации
+  репозиториев, pgx/pgconn, SQLSTATE и имена ограничений. Контракт метода
+  документируется на интерфейсе, механизм — на реализации.
+- Бизнес-правила принадлежат service; SQL и преобразование ошибок БД — repository.
+  Handler/Web не обращаются к repository, не инвалидируют кеш и не знают БД.
+  DB rows, domain model, DTO и view data не смешивать.
+- SQL параметризовать; применять squirrel. Исключения и правила запросов описаны
+  в [Repository Layer](docs/agent-development.md#repository-layer).
+- Старые миграции не редактировать без явного запроса. Изменения схемы — новые
+  последовательные Goose-файлы, с соответствующими тестами и документацией.
+- Generated mocks не редактировать вручную. Тесты организовывать по компонентам,
+  переиспользовать имеющиеся helpers/fixtures; правила пакетов и тегов —
+  в [Service Layer](docs/agent-development.md#service-layer) и [testing.md](docs/testing.md).
+- Текущий кеш: `products:{id}`, 5 минут. Stock/review могут быть устаревшими до TTL.
+  Новые session/catalog/category keys попутно не добавлять; подробности в docs/cache.md.
+
+## Engineering Workflow And Test Infrastructure
+
+Моделируем реальную работу разработчика, QA и DevOps: разделяйте сборку приложения,
+развёртывание стенда, запуск тестов, восстановление и отчётность. Постоянный стенд
+разворачивается корневым `docker compose up -d`; конфиг — `config/docker.yaml`,
+данные PostgreSQL — именованный том. Общим тестам не нужен `stand.json`.
+Перед изменением стенда/controller прочитайте оставшиеся TD-003 и BUG-005
+в [известных проблемах](docs/known-issues.md) и согласованные решения выше.
+
+По умолчанию тесты используют работающий общий стенд; временное окружение выбирается
+явным `-isolated`. Общий стенд не должен скрыто перезапускаться или восстанавливаться
+поверх ручных данных. Два независимых стека не доказывают безопасность параллельных
+integration на одной БД. Подробные ограничения — в [правилах](docs/agent-development.md#engineering-workflow-and-test-infrastructure).
+
+## Рабочая область и чтение
+
+Ищите сначала через `rg`; читайте нужные символы/фрагменты. Не загружайте целиком
+generated mocks, зависимости, большие fixtures, PDF и отчёты без причины.
+Основная область — `cmd/`, `internal/`, `migrations/`, `config/`, `docs/`,
+а для тестовых задач также `tests/`, `scripts/testing/`, Compose и workflows.
+Учебные архивы, старые диаграммы и сгенерированные материалы читайте только
+по задаче; конкретные исключения — в [Default working scope](docs/agent-development.md#default-working-scope).
+
+## Git и делегирование
+
+- Сохраняйте пользовательские изменения. Для commit/push нужно отдельное разрешение;
+  перед коммитом согласуйте точный список файлов.
+- Сообщения коммитов — по-русски, в прошедшем времени, кратко и по завершённому
+  изменению. Несвязанные области разделяйте. [Стиль коммитов](docs/style-guide.md#git-commits).
+- Субагентов используйте только по явной просьбе пользователя. Доступны
+  `go-backend-dev`, `frontend-dev`, `architecture`; их инструкции находятся
+  в `.codex/agents/`. Подробности — [Custom Subagents](docs/agent-development.md#custom-subagents).
+
+## Проверки
+
+Команды выбирайте по согласованной итерации; не считайте перечисление команд
+свидетельством их выполнения. Базовые: `go test ./...`, `go vet ./...`,
+`git diff --check`, `docker compose config -q`.
+DB-backed тесты требуют миграций и `DATABASE_URL`; unit выполняются без БД.
+Точные команды и ограничения — в [setup](docs/setup.md) и [testing](docs/testing.md).
+Не создавайте тесты только ради механических правок или проверки текста документации.
+
+
+### Code Quality Gate
+
+Before presenting an implementation as complete, review all
+changed code against `docs/style-guide.md`.
+
+The review must cover:
+- Clear responsibilities and appropriate function boundaries.
+- Readability, naming, and idiomatic language usage.
+- Duplication, unnecessary complexity, and hidden side effects.
+- Resource ownership, cleanup, and error propagation.
+- Consistency with the project's architecture and existing conventions.
+- Correctness of tests and appropriate automated checks.
+
+Passing tests, successful execution, and a minimal diff do not
+by themselves mean an implementation is ready for acceptance.
+
+Fix maintainability problems introduced by the current change
+before presenting the result. Report existing out-of-scope problems
+separately rather than silently expanding the task.
+
+Do not create additional documentation, abstractions, or test
+infrastructure solely to demonstrate compliance with this checklist.
