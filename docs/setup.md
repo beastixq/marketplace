@@ -14,6 +14,11 @@ and Redis. Its configuration is `config/docker.yaml`; PostgreSQL uses the named
 volume `marketplace_postgres-data`. It needs no `TEST_RUNTIME_ROOT`, `stand.json`
 or test image. The old WebLab volume `marketplace_db-data` is retained separately.
 
+The root `Dockerfile` packages the API and embedded MPA. The container runs as
+UID/GID `10001:10001`, reads `config/docker.yaml` from the read-only mount at
+`/etc/marketplace/config.yaml` and logs to stdout. Compose uses
+`marketplace-api:local` by default. `API_IMAGE` selects a different image tag.
+
 For the first deployment:
 
 ```bash

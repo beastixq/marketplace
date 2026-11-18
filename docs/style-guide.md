@@ -96,15 +96,6 @@ test infrastructure, and CI automation, regardless of language.
 - Prefer constructor injection over package-level mutable state.
 - Comments should explain why, not restate what the code says.
 
-## Architecture Style
-
-- Do not describe `handler -> service -> repository` as source dependency direction. That is runtime flow.
-- Source dependencies are `handler/web/techui -> service <- repository implementation`.
-- Service owns repository interfaces.
-- Repository implements service-owned interfaces.
-- Handlers and web controllers do not import repositories.
-- DB rows, domain models, DTOs, and view data are separate concepts.
-
 ## Error Style
 
 - Wrap errors with `%w`.
@@ -113,20 +104,6 @@ test infrastructure, and CI automation, regardless of language.
 - Translate database-specific errors inside repository code.
 - Use `pgerrcode.*` instead of raw SQLSTATE strings.
 - Use `net/http` constants instead of raw status codes.
-
-## SQL Style
-
-The query-building conventions below apply to application repository code.
-For layer boundaries and the scope of migration and cleanup scripts, see
-[Dependency Rules](architecture.md#dependency-rules).
-
-- Use parameterized SQL only.
-- Do not concatenate SQL with user input.
-- Build queries with squirrel (`sq.StatementBuilder.PlaceholderFormat(sq.Dollar)`). Reach for raw `const sql = "..."` strings only when a query genuinely cannot be expressed through the builder (rare — CTEs and dialect-specific clauses are the typical exceptions). `Suffix(...)` is the idiomatic way to attach `RETURNING ...`, `ON CONFLICT ...`, and `FOR UPDATE` to a squirrel-built query.
-- Existence checks use `SELECT 1 ... LIMIT 1` and treat `pgx.ErrNoRows` as "absent". Do not use `SELECT EXISTS (...)` unless there is a concrete reason squirrel cannot express the underlying query.
-- Keep transactions explicit.
-- Keep mapper logic explicit; avoid magic struct scanning when a local explicit mapper is clearer.
-- When importing code from another branch, scaffold, or AI-generated output into this repository, normalize it to the conventions above *before* committing. Raw SQL strings that are idiomatic in the source repository are a layer-style smell here.
 
 ## API Style
 
@@ -151,20 +128,8 @@ For layer boundaries and the scope of migration and cleanup scripts, see
 
 ## Testing Style
 
-- Service unit tests: business rules with doubles/mocks. Tagged external
-  `service_test` integration suites use real repositories, transactions and PostgreSQL.
-- Repository unit tests: pgxmock for interaction, mapping and error translation;
-  integration tests: real PostgreSQL for SQL, constraints and transactions.
-- Handler tests: transport behavior, DTOs, validation, service error mapping.
-- Web tests: template rendering, redirects, form behavior, view data.
-- Do not edit generated mocks manually.
-- Name method suites `Test<Component>_<Method>` and group scenarios with `t.Run`.
-  Integration service/repository suites append `_Integration`; filenames distinguish
-  unit and integration tests of each component.
-- Create mocks per scenario and keep setup, one tested call, and assertions in
-  separate blocks. Add comments for intent, not repetitive AAA labels.
-- Extend a component's existing tests; avoid assignment-specific files or
-  duplicate cases around a shared implementation. See `docs/testing.md`.
+Use [Test Design Rules](testing.md#test-design-rules) to choose the right level,
+organize scenarios and reuse fixtures.
 
 ## Documentation Style
 

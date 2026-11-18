@@ -2,7 +2,7 @@
 
 ## Main Commands
 
-Run all tests:
+Run the default Go tests:
 
 ```bash
 go test ./...
@@ -88,6 +88,13 @@ point of the test. The two suites are complementary: unit tests cover public
 repository behavior and error translation; integration tests prove that the
 queries and database guarantees work against PostgreSQL.
 
+### Verify PostgreSQL Execution
+
+A direct tagged `go test` can succeed with skips when `DATABASE_URL` is missing
+([TD-005](known-issues.md#td-005-integration-пропускаются-при-отсутствующем-database_url)).
+Use a migrated PostgreSQL instance and verify the relevant cases actually ran.
+The container runner rejects missing packages, missing cases and skips.
+
 ## Service Tests
 
 Service unit tests cover business rules with doubles or generated gomock mocks,
@@ -95,6 +102,8 @@ generally in package `service_test`. Tagged `*_service_integration_test.go` suit
 compose real services, repositories, `PgxTxManager` and PostgreSQL. Their fixtures
 live with the service tests; only connection setup is shared with the repository
 suite through `internal/testsupport`. Production service imports remain unchanged.
+When running both PostgreSQL integration packages directly, use `-p=1` and
+[verify execution](#verify-postgresql-execution).
 
 Use package `service` only when intentionally testing unexported helpers.
 
@@ -143,8 +152,11 @@ Regenerate mocks after changing a service interface or port interface, then run 
 - Use `Test<Component>_<Method>` for a method suite and `t.Run` for its scenarios.
   Service/repository integration suites add `_Integration` to avoid collisions when
   both test types are compiled together.
-- Each scenario prepares data/doubles, calls one method, then checks the result.
-  Blank lines express Arrange–Act–Assert; repetitive stage comments are not needed.
+- Unit scenarios isolate a behavior and show setup, the action under test,
+  and assertions. Use blank lines to separate the stages where useful.
+- Integration and E2E scenarios can exercise a sequence when the behavior under
+  test is a state transition, a transaction, or a user workflow. For Go
+  integration, [verify the PostgreSQL cases ran](#verify-postgresql-execution).
 - Create gomock controllers and mocks inside each scenario so expectations and
   cleanup belong to that scenario.
 - Keep different public entrypoint contracts when useful, but share lookup
@@ -177,6 +189,21 @@ London-style service tests use gomock expectations on outbound ports. Pure
 order-transition tests exercise actual functions without mocks or stubs.
 Unit and integration checks of the same repository method are complementary,
 not duplicate coverage of the same boundary.
+
+## Python Infrastructure Tests
+
+`scripts/testing/` contains tests for the host controller, container runner and
+result processing. Extend the tests next to the code you change. Match the
+existing `unittest.TestCase` and `unittest.mock` conventions where they are used.
+The unit stage collects these tests with pytest. With the project's test
+dependencies available, run a focused check such as
+`python3 -m pytest -q scripts/testing/test_runner.py`.
+
+Use subprocess doubles to check commands, stage ordering and failure handling.
+Use an owned isolated stand when the change needs to prove Docker lifecycle,
+PostgreSQL recovery or cleanup after interruption. Read
+[Data Ownership And Recovery](#data-ownership-and-recovery) before changing those
+paths. The product E2E tests live in `tests/e2e/`.
 
 ## Go Test Processes And Ordering
 
@@ -219,26 +246,9 @@ Testing Lab2 is separate from WebLab#2. The root `docker-compose.yml` deploys
 API, PostgreSQL 16.11 and Redis 8.6. `docker-compose.test.yml` adds only the test
 runner. Deployment works without the controller, `TEST_RUNTIME_ROOT` or `stand.json`.
 
-The root `Dockerfile` builds the API binary and embedded MPA into its own image.
-It runs as UID/GID `10001:10001`, mounts `config/docker.yaml` read-only at
-`/etc/marketplace/config.yaml` and logs to stdout. The operator edits this config;
-test preparation does not generate application configuration.
-
-For the first deployment:
-
-```bash
-docker compose up -d --wait db cache
-DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5432/marketplace?sslmode=disable' make migrate
-docker compose up -d
-```
-
-Subsequent starts use `docker compose up -d`; `make test-stand-up` is an alias.
-API builds if its image is missing. Use `docker compose up -d --build api` after
-source changes. The default development tag is `marketplace-api:local`; `API_IMAGE`
-and build arguments can select another tag/revision. API needs no test-tool image.
-PostgreSQL uses `marketplace_postgres-data`, a named Docker volume. The old WebLab
-volume `marketplace_db-data` remains separate. `docker compose down` keeps data;
-`docker compose down -v` deletes this stand's volume.
+[Setup](setup.md#local-services) covers first deployment, image updates,
+configuration, ports and volume retention. Prepare or update the shared stand
+explicitly. Test commands that use it attach to the running services.
 
 The runner image contains Go, pytest/requests, Allure and capture tools; Python
 versions are pinned in `tests/requirements.txt`. Test commands additionally need
@@ -436,7 +446,6 @@ product history/categories and rollback, single/multi-seller checkout, stock
 reservation/cancellation/expiration/shipment/delivery, payment boundaries and
 idempotency, delivered-only reviews, aggregates and competing buyers. Existing
 SQL suites remain; backoffice and real transaction checks complement them.
-Tagged suites missing either package or containing skips fail the runner.
 
 `tests/e2e/test_purchase.py` drives login → cart → checkout → payment link →
 mock-bank callback → ship → deliver → review and reads the saved review through

@@ -1,6 +1,6 @@
 # Architecture
 
-This project is an online marketplace backend and server-rendered web app written in Go. PostgreSQL is the source of truth; Redis is part of the target cache/session architecture.
+This project is an online marketplace backend and server-rendered web app written in Go. PostgreSQL is the source of truth. Redis is an optional product cache.
 
 ## Runtime Flow Vs Source Dependencies
 
@@ -95,25 +95,14 @@ The JSON API is routed in `internal/handler/router.go` under `/api/v1`.
 
 The web MPA is routed in `internal/web/router.go`. Templates live in `internal/web/templates`; shared CSS lives in `internal/web/static/css/style.css`.
 
-Both surfaces call service methods. Neither surface owns business policy, persistence, or cache invalidation.
+Both surfaces call service methods. Business policy belongs to service.
+Persistence and cache mechanics belong to their adapters.
+
+See the [ADR catalog](adr/README.md) for accepted choices and their rationale.
 
 ## Cache Boundary
 
 Cache key mechanics belong behind cache abstractions, not handlers. Cache invalidation should be triggered from service/usecase code or service decorators as part of mutations. Current behavior and gaps are tracked in `docs/cache.md`.
 
-Currently implemented runtime keys:
-
-| Key | TTL | Invalidation |
-| --- | --- | --- |
-| `products:{id}` | `5m` | Product update/delete only |
-
-Historical PPO key conventions that are not implemented unless `docs/cache.md`
-says otherwise (later cache work is student-owned):
-
-| Key | TTL | Intended Invalidation |
-| --- | --- | --- |
-| `products:catalog:page:{n}` | `5m` | Any product change |
-| `categories:tree` | `1h` | Category CRUD |
-| `sessions:{token}` | Session lifetime | Logout/token revocation |
-
+See [Cache](cache.md) for current keys, invalidation, staleness and planned work.
 Cache failures should not break core business behavior unless the operation explicitly requires cache consistency.

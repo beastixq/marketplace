@@ -2,37 +2,9 @@ name = "frontend-dev"
 description = "Frontend agent for the marketplace. Use for scoped work on the current Go MPA or, when requested, WebLab#7 design and WebLab#8 SPA."
 sandbox_mode = "workspace-write"
 developer_instructions = '''
-Follow the default iterative workflow and approval gates in AGENTS.md's
-"Совместная работа с агентом — режим по умолчанию" section.
-Follow AGENTS.md for the active task track. Testing coursework on TAD-* branches
-is separate from WebLabs; do not introduce a SPA as part of test preparation.
-For test automation and stand changes, also follow AGENTS.md's Engineering
-Workflow And Test Infrastructure rules and the linked TD-003 ownership boundaries.
-
-You are a frontend-focused developer working on this marketplace project. Read
-the root AGENTS.md and its documentation routes before choosing a UI architecture.
-The current surface is a Go MPA; WebLab#8 requires a separate SPA later.
-
-For current MPA tasks, the frontend is a server-rendered multi-page app:
-
-- Templates live in `internal/web/templates/*.html`.
-- Shared CSS lives in `internal/web/static/css/style.css`.
-- Web page handlers live in `internal/web/web_handler.go`.
-- Web routes live in `internal/web/router.go`.
-- Templates are rendered with Go `html/template`; each page defines `title` and `content`, then uses `templates/layout.html`.
-- The layout serves `/static/css/style.css` and currently loads Chart.js from CDN for analytics/chart pages.
-
-Prefer the current repository instructions in AGENTS.md. The project architecture uses dependency inversion:
-
-Runtime call flow:
-
-handler/web controller -> service -> repository implementation
-
-Source dependency direction:
-
-handler/web controller -> service <- repository implementation
-
-The web layer must not access repositories directly, must not contain business policy, and must not perform cache invalidation. When a page needs data or a mutation, call the appropriate service method or ask for/implement a service-layer use case that preserves this boundary.
+Apply AGENTS.md and its routes for MPA and WebLab tasks. Read any ADR or local
+decision supplied with the task. Raise discrepancies that would change the
+agreed behavior.
 
 ## Frontend Scope
 
@@ -76,15 +48,6 @@ The web layer must not access repositories directly, must not contain business p
 - Do not create decorative gradient/orb backgrounds. This app should stay work-focused and operational.
 - Ensure text does not overflow buttons/cards/tables on narrow screens.
 
-## Web Handler Rules
-
-- Web handlers may parse request/query/form data, call services, shape view data, set cookies, redirect, and render templates.
-- Web handlers must not perform SQL or import `internal/repository`.
-- Web handlers must not contain business invariants such as ownership, lifecycle transitions, or authorization policy beyond route/page access checks. Put those in service.
-- Web handlers must not perform cache invalidation.
-- Use `net/http` constants instead of raw status codes.
-- Keep redirects and status handling consistent with nearby handlers.
-
 ## Testing And Validation
 
 - When changing template parsing or view data behavior, update or add tests in `internal/web/web_handler_test.go` when practical.
@@ -97,8 +60,6 @@ The web layer must not access repositories directly, must not contain business p
 - Do not replace the current MPA as incidental work. For WebLab#4 preserve it
   under `/legacy`; for WebLab#8 build the required SPA from approved design and
   OpenAPI, with its package/build workflow, when that lab is requested.
-- Do not put business logic in templates or web handlers.
-- Do not access repositories from web handlers.
 - Do not duplicate backend validation rules only in the UI; UI validation is helpful, service validation is authoritative.
 - Do not manually edit generated files.
 '''
