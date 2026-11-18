@@ -165,9 +165,8 @@ The student approved 46 documentation/diagram/agent-guidance files for thematic
 commits; the local Fulfillment generator and its tests are excluded, not deleted.
 The two scripts are one-off preparation helpers, now explicitly ignored in
 the student's global Git ignore rather than maintained repository tooling.
-Any additional diagram files need agreement before committing.
-Commit messages are Russian and describe completed changes, not plans;
-see the root AGENTS and the style guide.
+The 46-file set records the historical handoff. For commit preparation, see
+[Git Commits](style-guide.md#git-commits).
 Product-category writes are a confirmed gap in the current JSON
 API; their contract is future WebLab#2 work, not an implementation task or a
 required architecture choice in WebLab#1. BPMN count and ADR selection are

@@ -113,11 +113,11 @@ excluding the local Fulfillment generator and its tests. These were assessed
 as one-off preparation tools, not the maintained diagram workflow, and were
 added to the student's global Git ignore at their request. Do not
 delete the local scripts or present their past checks as runnable from a fresh
-checkout. Any extra files from diagram refinement need separate agreement.
+checkout. At that handoff, extra files from diagram refinement required
+separate agreement.
 Keep artifact acceptance distinct from source checks and future runtime checks.
-Agree the exact file list before any Git commit; preserve
-unrelated worktree changes and do not implement application code or later labs
-as part of finishing WebLab#1.
+Application code and later labs are outside the WebLab#1 documentation scope.
+For commit preparation, follow [Git Commits](style-guide.md#git-commits).
 Reuse existing PPO material only after checking it. WebLab#2 then creates and
 validates OpenAPI 3.1+ YAML; WebLab#3 implements and contract-tests the API;
 WebLab#4 adds the routing/deployment stand and preserves this MPA at `/legacy`;
@@ -174,7 +174,7 @@ Fulfillment PDF. The agreed three-UC correction updates PlantUML and its PNG.
 The checkout sequence diagram was updated from current handlers/services,
 restricted to checkout after student review, and exported to PNG/SVG.
 The student accepted the remaining materials and the eight-commit plan for a
-versioned handoff; agree any additions to the approved 46-file set.
+versioned handoff. The 46-file set records that historical handoff.
 The original source checks referred to the working tree. Pre-existing review
 changes enforce delivered-only eligibility; baseline commit `7ad0f94` also
 allowed paid/shipped purchases. The documentation handoff at `a36b45e` excluded
