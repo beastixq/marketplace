@@ -128,10 +128,14 @@ test-e2e-isolated-report:
 	python3 -m scripts.testing.controller e2e-isolated --report
 
 test-all:
-	python3 -m scripts.testing.controller all
+	$(MAKE) test-unit-isolated RUN_ID=
+	$(MAKE) test-integration RUN_ID=
+	$(MAKE) test-e2e RUN_ID=
 
 test-all-isolated:
-	python3 -m scripts.testing.controller all-isolated
+	$(MAKE) test-unit-isolated RUN_ID=
+	$(MAKE) test-integration-isolated RUN_ID=
+	$(MAKE) test-e2e-isolated RUN_ID=
 
 test-infra-check:
 	python3 -m scripts.testing.acceptance

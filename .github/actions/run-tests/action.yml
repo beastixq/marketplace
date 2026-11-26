@@ -42,11 +42,30 @@ runs:
         chmod +x goose
         echo "$directory" >> "$GITHUB_PATH"
         ./goose -version
-    - name: Run tests and recover storage
+    - name: Restore Go modules and build cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/marketplace-testing/cache
+        key: ${{ runner.os }}-marketplace-go-${{ hashFiles('go.mod', 'go.sum') }}-${{ inputs.stage }}-${{ github.sha }}
+        restore-keys: |
+          ${{ runner.os }}-marketplace-go-${{ hashFiles('go.mod', 'go.sum') }}-${{ inputs.stage }}-
+          ${{ runner.os }}-marketplace-go-${{ hashFiles('go.mod', 'go.sum') }}-
+    - name: Prepare ${{ inputs.stage }} environment
       shell: bash
       env:
         TEST_STAGE: ${{ inputs.stage }}
-      run: make "test-${TEST_STAGE}-isolated"
+      run: python3 -m scripts.testing.controller ci-prepare --stage "$TEST_STAGE"
+    - name: Run ${{ inputs.stage }} tests
+      shell: bash
+      env:
+        TEST_STAGE: ${{ inputs.stage }}
+      run: python3 -m scripts.testing.controller ci-test --stage "$TEST_STAGE"
+    - name: Recover and remove ${{ inputs.stage }} environment
+      if: always()
+      shell: bash
+      env:
+        TEST_STAGE: ${{ inputs.stage }}
+      run: python3 -m scripts.testing.controller ci-cleanup --stage "$TEST_STAGE"
     - name: Preserve preparation failure if tests did not start
       if: always()
       shell: bash

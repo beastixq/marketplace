@@ -35,7 +35,9 @@ class Acceptance:
         command = [sys.executable, "-c",
                    "import sys; from scripts.testing.controller import main; "
                    "main(owned_stand=sys.argv.pop(1), exclusive=sys.argv.pop(1) == 'exclusive')",
-                   stand_id or self.id, "exclusive" if mode in ["all", "integration"] else "shared", mode]
+                   stand_id or self.id, "exclusive" if mode == "integration" else "shared", mode]
+        if mode != "stand-up":
+            command.append("--report")
         process = subprocess.Popen(command,
                                    cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT)
         return process, run_id, output
@@ -65,7 +67,8 @@ class Acceptance:
         return self.finish(self.start(mode, suffix, **kwargs), expected)
 
     def interrupt_stage(self, stage):
-        task = self.start("all", "killed-" + stage, gate=stage)
+        stand_id = self.id + "-killed-" + stage
+        task = self.start(stage + "-isolated", "killed-" + stage, stand_id=stand_id, gate=stage)
         process, run_id, _ = task
         gate = RUNTIME / "runs" / run_id / (stage + "-written")
         deadline = time.monotonic() + 180
@@ -73,11 +76,11 @@ class Acceptance:
             if process.poll() is not None or time.monotonic() >= deadline:
                 raise AssertionError(f"{run_id}: never reached committed-data gate")
             time.sleep(0.2)
-        name = f"marketplace-test-{self.id}-{run_id}-{stage}"
+        name = f"marketplace-test-{stand_id}-{run_id}-{stage}"
         subprocess.run(["docker", "kill", "--signal=KILL", name], check=True, stdout=subprocess.DEVNULL)
         self.finish(task, expected=1)
         statuses = json.loads((ARTIFACTS / run_id / "stages.json").read_text())
-        if statuses[stage] != "broken" or (stage == "integration" and statuses["e2e"] != "skipped"):
+        if statuses != {stage: "broken"}:
             raise AssertionError(f"interruption misreported: {statuses}")
 
     def interrupt_controller(self, stage="integration"):
@@ -140,21 +143,21 @@ class Acceptance:
                     raise AssertionError("integration outcome changed across repeats")
                 counts = current
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-                tasks = [executor.submit(self.execute, "all", "parallel-" + side, stand_id=self.id + "-" + side)
+                tasks = [executor.submit(self.execute, "e2e-isolated", "parallel-" + side, stand_id=self.id + "-" + side)
                          for side in ["a", "b"]]
                 for task in tasks:
                     task.result()
-            failed = self.execute("all", "failed-unit", fault="unit", expected=1)
+            failed = self.execute("unit-isolated", "failed-unit", stand_id=self.id + "-unit", fault="unit", expected=1)
             statuses = json.loads((ARTIFACTS / failed / "stages.json").read_text())
-            if statuses != {"unit": "failed", "integration": "skipped", "e2e": "skipped"}:
-                raise AssertionError(f"fail-fast: {statuses}")
+            if statuses != {"unit": "failed"}:
+                raise AssertionError(f"unit failure misreported: {statuses}")
             self.execute("e2e", "partial-fixture", fault="fixture", expected=1)
             self.execute("guard-cleanup", "foreign-references")
             for stage in ["integration", "e2e"]:
                 self.interrupt_stage(stage)
             self.interrupt_controller()
             self.interrupt_controller("e2e")
-            successful = self.execute("all", "after-interruption")
+            successful = self.execute("e2e", "after-interruption")
             trend = json.loads((ARTIFACTS / successful / "allure-report/history/history-trend.json").read_text())
             if len(trend) < 2:
                 raise AssertionError("Allure history missing previous run")

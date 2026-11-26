@@ -15,6 +15,25 @@ from scripts.testing import controller
 
 
 class ControllerTests(unittest.TestCase):
+    def test_ci_steps_reuse_one_owned_environment_and_cleanup_after_test_failure(self):
+        for failed in (False, True):
+            with self.subTest(failed=failed), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                events = []
+                def execute(stand, stage):
+                    events.append(stage)
+                    if failed:
+                        raise controller.subprocess.CalledProcessError(1, ["pytest"])
+                with patch.object(controller, "RUNTIME", root), patch.object(controller, "ARTIFACTS", root / "artifacts"), patch.object(controller.Stand, "docker", return_value=SimpleNamespace(stdout="")), patch.object(controller.subprocess, "check_output", return_value="r1"), patch.object(controller.Stand, "prepare_tools", autospec=True, side_effect=lambda stand: events.append("prepare")), patch.object(controller.Stand, "runner", autospec=True, side_effect=execute), patch.object(controller.Stand, "restore", side_effect=AssertionError("unit must not restore a database")):
+                    self.assertEqual(controller.ci_phase("prepare", "unit", "r1"), 0)
+                    self.assertTrue((root / "stands/ci-r1/stand.json").exists())
+                    self.assertEqual(controller.ci_phase("test", "unit", "r1"), 1 if failed else 0)
+                    self.assertEqual(controller.ci_phase("cleanup", "unit", "r1"), 0)
+                self.assertEqual(events, ["prepare", "unit"])
+                self.assertFalse((root / "stands/ci-r1/stand.json").exists())
+                self.assertEqual(json.loads((root / "artifacts/r1/stages.json").read_text()),
+                                 {"unit": "failed" if failed else "passed"})
+
     def test_unit_preparation_does_not_start_or_migrate_application_services(self):
         with tempfile.TemporaryDirectory() as directory:
             stand = controller.Stand.__new__(controller.Stand)
@@ -251,6 +270,7 @@ class ControllerTests(unittest.TestCase):
                     self.events = stands[stand_id] = []
                 def lock(self): return controller.contextlib.nullcontext()
                 def source(self): pass
+                def prepare_tools(self): self.events.append("prepare")
                 def ensure(self, **kwargs):
                     if self.env.get("UI_PORT") != "0":
                         raise AssertionError("isolated runs must not inherit a fixed common-stand port")
@@ -266,7 +286,7 @@ class ControllerTests(unittest.TestCase):
                 def publish(self): pass
                 def teardown(self): self.events.append("teardown")
 
-            commands = ["integration-isolated", "e2e-isolated", "all-isolated", "integration-isolated", "e2e-isolated"]
+            commands = ["integration-isolated", "e2e-isolated", "unit-isolated", "integration-isolated", "e2e-isolated"]
             def execute(pair):
                 number, command = pair
                 return controller.run(SimpleNamespace(command=command, run_id=f"isolated-{number}"))
@@ -278,10 +298,16 @@ class ControllerTests(unittest.TestCase):
             self.assertEqual(len(stands), 5, "parallel isolated invocations must not share resources")
             self.assertNotIn("local", stands)
             for events in stands.values():
-                self.assertEqual(events[:2], ["prepare", "snapshot"])
-                self.assertEqual(events[-2:], ["restore", "teardown"])
+                self.assertEqual(events[0], "prepare")
+                self.assertEqual(events[-1], "teardown")
+                if "unit" in events:
+                    self.assertNotIn("snapshot", events)
+                    self.assertNotIn("restore", events)
+                else:
+                    self.assertEqual(events[1], "snapshot")
+                    self.assertEqual(events[-2], "restore")
             self.assertEqual(json.loads((root / "isolated-2/stages.json").read_text()),
-                             {"unit": "passed", "integration": "passed", "e2e": "passed"})
+                             {"unit": "passed"})
 
     def test_different_runner_build_inputs_do_not_share_a_mutable_image_tag(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -370,7 +396,7 @@ class ControllerTests(unittest.TestCase):
                 def reports(self): pass
                 def publish(self): pass
             with patch.object(controller, "RUNTIME", root), patch.object(controller, "Stand", FakeStand):
-                for command in ["all", "integration", "stand-up"]:
+                for command in ["integration", "e2e", "stand-up"]:
                     with self.subTest(command=command), self.assertRaisesRegex(RuntimeError, "interrupted"):
                         controller.run(SimpleNamespace(command=command, run_id="new"), owned_stand="fake", exclusive=True)
             self.assertFalse(changed.exists(), "blocked runs must not prepare a new baseline")
@@ -666,17 +692,6 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(controller.dump_fingerprint(first), controller.dump_fingerprint(second))
         self.assertNotEqual(controller.dump_fingerprint(first), controller.dump_fingerprint(second.replace(b"2, true", b"3, true")))
 
-    def test_stage_failure_does_not_start_following_stages(self):
-        called = []
-        def execute(stage):
-            called.append(stage)
-            if stage == "unit":
-                raise RuntimeError("test failed")
-        with tempfile.TemporaryDirectory() as directory:
-            statuses = controller.pipeline(Path(directory), ["unit", "integration", "e2e"], execute)
-        self.assertEqual(called, ["unit"])
-        self.assertEqual(statuses, {"unit": "broken", "integration": "skipped", "e2e": "skipped"})
-
     def test_preparation_failure_still_publishes_an_error_report(self):
         with tempfile.TemporaryDirectory() as directory:
             events = []
@@ -688,12 +703,12 @@ class ControllerTests(unittest.TestCase):
                 def lock(self, **kwargs):
                     return controller.contextlib.nullcontext()
                 def source(self): events.append("source")
-                def ensure(self): raise RuntimeError("prepare failed")
+                def ensure(self, **kwargs): raise RuntimeError("prepare failed")
                 def logs(self): events.append("logs")
                 def reports(self): events.append("report")
                 def publish(self): events.append("publish")
             with patch.object(controller, "Stand", FakeStand):
-                result = controller.run(SimpleNamespace(command="all", run_id="fake"), owned_stand="fake", exclusive=True)
+                result = controller.run(SimpleNamespace(command="integration", run_id="fake", report=True), owned_stand="fake", exclusive=True)
             self.assertEqual(result, 1)
             self.assertIn("report", events)
             self.assertIn("publish", events)

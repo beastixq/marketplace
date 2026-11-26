@@ -87,29 +87,6 @@ def require_recovered(stand_id, restoring=None):
             raise RuntimeError(f"stand {stand_id} needs recovery: make test-restore RUN_ID={run_id}")
 
 
-def pipeline(directory, stages, execute):
-    statuses = {}
-    stopped = False
-    for stage in stages:
-        if stopped:
-            statuses[stage] = "skipped"
-            stage_result(directory / "allure-results", stage, "skipped", "previous stage did not pass")
-        else:
-            statuses[stage] = "running"
-            save_json(directory / "stages.json", statuses)
-            try:
-                execute(stage)
-                statuses[stage] = "passed"
-                stage_result(directory / "allure-results", stage, "passed")
-            except BaseException as error:
-                # Infrastructure markers do not replace the real product-test results.
-                statuses[stage] = "failed" if isinstance(error, subprocess.CalledProcessError) and error.returncode < 128 else "broken"
-                stage_result(directory / "allure-results", stage, statuses[stage], str(error))
-                stopped = True
-        save_json(directory / "stages.json", statuses)
-    return statuses
-
-
 class Stand:
     def __init__(self, stand_id, run_id, allow_existing=False):
         self.id = resource_id(stand_id)
@@ -300,7 +277,7 @@ class Stand:
                   "created": self.created, "fingerprint": dump_fingerprint(baseline), "snapshot_ready": True,
                   "permissions_fingerprint": permissions_fingerprint(schema),
                   "services": services or ["db", "cache", "api"],
-                  "restored": False, "stages": stages or ["unit", "integration", "e2e"]})
+                  "restored": False, "stages": stages or ["integration"]})
         self.publish()
 
     def restore(self):
@@ -381,6 +358,62 @@ class Stand:
                         ignore=shutil.ignore_patterns("workspace", "*.credentials"))
 
 
+def run_test_stage(stand: Stand, stage: str) -> bool:
+    statuses = {stage: "running"}
+    save_json(stand.run / "stages.json", statuses)
+    try:
+        stand.runner(stage)
+        statuses[stage] = "passed"
+        stage_result(stand.run / "allure-results", stage, "passed")
+    except BaseException as error:
+        statuses[stage] = "failed" if isinstance(error, subprocess.CalledProcessError) and error.returncode < 128 else "broken"
+        stage_result(stand.run / "allure-results", stage, statuses[stage], str(error))
+    save_json(stand.run / "stages.json", statuses)
+    return statuses[stage] == "passed"
+
+
+def ci_phase(phase: str, stage: str, run_id: str) -> int:
+    """Three steps of one GitHub job reuse its RUN_ID-owned Docker project."""
+    stand_id = resource_id("ci-" + run_id)
+    metadata = RUNTIME / "stands" / stand_id / "stand.json"
+    if phase == "cleanup" and not metadata.exists():
+        return 0  # Setup never created resources, or cleanup already completed.
+    stand = Stand(stand_id, run_id, allow_existing=phase != "prepare")
+    try:
+        if phase == "prepare":
+            if not stand.created:
+                raise RuntimeError("CI setup refuses to reuse an existing Docker project")
+            record = json.loads(stand.metadata.read_text())
+            record["owner_run"] = run_id
+            save_json(stand.metadata, record)
+            stand.source()
+            if stage == "unit":
+                stand.prepare_tools()
+            else:
+                stand.ensure(database_only=stage == "integration")
+                stand.snapshot([stage], services=["db"] if stage == "integration" else None)
+                if stage == "e2e":
+                    stand.start_api()
+            return 0
+        if json.loads(stand.metadata.read_text()).get("owner_run") != run_id:
+            raise RuntimeError("CI environment does not belong to this RUN_ID")
+        if phase == "test":
+            return 0 if run_test_stage(stand, stage) else 1
+        try:
+            if stage != "unit":
+                stand.logs()
+        finally:
+            recovery = stand.run / "recovery.json"
+            if recovery.exists():
+                stand.restore()
+            # Setup recorded ownership before Docker creation; a later step may remove it.
+            stand.created = True
+            stand.teardown()
+        return 0
+    finally:
+        stand.publish()
+
+
 def run(args, *, owned_stand=None, exclusive=False):
     run_id = args.run_id or time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:8]
     if args.command == "restore":
@@ -406,7 +439,7 @@ def run(args, *, owned_stand=None, exclusive=False):
             stand.restore()
             status_file = stand.run / "stages.json"
             statuses = json.loads(status_file.read_text()) if status_file.exists() else {}
-            for stage in record.get("stages", ["unit", "integration", "e2e"]):
+            for stage in record.get("stages", []):
                 if statuses.get(stage) == "running":
                     statuses[stage] = "broken"
                     stage_result(stand.run / "allure-results", stage, "broken", "controller died; explicit recovery")
@@ -419,7 +452,7 @@ def run(args, *, owned_stand=None, exclusive=False):
         return 0
     isolated = args.command.endswith("-isolated")
     command = args.command.removesuffix("-isolated")
-    report_enabled = getattr(args, "report", False) or command not in ["unit", "integration", "e2e", "traffic"]
+    report_enabled = getattr(args, "report", False)
     exclusive = exclusive or isolated
     stand_id = owned_stand or ("isolated-" + uuid.uuid4().hex[:16] if isolated else "local")
     stand = Stand(stand_id, run_id)
@@ -429,7 +462,7 @@ def run(args, *, owned_stand=None, exclusive=False):
         stand.env["UI_PORT"] = "0"
         stand.env["DB_PORT"] = "0"
     attached = not exclusive and command != "stand-up"
-    stages = ["unit", "integration", "e2e"] if command == "all" else [command]
+    stages = [command]
     scope = contextlib.nullcontext() if attached else stand.lock()
     with scope:
         if not attached:
@@ -460,22 +493,18 @@ def run(args, *, owned_stand=None, exclusive=False):
                     else:
                         stand.snapshot(stages)
                     snapshot_ready = True
-                elif command in ["integration", "all"]:
+                elif command == "integration":
                     print("Existing-stand integration: dependencies are unchanged; no snapshot or recovery. "
                           "Tests can modify shared orders (ExpireOrders); avoid concurrent manual writes.", flush=True)
-                def execute(stage):
-                    nonlocal shared_ready
-                    if stage in ["e2e", "traffic", "guard-cleanup"]:
-                        if not attached:
-                            stand.start_api()
-                        elif not shared_ready:
-                            save_json(stand.run / "recovery.json", {"run": run_id, "stand": stand_id, "project": stand.project,
-                                      "mode": "shared", "snapshot_ready": False, "restored": False, "stages": stages})
-                            shared_ready = True
-                            stand.publish()
-                    stand.runner(stage)
-                statuses = pipeline(stand.run, stages, execute)
-                success = all(status == "passed" for status in statuses.values())
+                if command in ["e2e", "traffic", "guard-cleanup"]:
+                    if not attached:
+                        stand.start_api()
+                    else:
+                        save_json(stand.run / "recovery.json", {"run": run_id, "stand": stand_id, "project": stand.project,
+                                  "mode": "shared", "snapshot_ready": False, "restored": False, "stages": stages})
+                        shared_ready = True
+                        stand.publish()
+                success = run_test_stage(stand, command)
         except BaseException as error:
             print(f"preparation: {error}", flush=True)
             stage_result(stand.run / "allure-results", "preparation", "broken", str(error))
@@ -515,15 +544,22 @@ def run(args, *, owned_stand=None, exclusive=False):
 
 def main(*, owned_stand=None, exclusive=False):
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["stand-up", "all", "integration", "e2e", "traffic", "restore", "guard-cleanup",
-                                            "unit-isolated", "all-isolated", "integration-isolated", "e2e-isolated", "traffic-isolated"])
+    parser.add_argument("command", choices=["stand-up", "integration", "e2e", "traffic", "restore", "guard-cleanup",
+                                            "unit-isolated", "integration-isolated", "e2e-isolated", "traffic-isolated",
+                                            "ci-prepare", "ci-test", "ci-cleanup"])
     parser.add_argument("--run-id", default=os.getenv("RUN_ID"))
+    parser.add_argument("--stage", choices=["unit", "integration", "e2e"])
     parser.add_argument("--report", action="store_true", help="generate Allure HTML after integration/E2E/traffic tests")
     def interrupted(signum, frame):
         raise KeyboardInterrupt(f"received signal {signum}")
     signal.signal(signal.SIGTERM, interrupted)
     try:
-        raise SystemExit(run(parser.parse_args(), owned_stand=owned_stand, exclusive=exclusive))
+        args = parser.parse_args()
+        if args.command.startswith("ci-"):
+            if not args.stage or not args.run_id:
+                parser.error("CI phases require --stage and RUN_ID")
+            raise SystemExit(ci_phase(args.command.removeprefix("ci-"), args.stage, args.run_id))
+        raise SystemExit(run(args, owned_stand=owned_stand, exclusive=exclusive))
     except (Exception, KeyboardInterrupt) as error:
         print(f"Test infrastructure failed: {error}", flush=True)
         raise SystemExit(1)
