@@ -67,6 +67,11 @@ blocklist останавливает защищённые запросы v2; о�
 
 ## Запуск с NGINX
 
+Задайте `PGADMIN_DEFAULT_EMAIL` и `PGADMIN_DEFAULT_PASSWORD` для входа в pgAdmin
+в локальном `.env`. Если файла ещё нет, скопируйте [пример](.env.example) и
+заполните пароль. Compose использует эти данные для создания аккаунта при
+первом запуске pgAdmin.
+
 Для первого запуска поднимите PostgreSQL и Redis. Затем примените миграции
 через `make migrate` с адресом этой БД, как описано в [setup](docs/setup.md).
 
@@ -74,7 +79,7 @@ blocklist останавливает защищённые запросы v2; о�
 docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --wait db cache
 ```
 
-После миграций соберите Go-приложение и запустите NGINX.
+После миграций соберите Go-приложение и запустите NGINX вместе с pgAdmin.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build --wait api nginx
@@ -85,6 +90,10 @@ docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build -
 [маркетплейс](http://127.0.0.1:8080/legacy/), [каталог API](http://127.0.0.1:8080/api/v2/products)
 и [Swagger UI](http://127.0.0.1:8080/api/v2/docs/). `/reserved/` открывает ту же
 главную страницу, а `/documentation` отдаёт этот README как текст Markdown.
+В [pgAdmin](http://127.0.0.1:8080/admin/) после входа откройте сервер Marketplace
+в дереве Servers. Адрес и имя базы уже заполнены. Когда pgAdmin запросит пароль
+PostgreSQL, введите пароль пользователя `postgres` из конфигурации локальной БД.
+
 Для входа и оплаты используйте адрес на `127.0.0.1`, который Compose
 передаёт в настройку Mock Bank. После пересоздания контейнера API перезапустите
 NGINX той же парой Compose-файлов (`restart nginx`), чтобы он снова разрешил имя

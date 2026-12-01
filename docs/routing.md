@@ -13,7 +13,7 @@
 | `/` | NGINX, `static/index.html` | Точный путь к приветственной странице | Без входа |
 | `/static/img/*` | NGINX, PNG с эскизами ЛР № 1 | Внешний `/static/img/` соответствует каталогу `static/img/` | Без входа, только файлы приветственной страницы |
 | `/reserved`, `/reserved/` | NGINX, тот же `static/index.html` | Основной адрес `/reserved/`. Вариант без слеша перенаправляется на него. Изображения для обеих страниц загружаются из `/static/img/` | Без входа |
-| `/admin`, `/admin/`, `/admin/*` | pgAdmin | Все ресурсы и редиректы остаются под `/admin` | Через локальный адрес NGINX. Вход в pgAdmin обязателен. Прямой порт pgAdmin не публикуется |
+| `/admin`, `/admin/`, `/admin/*` | pgAdmin | `/admin` перенаправляет на `/admin/`. Внутри Compose NGINX снимает префикс и передаёт pgAdmin внешний путь в `X-Script-Name` | Через локальный адрес NGINX. Вход в pgAdmin обязателен. Прямой порт pgAdmin не публикуется |
 | `/status` | NGINX `stub_status`, счётчики соединений и запросов | Точный путь, `200` при работающем NGINX | Без входа |
 | `/health` | Go, проверка работоспособности HTTP-процесса приложения | Точный путь, `200` с `ok` при работающем Go | Без входа |
 | `/ready` | Go, проверка подключения к PostgreSQL и Redis | Точный путь, `200` с `ready` или `503` с `not ready`, если Go отвечает, но проверка зависимости не прошла | Без входа |
@@ -41,9 +41,9 @@
 | `/`, `/reserved/`, `/static/img/*` и служебные страницы | Обе приветственные страницы используют один файл и одни URL картинок. Неизвестный URL должен вернуть 404. Запросы к `/status`, `/health`, `/ready` и `/management` должны попасть к своим обработчикам. |
 | `/legacy/*`, `/static/*` и `/admin/*` | Переходы, формы и редиректы MPA остаются под `/legacy`, CSS загружается с `/legacy/static/css/style.css`. `/legacy/admin/users` открывает раздел маркетплейса с ролью `admin`. Пути `/legacy/api/...` и `/legacy/swagger/...` возвращают 404. [Шаблон MPA](../internal/web/templates/layout.html), [NGINX](../config/nginx/marketplace.conf) |
 | Оплата из `/legacy` и REST API | MPA перенаправляет браузер на URL из API. При запуске с NGINX параметр `PAYMENT_GATEWAY_URL` задаёт внешний базовый адрес. Ссылка ведёт на `/legacy/mock_bank/payment`. Платёжное уведомление остаётся операцией `POST /api/v2/payment-callbacks/mock-bank`. [Compose](../docker-compose.proxy.yml), [редирект MPA](../internal/web/orders.go#L55), [сборка URL](../internal/adapter/payment/mock_gateway.go#L27) |
-| `/admin` и `/management` | Ограничение для админки действует при прямом переходе, со слешем и после клика с `/management`. Прямой порт админки недоступен извне. |
+| `/admin` и `/management` | Гость попадает на `/admin/login`. Страница входа, ресурсы и cookie pgAdmin остаются под `/admin/`. Ссылка с `/management` подчиняется тем же ограничениям. |
 | `/status`, `/health` и `/ready` | При остановке Go `/status` продолжает отвечать. Для `/health` и `/ready` NGINX ограничивает подключение одной секундой, ожидание ответа тремя секундами и возвращает ошибку шлюза при недоступности Go. При отказе PostgreSQL или Redis на работающем Go `/health` сохраняет `200`, а `/ready` возвращает `503`. Проверки под `/legacy/` недоступны. |
 
 Таблица сверена по PDF и исходникам ветки `lab4` (`2b0e0f2`) и согласована
-студентом. На развёрнутом стенде проверены API, Swagger, MPA и маршруты статики.
-Результаты записаны в [AI_REVIEW](../AI_REVIEW.md).
+студентом. На развёрнутом стенде проверены API, Swagger, MPA, маршруты статики,
+диагностика и pgAdmin. Результаты записаны в [AI_REVIEW](../AI_REVIEW.md).

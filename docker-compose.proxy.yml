@@ -5,6 +5,25 @@ services:
       WEB_BASE_PATH: /legacy
       PAYMENT_GATEWAY_URL: http://127.0.0.1:${UI_PORT:-8080}/legacy
 
+  pgadmin:
+    image: dpage/pgadmin4:9.19
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "${PGADMIN_DEFAULT_EMAIL:?Set PGADMIN_DEFAULT_EMAIL in .env}"
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD in .env}"
+      PGADMIN_DISABLE_POSTFIX: "1"
+    volumes:
+      - ./config/pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin-data:/var/lib/pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/misc/ping"]
+      start_period: 60s
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   nginx:
     image: nginx:1.30.8-alpine
     ports:
@@ -15,3 +34,7 @@ services:
       - ./README.md:/usr/share/nginx/html/README.md:ro
     depends_on:
       - api
+      - pgadmin
+
+volumes:
+  pgadmin-data:
