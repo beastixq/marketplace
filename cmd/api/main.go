@@ -98,6 +98,21 @@ func run() (int, error) {
 	}
 	mux.Handle("/api/v2/", v2Router)
 	mux.Handle("/swagger/", handlerv2.Swagger())
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = fmt.Fprintln(w, "ok")
+	})
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if pool.Ping(ctx) != nil || v2Redis.Ping(ctx).Err() != nil {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = fmt.Fprintln(w, "ready")
+	})
 	mux.Handle("/", webHandlerWithLogs)
 
 	workerCtx, cancelWorker := context.WithCancel(context.Background())
