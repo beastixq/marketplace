@@ -90,6 +90,8 @@ docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build -
 [маркетплейс](http://127.0.0.1:8080/legacy/), [каталог API](http://127.0.0.1:8080/api/v2/products)
 и [Swagger UI](http://127.0.0.1:8080/api/v2/docs/). `/reserved/` открывает ту же
 главную страницу, а `/documentation` отдаёт этот README как текст Markdown.
+Ссылки на основные маршруты собраны на [странице маршрутов](http://127.0.0.1:8080/management).
+
 В [pgAdmin](http://127.0.0.1:8080/admin/) после входа откройте сервер Marketplace
 в дереве Servers. Адрес и имя базы уже заполнены. Когда pgAdmin запросит пароль
 PostgreSQL, введите пароль пользователя `postgres` из конфигурации локальной БД.

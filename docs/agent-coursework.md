@@ -21,7 +21,8 @@
 MPA под `/legacy/` проверен вместе с оплатой. `/` и `/reserved/` отдают одну
 приветственную страницу, `/documentation` отдаёт README. Добавлены
 `/status`, `/health` и `/ready`. Под `/admin/` доступен pgAdmin с обязательным
-входом и заранее зарегистрированным сервером Marketplace. Запуск описан в
+входом и заранее зарегистрированным сервером Marketplace. Страница
+`/management` собрала ссылки на восемь маршрутов из задания. Запуск описан в
 [README](../README.md#запуск-с-nginx), решения и проверки — в [AI_REVIEW](../AI_REVIEW.md).
 
 ## Active Coursework Context
