@@ -81,8 +81,10 @@ docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build -
 ```
 
 По умолчанию NGINX доступен на `127.0.0.1:8080`. Для другого локального порта
-задайте `UI_PORT`. Через NGINX доступны [каталог API](http://127.0.0.1:8080/api/v2/products),
-[Swagger UI](http://127.0.0.1:8080/api/v2/docs/) и [маркетплейс](http://127.0.0.1:8080/legacy/).
+задайте `UI_PORT`. Через NGINX доступны [главная страница](http://127.0.0.1:8080/),
+[маркетплейс](http://127.0.0.1:8080/legacy/), [каталог API](http://127.0.0.1:8080/api/v2/products)
+и [Swagger UI](http://127.0.0.1:8080/api/v2/docs/). `/reserved/` открывает ту же
+главную страницу, а `/documentation` отдаёт этот README как текст Markdown.
 Для входа и оплаты используйте адрес на `127.0.0.1`, который Compose
 передаёт в настройку Mock Bank. После пересоздания контейнера API перезапустите
 NGINX той же парой Compose-файлов (`restart nginx`), чтобы он снова разрешил имя

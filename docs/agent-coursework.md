@@ -18,8 +18,8 @@
 [заданию, стр. 9–10](../WEB_labs/WebLabs_2026_AI_transformation.docx.pdf#page=9).
 Основа — [OpenAPI v2](../api/openapi.yaml) и текущий Go MPA. API и Swagger уже
 проверены через NGINX на изолированном стенде с [Compose-файлом дополнений](../docker-compose.proxy.yml).
-MPA под `/legacy/` проверен вместе с оплатой. Студент согласовал настройку
-внешнего префикса, адрес Mock Bank и ограничение пути cookie. Запуск описан в
+MPA под `/legacy/` проверен вместе с оплатой. `/` и `/reserved/` отдают одну
+приветственную страницу, `/documentation` отдаёт README. Запуск описан в
 [README](../README.md#запуск-с-nginx), решения и проверки — в [AI_REVIEW](../AI_REVIEW.md).
 
 ## Active Coursework Context

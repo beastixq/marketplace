@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Маркетплейс</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #f5f5f5;
+      color: #1a1a1a;
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+
+    .container {
+      max-width: 76rem;
+      margin-inline: auto;
+      padding-inline: clamp(1rem, 3vw, 2rem);
+    }
+
+    header {
+      background: #fff;
+      border-bottom: 1px solid #e5e7eb;
+    }
+
+    .header-content {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem 1.5rem;
+      padding-block: 1rem;
+    }
+
+    h1 { margin: 0; font-size: 1.5rem; }
+    main { padding-block: 2rem 1rem; }
+    h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
+    p { margin: .25rem 0 1.25rem; color: #555; }
+
+    a { color: #1d4ed8; cursor: pointer; }
+    a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 3px; }
+
+    .primary-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding-inline: 1rem;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .primary-link:hover { background: #1d4ed8; text-decoration: underline; }
+    .primary-link:active { background: #1e40af; }
+
+    .sketches { display: grid; gap: 1rem; }
+
+    figure {
+      display: flex;
+      flex-direction: column;
+      margin: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    figure a { display: block; border-radius: 8px 8px 0 0; }
+    figure a:hover { outline: 2px solid #2563eb; outline-offset: -2px; }
+    figure a:active { outline-offset: -4px; }
+    img { display: block; width: 100%; height: auto; border-radius: inherit; }
+    figcaption { margin-top: auto; padding: .5rem 1rem .75rem; font-weight: 600; }
+
+    footer { padding-block: 0 1rem; }
+    footer a { display: inline-flex; align-items: center; min-height: 44px; }
+    footer a:hover { text-decoration-thickness: 2px; }
+    footer a:active { color: #1e40af; }
+
+    @media (min-width: 60rem) {
+      .sketches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-content">
+      <h1>Маркетплейс</h1>
+      <nav aria-label="Маркетплейс">
+        <a class="primary-link" href="/legacy/">Открыть маркетплейс</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <h2>Эскизы интерфейса</h2>
+    <p>Нажмите на эскиз, чтобы открыть его в полном размере.</p>
+    <div class="sketches">
+      <figure>
+        <a href="/static/img/catalog.png">
+          <img src="/static/img/catalog.png" width="1126" height="427" fetchpriority="high"
+               alt="Поиск товаров, выбор категории и сортировка в каталоге">
+        </a>
+        <figcaption>Каталог</figcaption>
+      </figure>
+      <figure>
+        <a href="/static/img/product.png">
+          <img src="/static/img/product.png" width="1126" height="427"
+               alt="Цена, остаток, добавление товара в корзину и форма отзыва">
+        </a>
+        <figcaption>Карточка товара и отзыв</figcaption>
+      </figure>
+      <figure>
+        <a href="/static/img/cart-checkout.png">
+          <img src="/static/img/cart-checkout.png" width="1126" height="427"
+               alt="Список товаров, изменение количества и выбор адреса доставки">
+        </a>
+        <figcaption>Корзина и оформление</figcaption>
+      </figure>
+      <figure>
+        <a href="/static/img/orders-payment.png">
+          <img src="/static/img/orders-payment.png" width="1126" height="394"
+               alt="Текущие и завершённые заказы с действиями оплаты и отмены">
+        </a>
+        <figcaption>Заказы и оплата</figcaption>
+      </figure>
+    </div>
+  </main>
+  <footer class="container">
+    <a href="/documentation">Документация проекта</a>
+  </footer>
+</body>
+</html>
