@@ -28,6 +28,10 @@ migrate:
 test:
 	go test ./...
 
+.PHONY: test-proxy-routes
+test-proxy-routes:
+	python3 scripts/testing/check_proxy_routes.py
+
 test-unit:
 	go test $(UNIT_PACKAGES)
 
