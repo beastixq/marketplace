@@ -211,13 +211,16 @@ func (s *Service) CheckoutCart(ctx context.Context, a Actor, c d.CheckoutCommand
 		completed = &receipt
 		return nil
 	})
-	if err == nil && completed != nil && s.config.ReceiptCache != nil {
+	if err != nil {
+		return d.CheckoutResult{}, err
+	}
+	if completed != nil && s.config.ReceiptCache != nil {
 		remaining := completed.CompletedAt.Add(24 * time.Hour).Sub(s.config.Clock.Now())
 		if remaining > 0 {
 			_ = s.config.ReceiptCache.Put(ctx, *completed, remaining)
 		}
 	}
-	return
+	return out, nil
 }
 func (s *Service) ListOrders(ctx context.Context, a Actor, f d.OrderFilter) (d.List[d.Order], error) {
 	if e := require(a, m.RoleBuyer, m.RoleSeller, m.RoleAdmin); e != nil {

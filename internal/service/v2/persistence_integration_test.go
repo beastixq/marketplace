@@ -241,9 +241,12 @@ func (unavailableCache) Put(context.Context, d.Receipt, time.Duration) error {
 func TestPersistence_CheckoutRollbackAndLostResponse_Integration(t *testing.T) {
 	f := fresh(t)
 	command := f.command(t, 2)
-	_, err := f.service(failedReceipt{f.repository}, nil).CheckoutCart(f.ctx, f.buyer, command)
+	out, err := f.service(failedReceipt{f.repository}, nil).CheckoutCart(f.ctx, f.buyer, command)
 	if err == nil {
 		t.Fatal("injected receipt fault succeeded")
+	}
+	if out.Orders != nil || out.Replayed {
+		t.Fatal("failed checkout returned a result")
 	}
 	cart := must(f.s.GetCurrentCart(f.ctx, f.buyer))
 	if cart.ID != command.CartID || len(cart.Items) != 1 {
