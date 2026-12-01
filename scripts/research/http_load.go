@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/csv"
 	"flag"
@@ -8,7 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"sort"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -71,7 +72,7 @@ func main() {
 		rows = append(rows, r)
 	}
 	elapsed := time.Since(startAll)
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Index < rows[j].Index })
+	slices.SortFunc(rows, func(a, b result) int { return cmp.Compare(a.Index, b.Index) })
 
 	if err := writeDetails(*csvPath, *label, rows); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -180,7 +181,7 @@ func appendSummary(path string, label string, requests int, concurrency int, ela
 			errors++
 		}
 	}
-	sort.Float64s(latencies)
+	slices.Sort(latencies)
 	if len(latencies) == 0 {
 		latencies = []float64{0}
 	}

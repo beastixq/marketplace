@@ -1,9 +1,10 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"sort"
+	"slices"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
@@ -232,7 +233,7 @@ func sortedV2IDs[V any](values map[int64]V) []int64 {
 	for id := range values {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.Sort(ids)
 	return ids
 }
 func (r *V2Repository) TransitionOrder(ctx context.Context, order d.Order, to m.OrderStatus, deltas []d.InventoryDelta) (d.Order, error) {
@@ -240,7 +241,7 @@ func (r *V2Repository) TransitionOrder(ctx context.Context, order d.Order, to m.
 		return d.Order{}, err
 	}
 	deltas = append([]d.InventoryDelta(nil), deltas...)
-	sort.Slice(deltas, func(i, j int) bool { return deltas[i].ProductID < deltas[j].ProductID })
+	slices.SortFunc(deltas, func(a, b d.InventoryDelta) int { return cmp.Compare(a.ProductID, b.ProductID) })
 	for _, delta := range deltas {
 		if err := r.exec(ctx, v2Update("products").Set("stock_quantity", sq.Expr("stock_quantity+?", delta.Stock)).Set("reserved_quantity", sq.Expr("reserved_quantity+?", delta.Reserved)).Where(sq.Eq{"id": delta.ProductID})); err != nil {
 			return d.Order{}, err

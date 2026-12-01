@@ -1,6 +1,7 @@
 package v2
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	legacy "github.com/beastixq/marketplace/internal/service"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
-	"sort"
+	"slices"
 	"time"
 )
 
@@ -164,7 +165,7 @@ func (s *Service) CheckoutCart(ctx context.Context, a Actor, c d.CheckoutCommand
 		for _, item := range cart.Items {
 			ids = append(ids, item.ProductID)
 		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		slices.Sort(ids)
 		products, e := s.repo.LockProducts(ctx, ids)
 		if e != nil {
 			return e
@@ -188,7 +189,7 @@ func (s *Service) CheckoutCart(ctx context.Context, a Actor, c d.CheckoutCommand
 		for id := range groups {
 			sellerIDs = append(sellerIDs, id)
 		}
-		sort.Slice(sellerIDs, func(i, j int) bool { return sellerIDs[i] < sellerIDs[j] })
+		slices.Sort(sellerIDs)
 		now = s.config.Clock.Now()
 		orders := []d.Order{}
 		snapshot := d.AddressSnapshot{ID: address.ID, City: address.City, Street: address.Street, House: address.House, ZipCode: address.ZipCode, IsDefault: address.IsDefault}
@@ -307,7 +308,7 @@ func inventoryFor(o d.Order, to m.OrderStatus) []d.InventoryDelta {
 			out = append(out, delta)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ProductID < out[j].ProductID })
+	slices.SortFunc(out, func(a, b d.InventoryDelta) int { return cmp.Compare(a.ProductID, b.ProductID) })
 	return out
 }
 func (s *Service) PatchOrderStatus(ctx context.Context, a Actor, id int64, to m.OrderStatus) (out d.Order, err error) {

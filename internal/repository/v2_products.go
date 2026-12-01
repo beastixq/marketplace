@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
-	"sort"
+	"slices"
 
 	sq "github.com/Masterminds/squirrel"
 	d "github.com/beastixq/marketplace/internal/model/v2"
@@ -93,7 +93,7 @@ func (r *V2Repository) replaceV2Categories(ctx context.Context, id int64, ids []
 		return v2Error(err)
 	}
 	ids = append([]int64(nil), ids...)
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.Sort(ids)
 	if len(ids) == 0 {
 		return nil
 	}

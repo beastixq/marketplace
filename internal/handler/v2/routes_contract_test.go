@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,7 +89,7 @@ func TestRoutes_OpenAPIInventory(t *testing.T) {
 		if len(allow) == 0 {
 			continue
 		}
-		sort.Strings(allow)
+		slices.Sort(allow)
 		t.Run("method "+path, func(t *testing.T) {
 			url := parameter.ReplaceAllString(path, "1")
 			w := httptest.NewRecorder()

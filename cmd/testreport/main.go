@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -183,13 +184,13 @@ func readReport(input io.Reader) (report, error) {
 		if pkg.Status == "fail" || pkg.Status == "incomplete" {
 			results.FailedPackages++
 		}
-		sort.Slice(pkg.Tests, func(i, j int) bool { return pkg.Tests[i].Name < pkg.Tests[j].Name })
+		slices.SortFunc(pkg.Tests, func(a, b *testResult) int { return cmp.Compare(a.Name, b.Name) })
 		results.Packages = append(results.Packages, pkg)
 	}
 	if len(results.Packages) == 0 {
 		return report{}, errors.New("no package test events found")
 	}
-	sort.Slice(results.Packages, func(i, j int) bool { return results.Packages[i].Name < results.Packages[j].Name })
+	slices.SortFunc(results.Packages, func(a, b *packageResult) int { return cmp.Compare(a.Name, b.Name) })
 	return results, nil
 }
 
