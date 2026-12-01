@@ -3,7 +3,7 @@
 ## Go
 
 - Before changing Go code, apply the mandatory
-  [Go And Clean Code rules](../AGENTS.md#go-and-clean-code), including state,
+  [Go And Clean Code rules](agent-development.md#go-and-clean-code), including state,
   startup and lifecycle ownership.
 - Follow standard Go formatting with `gofmt`.
 - Pass `context.Context` as the first argument on service and repository methods.
@@ -11,9 +11,9 @@
 ## Architecture Style
 
 - Before changing layer contracts or composition, apply the mandatory
-  [Architecture and layer rules](../AGENTS.md#architecture).
+  [Architecture and layer rules](agent-development.md#architecture).
 - For a new cross-layer pattern and for final review, follow
-  [Implementation And Review Gates](../AGENTS.md#implementation-and-review-gates).
+  [Implementation And Review Gates](agent-development.md#implementation-and-review-gates).
 
 ## Error Style
 
@@ -38,9 +38,9 @@
 ## API Style
 
 - Before changing routes, DTOs, validation or error responses, apply the mandatory
-  [Handler Layer rules](../AGENTS.md#handler-layer) and the contract for the API
+  [Handler Layer rules](agent-development.md#handler-layer) and the contract for the API
   version being changed. They define typed bindings, transport boundaries and
-  legacy compatibility.
+  historical data compatibility.
 
 ## Web UI Style
 
@@ -76,7 +76,7 @@
 - Prefer short, actionable docs over exhaustive prose.
 - If docs and code conflict, trust current code and update docs.
 - For UI and Swagger text, apply the audience and task rule in
-  [AGENTS.md](../AGENTS.md#user-facing-text). Describe what the user needs to do
+  [AGENTS.md](agent-development.md#user-facing-text). Describe what the user needs to do
   or understand; keep development and verification records in project docs.
 
 ## Git Commits

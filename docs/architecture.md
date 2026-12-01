@@ -8,14 +8,12 @@ Runtime call flow:
 
 ```text
 TUI / MPA -> typed HTTP client -> v2 handler -> v2 service -> repository
-v1 handler -> legacy service -> legacy repository
 ```
 
 Source dependency direction:
 
 ```text
 v2 handler -> v2 service <- v2 repository / cache adapters
-v1 handler -> legacy service <- legacy repository
 ```
 
 The distinction is mandatory. The service layer uses repository behavior through interfaces, but it does not depend on repository implementations. Service packages export the interfaces they need. Repository packages import service interfaces and implement them.
@@ -27,11 +25,11 @@ The distinction is mandatory. The service layer uses repository behavior through
 | Domain model | `internal/model/` | Business/domain structs and value types. Not DB rows and not HTTP DTOs. |
 | Service | `internal/service/` | Use cases, business rules, authorization decisions, order lifecycle, service-owned interfaces, application errors. |
 | Repository | `internal/repository/` | SQL, pgx/pgxpool, transactions, DB row mapping, database error translation. |
-| API handler | `internal/handler/` | JSON HTTP handlers, request/response DTOs, request validation, service error mapping. |
+| API handler | `internal/handler/v2/` | JSON HTTP handlers, transport DTOs in `internal/api/v2`, request validation, service error mapping. |
 | Web UI | `internal/web/` | Server-rendered MPA controllers, `html/template` templates, static CSS. |
 | Middleware | `internal/middleware/` | Auth, RBAC, request logging, recovery, actor propagation. |
 | Ports/adapters | `internal/port/`, `internal/adapter/` | External service contracts and implementations, currently payment gateway code. |
-| Components | `internal/component/` | Wiring helpers for repository/service/tech UI composition. |
+| Components | `internal/component/` | Wiring helpers for tech UI composition. |
 | Commands | `cmd/api`, `cmd/seed`, `cmd/techui` | Application entry points. |
 
 V2 registers explicit `chi` routes to named HTTP handler methods. Handlers are
@@ -92,21 +90,18 @@ Business rules belong in service code:
 
 Repository code translates database conditions into database-agnostic service errors at the repository boundary. Service and handler code must not inspect `pgx`, `pgconn`, SQLSTATE codes, or constraint names.
 
-Handlers map service/application errors to HTTP status codes in `internal/handler/service_error.go`. Use `errors.Is` / `errors.As`, wrap with `%w`, use `pgerrcode.*` in repository code, and use `net/http` constants in HTTP code.
+Handlers map service/application errors to HTTP status codes in `internal/handler/v2/response.go`. Use `errors.Is` / `errors.As`, wrap with `%w`, use `pgerrcode.*` in repository code, and use `net/http` constants in HTTP code.
 
 ## Web And API Surfaces
 
-The process serves `/api/v1/`, `/api/v2/`, Swagger UI at `/swagger/`, and the
+The process serves `/api/v2/`, Swagger UI at `/swagger/`, and the
 server-rendered MPA at `/`. The canonical [OpenAPI](../api/openapi.yaml) defines
 v2 transport behavior. Its amended contract and compatibility decisions are
 recorded in [the implementation plan](../weblab3plan.md).
 
-V1 keeps its handlers and legacy usecases, including known role/revocation,
-payment TTL and product-cache defects. New domain types and usecases live in
-`internal/model/v2` and `internal/service/v2`; their ports are implemented by
-separate adapters in the repository package. Shared helpers are reused only
-when legacy semantics remain unchanged. The widened total column retains the
-old numeric cast on legacy writes.
+The legacy v1 handlers and usecases were removed after WebLab#3. Historical
+order rows retain a readable address representation and effective deadline;
+all application operations use the v2 service and repository.
 
 `internal/api/v2` owns transport-only DTOs shared by the HTTP adapter and typed
 client. It has no service, repository or domain dependency. Domain results are
@@ -137,7 +132,7 @@ remain later WebLabs work.
 
 Redis mechanics live in `internal/cache`, behind service-owned ports. Handlers
 and UI controllers do not invalidate cache. See [cache.md](cache.md) for keys,
-TTLs, failure behavior and the deliberately preserved legacy caveats.
+TTLs and failure behavior.
 
 V2 revocation checks fail closed; revocation storage is an authentication
 dependency. Checkout and product cache failures fall back to PostgreSQL where

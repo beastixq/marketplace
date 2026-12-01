@@ -1,9 +1,7 @@
 # Order Lifecycle
 
 V2 lifecycle behavior is implemented in `internal/service/v2/orders.go`.
-The original `internal/service/order_service.go`, payment service and transition
-table remain the legacy path. Both store status in the same PostgreSQL tables;
-service code owns lifecycle policy.
+Service code owns lifecycle policy. The server exposes only v2; historical database orders remain readable and use their effective payment deadline.
 
 The canonical [OpenAPI](../api/openapi.yaml) exposes draft through
 `/api/v2/users/me/cart` and non-draft orders through `/api/v2/orders`.
@@ -24,14 +22,9 @@ address, nullable seller/address and `checked_out_at = null`; they do not claim
 a reconstructed historical snapshot. A v2 checkout using a legacy incomplete
 address rejects it with 422 until the address is completed.
 
-A persisted payment policy separates new deadlines from the legacy
-created-at calculation. Both expiration paths and callbacks select by that
-policy. V1 bugs remain intentionally preserved for legacy orders. See
-[payments](payments.md), [contract details](openapi-spec.md) and the
-[implementation plan](../weblab3plan.md).
-
-The detailed original algorithm below is the preserved legacy reference;
-the status effects themselves apply to both versions.
+A persisted payment policy distinguishes saved checkout deadlines from historical
+orders whose deadline is derived from creation time. The same v2 service handles
+both kinds of rows. See [payments](payments.md) and [OpenAPI](openapi-spec.md).
 
 ## Statuses
 
@@ -48,8 +41,7 @@ the status effects themselves apply to both versions.
 
 The rendered diagram is embedded in [README.md](../README.md#жизненный-цикл-заказа).
 Its source is [OrderLifecycle.puml](../diagrams/src/OrderLifecycle.puml).
-When changing lifecycle rules, update the diagram to match `orderTransitionRules`
-and the service entrypoints. Regenerate both formats with a local `plantuml.jar`:
+When changing lifecycle rules, update the diagram to match the transition checks in `internal/service/v2/orders.go`. Regenerate both formats with a local `plantuml.jar`:
 
 ```bash
 make diagrams/out/OrderLifecycle.svg diagrams/out/OrderLifecycle.png
@@ -62,14 +54,14 @@ draft --checkout--> pending --payment--> paid --ship--> shipped --deliver--> del
                       +--cancel/expire--------> cancelled
 ```
 
-Allowed transitions are centralized in `orderTransitionRules`:
+Allowed transitions:
 
 | Transition | From | To | Caller |
 | --- | --- | --- | --- |
-| checkout | `draft` | `pending` | Buyer through `OrderService.Checkout`. |
-| pay | `pending` | `paid` | `PaymentService.ProcessOrderPayment`; `OrderService.PayOrder` remains for legacy service tests; UI uses HTTP callbacks. |
+| checkout | `draft` | `pending` | Buyer through `CheckoutCart`. |
+| pay | `pending` | `paid` | `ProcessMockBankCallback`. |
 | cancel | `pending`, `paid` | `cancelled` | Buyer who owns the order, or admin. |
-| expire | `pending` | `cancelled` | `OrderExpirationWorker` through `OrderService.ExpireOrders`. |
+| expire | `pending` | `cancelled` | `RunExpirationWorker` through `ExpireOrders`. |
 | ship | `paid` | `shipped` | Seller who owns `orders.seller_id`. |
 | deliver | `shipped` | `delivered` | Seller who owns `orders.seller_id`. |
 
@@ -91,7 +83,7 @@ There is no current seller cancel endpoint or seller cancel service path.
 
 ## Checkout
 
-`OrderService.Checkout` is buyer-only and runs in one transaction:
+`CheckoutCart` is buyer-only and runs in one transaction:
 
 1. Lock the buyer cart with an advisory transaction lock.
 2. Load the selected address and verify that it belongs to the buyer.
@@ -116,24 +108,10 @@ original cart's items are removed by the `order_items.order_id` foreign key
 
 ## Payment And Expiration
 
-Payments are documented in `docs/payments.md`.
-
-The preserved legacy payment deadline is computed as:
-
-```text
-orders.created_at + payment.ttl
-```
-
-This is important because single-seller checkout reuses the draft cart row, so
-its deadline is based on cart creation time. Multi-seller checkout creates new
-pending orders, so those deadlines start at checkout time.
-
-The legacy branch of `OrderExpirationWorker` runs every
-`orders.expiration_check_interval`, computes
-`deadline = now - payment.ttl`, selects pending orders with
-`created_at <= deadline`, transitions them to `cancelled`, and releases reserved
-stock. If a concurrent payment already changed the status, the worker skips that
-order.
+New orders use the saved payment deadline. Historical orders use
+`created_at + payment.ttl`. The worker locks and rechecks pending orders before
+cancelling them and releasing reservations; a concurrent payment and expiration
+cannot both transition the same pending order. See [payments](payments.md).
 
 ## Stock Reservation
 

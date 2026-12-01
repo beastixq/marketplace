@@ -4,7 +4,7 @@
 
 ## BUG-001 Payment TTL Starts From Draft Cart Creation
 
-Status: open
+Status: historical; v1 removed after WebLab#3
 Severity: medium
 Area: v1/orders/payments
 Found: 2026-05-13
@@ -35,7 +35,7 @@ Decision:
 `checked_out_at` и `payment_expires_at` в [контракте v2](../api/openapi.yaml).
 В ЛР3 checkout v2 сохраняет эти поля и payment policy; callback и worker
 используют persisted deadline v2. Legacy-заказы сохраняют прежний расчёт
-от created_at, поэтому дефект v1 остаётся открытым. [Передача](openapi-spec.md).
+от created_at для исторических строк; v1 больше не обслуживается. [Передача](openapi-spec.md).
 
 ## TD-001 ER Chen Missing Entity Relationships
 
@@ -204,8 +204,8 @@ categories.search — в name или description; products.name ищет тол�
 
 ## TD-005 Shorten Agent Guidance
 
-Status: scheduled, mandatory immediately after WebLab#3
-Priority: first task after WebLab#3, before starting another lab
+Status: resolved, 2026-12-01
+Priority: completed before WebLab#4
 Found: 2026-11-11
 Area: agent guidance/documentation
 
@@ -219,26 +219,18 @@ Area: agent guidance/documentation
 Убрать повторы, сохранив требования, ограничения и решения пользователя;
 согласовать ссылки и инструкции `.codex/agents/*.toml`.
 
-Критерий завершения: корневой файл стал существенно короче, обязательные правила
-не потеряны, для вынесенных инструкций указано, когда их читать, локальные ссылки
-проверены. Это обязательная следующая задача после ЛР3, а не необязательная
-уборка; сейчас реорганизация не начинается и в остаток ЛР3 не включается.
+Выполнено при подготовке общего main: корневой файл сокращён, правила слоёв
+и Go вынесены в [agent-development.md](agent-development.md), Learning Mode —
+в [learning-mode.md](learning-mode.md). Профили Codex ссылаются на общие правила.
 
 ## TD-006 Extend Testing Coursework Coverage To API V2
 
-Status: deferred
+Status: in transition; see final port evidence
 Found: 2026-12-01
 Area: testing / CI
 
-Ветка `benchmark` (`37c5a9b`) содержит E2E покупки через `/api/v1` и
-интеграционные тесты прежних сервисов. Сохранять их как проверки совместимости
-v1. При пробном объединении с WebLab#3 (`95fb158`) они прошли на отдельной БД
-с миграциями 001–017; E2E прошёл в Docker-сети с API и Redis. Отдельный набор
-v2 integration и HTTP runner ЛР3 также прошли.
-
-После объединения расширить общий тестовый стенд и CI: явно включить v2
-integration с выделенной БД и Redis, добавить v2 E2E и закрыть недостающие
-критерии четырёх сценариев ЛР1 из аудита в `weblab3plan.md`. Сохранять прежние
-ожидания v1. Проверки восстановления, очистки данных, отчётности и параллельных
-запусков адаптировать к обеим версиям там, где они зависят от новых сущностей.
-Полная адаптация пакета TAD к v2 не является условием перехода к WebLab#4.
+При пробном объединении `benchmark` и WebLab#3 обе версии API прошли проверки.
+Затем студент согласовал удаление v1 и максимальный перенос осмысленного
+покрытия на v2. Устаревшие тесты удалённого runtime не должны запускаться
+как проверки актуальных сервисов. Сохранить карту сценариев и явно обозначить
+оставшееся покрытие, не подменяя функциональную эквивалентность числом тестов.

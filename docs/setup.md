@@ -152,7 +152,6 @@ go run ./cmd/api -config config/config.yaml
 
 The same server mounts:
 
-- Legacy JSON API: `/api/v1/...`.
 - Canonical JSON API: `/api/v2/...`.
 - Swagger UI and the original OpenAPI: `/swagger/`.
 - Server-rendered MPA: `/`; static assets: `/static/...`.
@@ -168,11 +167,9 @@ otherwise it is derived from `server.addr`. It is never taken from request
 Host headers. `payment.gateway_url` is the origin only, for example
 `http://localhost:8080`; the gateway appends `/mock_bank/payment` itself.
 
-Redis is required for protected v2 operations. `redis.enabled` controls the
-legacy product cache, while v2 revocation/receipt/product adapters are wired
-separately. Preserve the Redis volume for revocation; see [cache.md](cache.md).
+Redis is required for authentication; the server checks connectivity at startup. Preserve the Redis volume for revocation; see [cache.md](cache.md).
 For a fresh lab dataset, use a new database rather than trying to reconstruct
-historical checkout snapshots. Existing v1 defects remain intentionally intact.
+historical checkout snapshots. Historical order records remain readable.
 
 ## Tech UI
 
@@ -191,7 +188,7 @@ MARKETPLACE_API_URL=http://127.0.0.1:8080 go run ./cmd/techui -config config/cli
 
 TUI needs neither `DATABASE_URL` nor `JWT_SECRET`, opens no PostgreSQL/Redis
 connections and starts no background worker. Both TUI and MPA call v2 while
-legacy API requests remain available in the same process.
+the v2 API remains available in the same process.
 
 ## Logs
 

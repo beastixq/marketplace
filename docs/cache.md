@@ -6,9 +6,8 @@ dependency; they have different failure semantics from ordinary cache reads.
 
 ## Wiring and persistence
 
-`cmd/api` creates bounded v2 Redis adapters regardless of `redis.enabled`.
-That flag controls only the preserved legacy product cache. Redis must be
-available for protected v2 requests. `redis.operation_timeout` defaults to two
+`cmd/api` creates one bounded Redis client and checks connectivity at startup.
+Redis is required for protected requests. `redis.operation_timeout` defaults to two
 seconds; requests also carry their caller context. The Compose Redis service
 has a persistent volume, AOF with `appendfsync always`, and `noeviction` so
 revocation keys are not silently evicted. A successful logout is stored until
@@ -21,8 +20,7 @@ TUI and MPA do not connect Redis themselves; they call v2 over HTTP.
 
 | Key | Lifetime | Semantics |
 | --- | --- | --- |
-| `products:{id}` | 5 minutes | Legacy product cache, deliberately unchanged. |
-| `v2:revoked:{jti}` | Remaining JWT lifetime | V2 authentication rejects this token; v1 intentionally ignores the blocklist. |
+| `v2:revoked:{jti}` | Remaining JWT lifetime | Authentication rejects this token. |
 | `v2:checkout:{digest}` | Remaining part of 24 hours after completion | Digest scopes buyer ID and normalized UUID; caches the committed checkout receipt. |
 | `v2:products:{database_digest}:{id}:{revision}` | 5 minutes | Complete domain aggregate for exactly one product revision. |
 
@@ -56,12 +54,7 @@ If revoked-JWT lookup fails, a protected v2 operation returns a server error.
 It never treats an unavailable blocklist as proof that a token is valid.
 Logout does not report success if revocation storage fails.
 
-## Preserved legacy limitations
-
-Legacy `ProductRepoCache` still invalidates only update/delete, including its
-pre-commit timing. Stock/reserve and review changes may leave `products:{id}`
-stale until TTL. These known v1 defects were explicitly retained. The fresh v2
-metadata path and separate cache do not depend on legacy entries.
+## Scope
 
 Catalog, category-tree and session-object caches remain unimplemented. Redis
 Cluster, automatic failover and cache performance tuning are outside this lab.

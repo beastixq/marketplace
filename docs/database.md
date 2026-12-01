@@ -135,7 +135,7 @@ Database grants are a safety layer. Application service code still enforces owne
 ## V2 persistence
 
 WebLab#3 uses a fresh database migrated through `017_v2_phone.sql`; it does
-not convert historical legacy orders into v2 snapshots. Both APIs share tables.
+not convert historical legacy orders into v2 snapshots. Only v2 serves these tables.
 `orders.payment_policy` defaults to `legacy`; v2 checkout writes `v2`, an explicit
 `checked_out_at`, a `payment_expires_at` and typed `snapshot_*` address columns.
 The snapshot and deadline cannot be changed after checkout. The original
@@ -160,11 +160,10 @@ cart/address payload, immutable JSON checkout result and completion/expiry times
 Expiry is exactly 24 hours after completion. Checkout writes the receipt in the
 same transaction as orders and reservations. A nonblocking transaction advisory
 lock protects the key; PostgreSQL remains authoritative when Redis is unavailable.
-An expired receipt can be deleted and replaced under that guard. V1 expiry
-queries select only `legacy`; v2 expiry queries use persisted v2 deadlines.
+An expired receipt can be deleted and replaced under that guard. Historical rows
+use creation time plus TTL, while new orders use persisted deadlines.
 
-Migration 017 widens `users.phone` to `VARCHAR(30)` for the v2 contract; legacy
-repository assignments retain their previous 20-character boundary. New receipt
+Migration 017 widens `users.phone` to `VARCHAR(30)` for the v2 contract. New receipt
 tables receive explicit admin and analyst grants; migration 003's grants on
 existing tables do not automatically cover newly created tables. Those grants
 are part of migration 016, alongside the receipt table.

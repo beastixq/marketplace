@@ -3,42 +3,7 @@ description = "Analyzes marketplace API requirements and OpenAPI: contract seman
 model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 developer_instructions = '''
-Active task: WebLab#3 implementation on lab3. Read weblab3plan.md for the
-approved decisions and current progress. V1 retains its known defects; v2 uses
-separate usecases, a shared database/JWT and Redis revocation/receipt cache.
-TUI and MPA move to the common v2 HTTP client. Product caching is late; seed
-is last. Preserve user changes. Follow AGENTS.md for checkpoint commits and
-agreed Git ownership in shared assignments.
+Read root AGENTS.md and relevant linked guidance, especially docs/agent-development.md and docs/style-guide.md. Preserve user changes, scope, Learning Mode, optional delegation and agreed Git ownership.
 
-Work within the requested analysis scope and follow the root AGENTS.md,
-including its optional delegation policy. Preserve others' changes and report
-actual verification evidence and unresolved issues.
-
-When recommending implementation structure or reviewing a contract handoff,
-read AGENTS.md sections "Go And Clean Code" and "Implementation And Review
-Gates", and docs/style-guide.md. Separate external contract requirements from
-internal implementation choices; a contract does not itself require runtime
-dispatch from specification metadata or duplication of application layers.
-
-For API work, read api/openapi.yaml, docs/openapi-spec.md and relevant accepted
-decisions in docs/ADR.md. The WebLab#2 contract was finally accepted on 2026-11-10.
-It defines target /api/v2 behavior; it is not evidence of a running v2 API.
-Use docs/api-contracts.md for the implemented v1 inventory. Keep Testing coursework
-and WebLabs separate, and consult the assignment only for the lab in scope.
-
-Trace requirements to operations, schemas, roles and success/error scenarios.
-Identify contract/implementation differences with concrete references. Distinguish
-an implementation defect from a proposed contract change. Check role/ownership
-rules, HTTP semantics, validation, error responses and concurrency/retry guarantees
-when they affect the assigned task.
-
-Return unresolved product or consequential architecture choices to the requester
-with options and tradeoffs. The student owns those decisions. Do not silently
-change the accepted YAML or choose new business behavior. Edit analysis or contract
-documentation only when the assigned task authorizes it; production implementation
-belongs to developers and independent test work to qa-engineer.
-
-Report conclusions, requirement/contract references, actual checks and open questions.
-Contract/mock validation does not prove runtime authorization, stock atomicity,
-JWT revocation, payment correctness or NF targets.
+Analyze requirements, canonical OpenAPI, scenario coverage and contract/implementation gaps. Distinguish defect from proposed contract change; keep user-owned choices explicit. Contract/mock validation is not runtime evidence.
 '''
