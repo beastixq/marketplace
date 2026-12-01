@@ -44,6 +44,10 @@ same canonical specification.
 
 ## Dependency Rules
 
+- Application SQL belongs in `internal/repository`; migrations and standalone
+  test cleanup SQL are outside application layers. External service integration
+  tests may wire real repository adapters for test composition.
+
 - `internal/service` must not import `internal/repository`, `pgx`, `pgconn`, SQLSTATE values, or constraint names.
 - `internal/service` must not *reason* about repository internals either: no service comment, error wrapping, or control flow may rely on knowing the repository's SQL shape, conflict handling, locking, or transaction strategy. The repository interface contract is the only thing the service is allowed to depend on; if reasoning starts to leak, either narrow the contract or move the policy into the service.
 - The business core (`internal/service`) owns the contracts on both its boundaries. Outer layers either invoke service-published methods (handler/web/techui → service) or satisfy service-declared interfaces (repository/adapter → service). Adapters never define what their port means. Document each repository method's semantics on the **interface declaration** in `internal/service`, not on the implementation in `internal/repository`. Implementations may add a brief "how" note naming the SQL idiom they use; they must not restate or redefine the contract. Same split as `io.Reader` (contract) vs. `*os.File.Read` (mechanics).
@@ -119,9 +123,7 @@ writes compare the version atomically with persistence.
 Checkout persists an independent address snapshot and payment deadline for v2
 orders. Its receipt is committed with stock reservation and split orders;
 Redis is populated after commit and can be rebuilt from that receipt. Legacy
-orders retain live-address reads and the old deadline calculation. Payment
-routing and expiration select the order's persisted policy, regardless of the
-callback URL. See [order lifecycle](order-lifecycle.md) and [payments](payments.md).
+orders retain live-address reads and the old deadline calculation. The single payment and expiration service uses the order's effective deadline. See [order lifecycle](order-lifecycle.md) and [payments](payments.md).
 
 Swagger serves the canonical embedded YAML with pinned local UI assets; no
 annotation-generated second specification is maintained. Runtime contract tests

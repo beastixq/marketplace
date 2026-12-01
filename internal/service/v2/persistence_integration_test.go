@@ -22,7 +22,7 @@ import (
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
 	repo "github.com/beastixq/marketplace/internal/repository"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -41,10 +41,10 @@ type fixture struct {
 	ctx           context.Context
 	pool          *pgxpool.Pool
 	repository    *repo.V2Repository
-	s             *svc.Service
-	cfg           svc.Config
+	s             *v2.Service
+	cfg           v2.Config
 	clock         *controlledClock
-	buyer, seller svc.Actor
+	buyer, seller v2.Actor
 	address       d.Address
 	product       d.ProductView
 	category      d.Category
@@ -70,13 +70,13 @@ func fresh(t *testing.T) *fixture {
 	}
 	clock := &controlledClock{now: time.Now().UTC().Truncate(time.Microsecond)}
 	r := repo.NewV2Repository(pool, 30*time.Minute)
-	cfg := svc.Config{Clock: clock, BcryptCost: 4, JWTSecret: "qa", PaymentTTL: 30 * time.Minute}
-	s := svc.New(r, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
+	cfg := v2.Config{Clock: clock, BcryptCost: 4, JWTSecret: "qa", PaymentTTL: 30 * time.Minute}
+	s := v2.New(r, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
 	u := must(s.RegisterUser(ctx, d.UserRegistration{Email: uuid.NewString() + "@example.test", Password: "password1", FullName: "u1", Role: m.RoleBuyer}))
 	v := must(s.RegisterUser(ctx, d.UserRegistration{Email: uuid.NewString() + "@example.test", Password: "password1", FullName: "s1", Role: m.RoleSeller}))
-	f := &fixture{ctx: ctx, pool: pool, repository: r, s: s, cfg: cfg, clock: clock, buyer: svc.Actor{UserID: u.ID, Role: m.RoleBuyer}, seller: svc.Actor{UserID: v.ID, Role: m.RoleSeller}}
+	f := &fixture{ctx: ctx, pool: pool, repository: r, s: s, cfg: cfg, clock: clock, buyer: v2.Actor{UserID: u.ID, Role: m.RoleBuyer}, seller: v2.Actor{UserID: v.ID, Role: m.RoleSeller}}
 	seller := must(s.CreateSellerProfile(ctx, f.seller, d.SellerCreate{CompanyName: "s1"}))
-	f.category = must(s.CreateCategory(ctx, svc.Actor{UserID: u.ID, Role: m.RoleAdmin}, d.CategoryCreate{Name: fmt.Sprintf("c%d", u.ID)}))
+	f.category = must(s.CreateCategory(ctx, v2.Actor{UserID: u.ID, Role: m.RoleAdmin}, d.CategoryCreate{Name: fmt.Sprintf("c%d", u.ID)}))
 	f.product = must(s.CreateProduct(ctx, f.seller, d.ProductCreate{Name: "p1", Price: decimal.RequireFromString("3.25"), StockQuantity: 10, CategoryIDs: []int64{f.category.ID}}))
 	f.address = must(s.CreateCurrentAddress(ctx, f.buyer, d.AddressCreate{City: "c1", Street: "s1", House: "1", ZipCode: "1", IsDefault: true}))
 	t.Cleanup(func() {
@@ -104,10 +104,10 @@ func (f *fixture) command(t *testing.T, q int) d.CheckoutCommand {
 	cart := must(f.s.GetCurrentCart(f.ctx, f.buyer))
 	return d.CheckoutCommand{CartID: cart.ID, AddressID: f.address.ID, Key: uuid.NewString()}
 }
-func (f *fixture) service(r svc.Repository, cache svc.ReceiptCache) *svc.Service {
+func (f *fixture) service(r v2.Repository, cache v2.ReceiptCache) *v2.Service {
 	cfg := f.cfg
 	cfg.ReceiptCache = cache
-	return svc.New(r, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
+	return v2.New(r, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
 }
 func token(order d.Order, amount decimal.Decimal) string {
 	raw, _ := json.Marshal(map[string]any{"order_id": order.ID, "amount": amount.StringFixed(2), "success": true})
@@ -115,7 +115,7 @@ func token(order d.Order, amount decimal.Decimal) string {
 }
 
 type barrierSave struct {
-	svc.Repository
+	v2.Repository
 	arrived chan struct{}
 	release chan struct{}
 }
@@ -144,7 +144,7 @@ func TestPersistence_ProductCAS_Integration(t *testing.T) {
 		e := <-done
 		if e == nil {
 			successes++
-		} else if errors.Is(e, svc.ErrStaleProduct) {
+		} else if errors.Is(e, v2.ErrStaleProduct) {
 			stale++
 		} else {
 			t.Fatal(e)
@@ -159,13 +159,13 @@ func TestPersistence_ProductCAS_Integration(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, e := f.s.PatchProduct(f.ctx, f.seller, f.product.Product.ID, d.ProductPrecondition{Tags: []string{current.ETag}}, d.ProductPatch{Name: d.Field[string]{Set: true, Value: "p4"}})
-	if !errors.Is(e, svc.ErrStaleProduct) {
+	if !errors.Is(e, v2.ErrStaleProduct) {
 		t.Fatalf("external update did not stale ETag: %v", e)
 	}
 }
 
 type holdProducts struct {
-	svc.Repository
+	v2.Repository
 	entered chan struct{}
 	release chan struct{}
 }
@@ -185,7 +185,7 @@ func TestPersistence_CheckoutGuardReplayAndRetention_Integration(t *testing.T) {
 	go func() { _, e := s.CheckoutCart(f.ctx, f.buyer, command); done <- e }()
 	<-r.entered
 	_, err := f.s.CheckoutCart(f.ctx, f.buyer, command)
-	if !errors.Is(err, svc.ErrCheckoutInProgress) {
+	if !errors.Is(err, v2.ErrCheckoutInProgress) {
 		t.Errorf("concurrent key=%v", err)
 	}
 	close(r.release)
@@ -205,7 +205,7 @@ func TestPersistence_CheckoutGuardReplayAndRetention_Integration(t *testing.T) {
 	altered := command
 	altered.AddressID++
 	_, err = f.s.CheckoutCart(f.ctx, f.buyer, altered)
-	if !errors.Is(err, svc.ErrKeyMismatch) {
+	if !errors.Is(err, v2.ErrKeyMismatch) {
 		t.Fatalf("reused key=%v", err)
 	}
 	f.clock.Set(f.clock.Now().Add(24*time.Hour - time.Microsecond))
@@ -223,7 +223,7 @@ func TestPersistence_CheckoutGuardReplayAndRetention_Integration(t *testing.T) {
 	}
 }
 
-type failedReceipt struct{ svc.Repository }
+type failedReceipt struct{ v2.Repository }
 
 func (failedReceipt) InsertReceipt(context.Context, d.Receipt) error {
 	return errors.New("receipt commit fault")
@@ -299,7 +299,7 @@ func TestPersistence_PaymentExpiryRaceAndStockOnce_Integration(t *testing.T) {
 	cmd := f.command(t, 2)
 	o := must(f.s.CheckoutCart(f.ctx, f.buyer, cmd)).Orders[0]
 	f.clock.Set(o.PaymentExpiresAt)
-	if _, e := f.s.GetOrderPaymentLink(f.ctx, f.buyer, o.ID); !errors.Is(e, svc.ErrPaymentExpired) {
+	if _, e := f.s.GetOrderPaymentLink(f.ctx, f.buyer, o.ID); !errors.Is(e, v2.ErrPaymentExpired) {
 		t.Fatalf("deadline link=%v", e)
 	}
 	start := make(chan struct{})
@@ -308,7 +308,7 @@ func TestPersistence_PaymentExpiryRaceAndStockOnce_Integration(t *testing.T) {
 	go func() { <-start; done <- f.s.ProcessMockBankCallback(f.ctx, token(o, o.TotalAmount)) }()
 	close(start)
 	for range 2 {
-		if e := <-done; e != nil && !errors.Is(e, svc.ErrPaymentExpired) {
+		if e := <-done; e != nil && !errors.Is(e, v2.ErrPaymentExpired) {
 			t.Fatal(e)
 		}
 	}
@@ -342,7 +342,7 @@ func TestPersistence_ConcurrentShippingConsumesStockOnce_Integration(t *testing.
 		e := <-done
 		if e == nil {
 			success++
-		} else if !errors.Is(e, svc.ErrInvalidTransition) {
+		} else if !errors.Is(e, v2.ErrInvalidTransition) {
 			t.Fatal(e)
 		}
 	}
@@ -363,7 +363,7 @@ func TestPersistence_RedisRevocationAndLiveRole_Integration(t *testing.T) {
 	if e := r.Ping(f.ctx).Err(); e != nil {
 		t.Fatal(e)
 	}
-	s := svc.New(f.repository, cache.NewV2TokenBlocklist(r, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), f.cfg)
+	s := v2.New(f.repository, cache.NewV2TokenBlocklist(r, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), f.cfg)
 	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
 	tok := must(s.IssueToken(f.ctx, u.Email, "password1"))
 	if _, e := f.pool.Exec(f.ctx, "UPDATE users SET role='analyst' WHERE id=$1", u.ID); e != nil {
@@ -376,7 +376,7 @@ func TestPersistence_RedisRevocationAndLiveRole_Integration(t *testing.T) {
 	if e := s.RevokeCurrentToken(f.ctx, claims); e != nil {
 		t.Fatal(e)
 	}
-	if _, _, e := s.Authenticate(f.ctx, tok.AccessToken); !errors.Is(e, svc.ErrUnauthorized) {
+	if _, _, e := s.Authenticate(f.ctx, tok.AccessToken); !errors.Is(e, v2.ErrUnauthorized) {
 		t.Fatalf("revoked auth=%v", e)
 	}
 	if ttl := r.TTL(f.ctx, "v2:revoked:"+claims.JTI.String()).Val(); ttl <= 0 || ttl > 24*time.Hour {
@@ -395,8 +395,8 @@ func TestPersistence_ProductCacheAuthoritativeRevisionAndVisibility_Integration(
 	cfg := f.cfg
 	cfg.ProductMetadata = f.repository
 	cfg.ProductCache = cache.NewV2ProductCache(rc, "qa-"+uuid.NewString(), time.Second)
-	s := svc.New(f.repository, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
-	read := func(a svc.Actor) d.ProductView { return must(s.GetProduct(f.ctx, a, f.product.Product.ID)) }
+	s := v2.New(f.repository, nil, payment.NewMockBankGateway("http://127.0.0.1"), cfg)
+	read := func(a v2.Actor) d.ProductView { return must(s.GetProduct(f.ctx, a, f.product.Product.ID)) }
 	if !read(f.seller).Managed || read(f.buyer).Managed {
 		t.Fatal("cached aggregate leaked managed representation")
 	}
@@ -421,7 +421,7 @@ func TestPersistence_ProductCacheAuthoritativeRevisionAndVisibility_Integration(
 	if p := read(f.buyer).Product; p.Rating == nil || *p.Rating != 5 {
 		t.Fatalf("warm cache ignored rating: %+v", p)
 	}
-	if err := f.s.DeleteCategory(f.ctx, svc.Actor{UserID: f.buyer.UserID, Role: m.RoleAdmin}, f.category.ID); err != nil {
+	if err := f.s.DeleteCategory(f.ctx, v2.Actor{UserID: f.buyer.UserID, Role: m.RoleAdmin}, f.category.ID); err != nil {
 		t.Fatal(err)
 	}
 	if ids := read(f.buyer).Product.CategoryIDs; len(ids) != 0 {
@@ -439,13 +439,13 @@ func TestPersistence_ProductCacheAuthoritativeRevisionAndVisibility_Integration(
 	if _, err := f.pool.Exec(f.ctx, "UPDATE products SET deleted_at=now() WHERE id=$1", f.product.Product.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.GetProduct(f.ctx, f.buyer, f.product.Product.ID); !errors.Is(err, svc.ErrNotFound) {
+	if _, err := s.GetProduct(f.ctx, f.buyer, f.product.Product.ID); !errors.Is(err, v2.ErrNotFound) {
 		t.Fatalf("deleted warm product=%v", err)
 	}
 }
 
 type userLockBarrier struct {
-	svc.Repository
+	v2.Repository
 	started chan struct{}
 	locked  chan struct{}
 	release chan struct{}
@@ -484,7 +484,7 @@ func TestPersistence_ProfileAndPasswordDoNotLoseUpdates_Integration(t *testing.T
 	if _, e := f.s.IssueToken(f.ctx, user.Email, "password2"); e != nil {
 		t.Fatalf("password update lost: %v", e)
 	}
-	if _, e := f.s.IssueToken(f.ctx, user.Email, "password1"); !errors.Is(e, svc.ErrUnauthorized) {
+	if _, e := f.s.IssueToken(f.ctx, user.Email, "password1"); !errors.Is(e, v2.ErrUnauthorized) {
 		t.Fatalf("old password still accepted: %v", e)
 	}
 }
@@ -507,7 +507,7 @@ func TestPersistence_HistoricalOrderDeadline_Integration(t *testing.T) {
 	if oldRead.CheckedOutAt != nil || !oldRead.PaymentExpiresAt.Equal(old.Add(30*time.Minute)) {
 		t.Fatalf("historical deadline=%v", oldRead.PaymentExpiresAt)
 	}
-	if _, err := f.s.GetOrderPaymentLink(f.ctx, f.buyer, id); !errors.Is(err, svc.ErrPaymentExpired) {
+	if _, err := f.s.GetOrderPaymentLink(f.ctx, f.buyer, id); !errors.Is(err, v2.ErrPaymentExpired) {
 		t.Fatalf("historical deadline error=%v", err)
 	}
 	if err := f.s.ExpireOrders(f.ctx); err != nil {
@@ -550,7 +550,7 @@ func TestPersistence_ReceiptDatabaseRoles_Integration(t *testing.T) {
 func TestPersistence_MultiSellerCheckoutAtomicSplit_Integration(t *testing.T) {
 	f := fresh(t)
 	u := must(f.s.RegisterUser(f.ctx, d.UserRegistration{Email: uuid.NewString() + "@example.test", Password: "password1", FullName: "s2", Role: m.RoleSeller}))
-	a := svc.Actor{UserID: u.ID, Role: m.RoleSeller}
+	a := v2.Actor{UserID: u.ID, Role: m.RoleSeller}
 	seller := must(f.s.CreateSellerProfile(f.ctx, a, d.SellerCreate{CompanyName: "s2"}))
 	p := must(f.s.CreateProduct(f.ctx, a, d.ProductCreate{Name: "p2", Price: decimal.RequireFromString("2.00"), StockQuantity: 10, CategoryIDs: []int64{f.category.ID}}))
 	t.Cleanup(func() {
@@ -587,7 +587,7 @@ func TestPersistence_MultiSellerCheckoutAtomicSplit_Integration(t *testing.T) {
 			t.Fatalf("split order=%+v", o)
 		}
 	}
-	if _, e := f.s.GetCurrentCart(f.ctx, f.buyer); !errors.Is(e, svc.ErrCartNotFound) {
+	if _, e := f.s.GetCurrentCart(f.ctx, f.buyer); !errors.Is(e, v2.ErrCartNotFound) {
 		t.Fatalf("multi-seller draft not consumed: %v", e)
 	}
 }
@@ -598,7 +598,7 @@ func TestPersistence_ProfilePatchDoesNotRestoreDemotedRole_Integration(t *testin
 	s := f.service(r, nil)
 	done := make(chan error, 2)
 	go func() {
-		_, e := s.PatchUser(f.ctx, svc.Actor{UserID: f.seller.UserID, Role: m.RoleAdmin}, f.buyer.UserID, d.UserPatch{Role: d.Field[m.UserRole]{Set: true, Value: m.RoleAnalyst}})
+		_, e := s.PatchUser(f.ctx, v2.Actor{UserID: f.seller.UserID, Role: m.RoleAdmin}, f.buyer.UserID, d.UserPatch{Role: d.Field[m.UserRole]{Set: true, Value: m.RoleAnalyst}})
 		done <- e
 	}()
 	<-r.started
@@ -629,7 +629,7 @@ func TestPersistence_PaymentHTTPDeadline_Integration(t *testing.T) {
 	rc := redis.NewClient(&redis.Options{Addr: address})
 	t.Cleanup(func() { rc.Close() })
 	cfg := f.cfg
-	s := svc.New(f.repository, cache.NewV2TokenBlocklist(rc, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), cfg)
+	s := v2.New(f.repository, cache.NewV2TokenBlocklist(rc, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), cfg)
 	router, routerErr := httpv2.NewRouter(s, nil)
 	if routerErr != nil {
 		t.Fatal(routerErr)

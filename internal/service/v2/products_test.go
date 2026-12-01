@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
@@ -25,8 +25,8 @@ func TestProductReads(t *testing.T) {
 		wantError error
 	}{
 		{"active", false, nil, nil},
-		{"deleted", true, nil, svc.ErrNotFound},
-		{"missing", false, svc.ErrNotFound, svc.ErrNotFound},
+		{"deleted", true, nil, v2.ErrNotFound},
+		{"missing", false, v2.ErrNotFound, v2.ErrNotFound},
 		{"lookup failed", false, errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -37,7 +37,7 @@ func TestProductReads(t *testing.T) {
 				stored.DeletedAt = value(testTime())
 			}
 			r.EXPECT().GetProduct(ctx, p.ID).Return(stored, tc.err)
-			got, err := s.GetProduct(ctx, svc.Actor{}, p.ID)
+			got, err := s.GetProduct(ctx, v2.Actor{}, p.ID)
 			require.ErrorIs(t, err, tc.wantError)
 			if err == nil {
 				require.Equal(t, d.ProductView{Product: p, ETag: `"public-product-2-v6"`}, got)
@@ -60,7 +60,7 @@ func TestProductReads(t *testing.T) {
 			wantFilter := f
 			wantFilter.IncludeDeleted = false
 			r.EXPECT().ListProducts(ctx, wantFilter).Return(d.List[d.Product]{Page: 2, Limit: 5, Items: tc.items}, tc.err)
-			got, err := s.ListProducts(ctx, svc.Actor{}, f)
+			got, err := s.ListProducts(ctx, v2.Actor{}, f)
 			require.ErrorIs(t, err, tc.err)
 			if err == nil {
 				want := d.List[d.ProductView]{Page: 2, Limit: 5, Items: []d.ProductView{}}
@@ -82,7 +82,7 @@ func TestProductHistoryAndReviews(t *testing.T) {
 		wantErr error
 	}{
 		{"populated", nil, nil, nil},
-		{"no such product", svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"no such product", v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"product read failed", errPersistence, nil, errPersistence},
 		{"list failed", nil, errPersistence, errPersistence},
 	} {
@@ -126,7 +126,7 @@ func TestCreateProduct(t *testing.T) {
 	seller, admin := actor(1, m.RoleSeller), actor(2, m.RoleAdmin)
 	for _, tc := range []struct {
 		name          string
-		who           svc.Actor
+		who           v2.Actor
 		explicitOwner bool
 		sellerErr     error
 		categoryErr   error
@@ -135,12 +135,12 @@ func TestCreateProduct(t *testing.T) {
 	}{
 		{name: "seller's own profile", who: seller},
 		{name: "admin selects existing seller", who: admin, explicitOwner: true},
-		{name: "buyer forbidden", who: actor(4, m.RoleBuyer), wantErr: svc.ErrForbidden},
-		{name: "seller cannot supply foreign profile", who: seller, explicitOwner: true, wantErr: svc.ErrValidation},
-		{name: "admin must select profile", who: admin, wantErr: svc.ErrValidation},
-		{name: "owner missing", who: seller, sellerErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "buyer forbidden", who: actor(4, m.RoleBuyer), wantErr: v2.ErrForbidden},
+		{name: "seller cannot supply foreign profile", who: seller, explicitOwner: true, wantErr: v2.ErrValidation},
+		{name: "admin must select profile", who: admin, wantErr: v2.ErrValidation},
+		{name: "owner missing", who: seller, sellerErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "seller lookup failed", who: admin, explicitOwner: true, sellerErr: errPersistence, wantErr: errPersistence},
-		{name: "category missing", who: seller, categoryErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "category missing", who: seller, categoryErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "insert failed", who: seller, insertErr: errPersistence, wantErr: errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestCreateProduct(t *testing.T) {
 			if tc.explicitOwner {
 				f.SellerID = value(p.SellerID)
 			}
-			if tc.wantErr != svc.ErrForbidden && tc.wantErr != svc.ErrValidation {
+			if tc.wantErr != v2.ErrForbidden && tc.wantErr != v2.ErrValidation {
 				profile := d.Seller{ID: p.SellerID, UserID: seller.UserID}
 				if tc.who == seller {
 					r.EXPECT().FindSellerByUser(ctx, seller.UserID).Return(profile, tc.sellerErr)
@@ -183,7 +183,7 @@ func TestManagedProductMutations(t *testing.T) {
 	seller, admin := actor(1, m.RoleSeller), actor(2, m.RoleAdmin)
 	for _, tc := range []struct {
 		name      string
-		who       svc.Actor
+		who       v2.Actor
 		readErr   error
 		deleted   bool
 		sellerErr error
@@ -194,16 +194,16 @@ func TestManagedProductMutations(t *testing.T) {
 	}{
 		{name: "owner", who: seller},
 		{name: "admin", who: admin},
-		{name: "buyer forbidden", who: actor(4, m.RoleBuyer), wantErr: svc.ErrForbidden},
-		{name: "another seller", who: seller, foreign: true, wantErr: svc.ErrForbidden},
-		{name: "no seller profile", who: seller, sellerErr: svc.ErrNotFound, wantErr: svc.ErrForbidden},
+		{name: "buyer forbidden", who: actor(4, m.RoleBuyer), wantErr: v2.ErrForbidden},
+		{name: "another seller", who: seller, foreign: true, wantErr: v2.ErrForbidden},
+		{name: "no seller profile", who: seller, sellerErr: v2.ErrNotFound, wantErr: v2.ErrForbidden},
 		{name: "seller lookup failed", who: seller, sellerErr: errPersistence, wantErr: errPersistence},
-		{name: "missing product", who: seller, readErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "missing product", who: seller, readErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "lookup failure", who: seller, readErr: errPersistence, wantErr: errPersistence},
-		{name: "deleted product", who: seller, deleted: true, wantErr: svc.ErrNotFound},
-		{name: "stale ETag", who: seller, stale: true, wantErr: svc.ErrStaleProduct},
+		{name: "deleted product", who: seller, deleted: true, wantErr: v2.ErrNotFound},
+		{name: "stale ETag", who: seller, stale: true, wantErr: v2.ErrStaleProduct},
 		{name: "persistence failure", who: seller, writeErr: errPersistence, wantErr: errPersistence},
-		{name: "revision race", who: seller, writeErr: svc.ErrStaleProduct, wantErr: svc.ErrStaleProduct},
+		{name: "revision race", who: seller, writeErr: v2.ErrStaleProduct, wantErr: v2.ErrStaleProduct},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, operation := range []string{"patch", "delete"} {

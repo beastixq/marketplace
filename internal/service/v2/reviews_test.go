@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -14,7 +14,7 @@ func TestProductReviewEligibility(t *testing.T) {
 	const productID int64 = 2
 	for _, tc := range []struct {
 		name      string
-		who       svc.Actor
+		who       v2.Actor
 		existing  bool
 		purchased bool
 		lookupErr error
@@ -25,10 +25,10 @@ func TestProductReviewEligibility(t *testing.T) {
 		{"not delivered", buyer, false, false, nil, false, nil},
 		{"already reviewed", buyer, true, true, nil, false, nil},
 		{"purchase lookup failure", buyer, false, false, errPersistence, false, errPersistence},
-		{"guest", svc.Actor{}, false, false, nil, false, svc.ErrUnauthorized},
-		{"seller", actor(1, m.RoleSeller), false, false, nil, false, svc.ErrForbidden},
-		{"admin", actor(1, m.RoleAdmin), false, false, nil, false, svc.ErrForbidden},
-		{"analyst", actor(1, m.RoleAnalyst), false, false, nil, false, svc.ErrForbidden},
+		{"guest", v2.Actor{}, false, false, nil, false, v2.ErrUnauthorized},
+		{"seller", actor(1, m.RoleSeller), false, false, nil, false, v2.ErrForbidden},
+		{"admin", actor(1, m.RoleAdmin), false, false, nil, false, v2.ErrForbidden},
+		{"analyst", actor(1, m.RoleAnalyst), false, false, nil, false, v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -67,14 +67,14 @@ func TestCreateProductReview(t *testing.T) {
 		wantErr       error
 	}{
 		{name: "delivered purchase", purchased: true},
-		{name: "product absent", productErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "product absent", productErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "lookup failure", productErr: errPersistence, wantErr: errPersistence},
-		{name: "deleted product", deleted: true, wantErr: svc.ErrNotFound},
-		{name: "duplicate", alreadyExists: true, wantErr: svc.ErrReviewAlreadyExists},
+		{name: "deleted product", deleted: true, wantErr: v2.ErrNotFound},
+		{name: "duplicate", alreadyExists: true, wantErr: v2.ErrReviewAlreadyExists},
 		{name: "duplicate check failed", listErr: errPersistence, wantErr: errPersistence},
-		{name: "purchase not delivered", wantErr: svc.ErrReviewPurchaseRequired},
+		{name: "purchase not delivered", wantErr: v2.ErrReviewPurchaseRequired},
 		{name: "purchase check failed", purchaseErr: errPersistence, wantErr: errPersistence},
-		{name: "concurrent duplicate", purchased: true, insertErr: svc.ErrReviewAlreadyExists, wantErr: svc.ErrReviewAlreadyExists},
+		{name: "concurrent duplicate", purchased: true, insertErr: v2.ErrReviewAlreadyExists, wantErr: v2.ErrReviewAlreadyExists},
 		{name: "insert failure", purchased: true, insertErr: errPersistence, wantErr: errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestCreateProductReview(t *testing.T) {
 	t.Run("seller cannot write", func(t *testing.T) {
 		s, _ := useCase(t)
 		_, err := s.CreateProductReview(t.Context(), actor(1, m.RoleSeller), productID, d.ReviewCreate{Rating: 4})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 }
 
@@ -127,9 +127,9 @@ func TestReviewReadAndOwnedMutations(t *testing.T) {
 		wantErr  error
 	}{
 		{"success", 1, nil, nil, nil},
-		{"missing review", 1, svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"missing review", 1, v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"lookup failure", 1, errPersistence, nil, errPersistence},
-		{"foreign review", 2, nil, nil, svc.ErrForbidden},
+		{"foreign review", 2, nil, nil, v2.ErrForbidden},
 		{"write failure", 1, nil, errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -176,6 +176,6 @@ func TestReviewReadAndOwnedMutations(t *testing.T) {
 	t.Run("admin cannot patch a buyer review", func(t *testing.T) {
 		s, _ := useCase(t)
 		_, err := s.PatchReview(t.Context(), actor(2, m.RoleAdmin), review.ID, d.ReviewPatch{Rating: field(int8(5))})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 }

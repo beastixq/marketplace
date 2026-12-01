@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +17,7 @@ func TestSellerReads(t *testing.T) {
 		err  error
 	}{
 		{"found", nil},
-		{"missing", svc.ErrNotFound},
+		{"missing", v2.ErrNotFound},
 		{"lookup failure", errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,9 +48,9 @@ func TestCreateSellerProfile(t *testing.T) {
 	}{
 		{"created", m.RoleSeller, nil},
 		{"repository failure", m.RoleSeller, errPersistence},
-		{"duplicate owner", m.RoleSeller, svc.ErrConflict},
-		{"admin cannot create profile", m.RoleAdmin, svc.ErrForbidden},
-		{"buyer cannot create profile", m.RoleBuyer, svc.ErrForbidden},
+		{"duplicate owner", m.RoleSeller, v2.ErrConflict},
+		{"admin cannot create profile", m.RoleAdmin, v2.ErrForbidden},
+		{"buyer cannot create profile", m.RoleBuyer, v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -74,18 +74,18 @@ func TestSellerMutations(t *testing.T) {
 	profile := d.Seller{ID: 2, UserID: seller.UserID, CompanyName: "s1", Description: value("")}
 	for _, tc := range []struct {
 		name     string
-		who      svc.Actor
+		who      v2.Actor
 		readErr  error
 		writeErr error
 		wantErr  error
 	}{
 		{"owner", seller, nil, nil, nil},
 		{"admin", admin, nil, nil, nil},
-		{"foreign seller", actor(2, m.RoleSeller), nil, nil, svc.ErrForbidden},
-		{"missing profile", seller, svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"foreign seller", actor(2, m.RoleSeller), nil, nil, v2.ErrForbidden},
+		{"missing profile", seller, v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"lookup failed", seller, errPersistence, nil, errPersistence},
 		{"mutation failed", seller, nil, errPersistence, errPersistence},
-		{"dependency conflicts", seller, nil, svc.ErrConflict, svc.ErrConflict},
+		{"dependency conflicts", seller, nil, v2.ErrConflict, v2.ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("patch", func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestSellerMutations(t *testing.T) {
 				r.EXPECT().GetSeller(ctx, profile.ID).Return(profile, tc.readErr)
 				updated := profile
 				updated.CompanyName, updated.Description = "s2", nil
-				if tc.readErr == nil && tc.wantErr != svc.ErrForbidden {
+				if tc.readErr == nil && tc.wantErr != v2.ErrForbidden {
 					r.EXPECT().SaveSeller(ctx, updated).Return(updated, tc.writeErr)
 				}
 				got, err := s.PatchSeller(ctx, tc.who, profile.ID, d.SellerPatch{CompanyName: field(updated.CompanyName), Description: d.Field[string]{Set: true, Null: true}})
@@ -107,7 +107,7 @@ func TestSellerMutations(t *testing.T) {
 				ctx := t.Context()
 				s, r := useCase(t)
 				r.EXPECT().GetSeller(ctx, profile.ID).Return(profile, tc.readErr)
-				if tc.readErr == nil && tc.wantErr != svc.ErrForbidden {
+				if tc.readErr == nil && tc.wantErr != v2.ErrForbidden {
 					r.EXPECT().DeleteSeller(ctx, profile.ID).Return(tc.writeErr)
 				}
 				require.ErrorIs(t, s.DeleteSeller(ctx, tc.who, profile.ID), tc.wantErr)

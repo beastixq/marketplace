@@ -11,7 +11,7 @@ import (
 	mock "github.com/beastixq/marketplace/internal/mocks/service"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -31,7 +31,7 @@ func TestListOrdersScopes(t *testing.T) {
 	order := orderedFixture(m.StatusPaid)
 	for _, tc := range []struct {
 		name      string
-		who       svc.Actor
+		who       v2.Actor
 		sellerErr error
 		listErr   error
 		items     []d.Order
@@ -41,13 +41,13 @@ func TestListOrdersScopes(t *testing.T) {
 		{name: "buyer empty", who: buyer, items: []d.Order{}},
 		{name: "seller", who: seller, items: []d.Order{order}},
 		{name: "seller empty", who: seller, items: []d.Order{}},
-		{name: "seller not found", who: seller, sellerErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "seller not found", who: seller, sellerErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "seller lookup failure", who: seller, sellerErr: errPersistence, wantErr: errPersistence},
 		{name: "seller orders lookup failure", who: seller, listErr: errPersistence, wantErr: errPersistence},
 		{name: "buyer orders lookup failure", who: buyer, listErr: errPersistence, wantErr: errPersistence},
 		{name: "admin", who: admin, items: []d.Order{order}},
 		{name: "admin orders lookup failure", who: admin, listErr: errPersistence, wantErr: errPersistence},
-		{name: "analyst denied", who: actor(7, m.RoleAnalyst), wantErr: svc.ErrForbidden},
+		{name: "analyst denied", who: actor(7, m.RoleAnalyst), wantErr: v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -80,7 +80,7 @@ func TestGetOrderWithItems(t *testing.T) {
 	buyer := actor(1, m.RoleBuyer)
 	for _, tc := range []struct {
 		name    string
-		who     svc.Actor
+		who     v2.Actor
 		status  m.OrderStatus
 		readErr error
 		empty   bool
@@ -88,10 +88,10 @@ func TestGetOrderWithItems(t *testing.T) {
 	}{
 		{"populated", buyer, m.StatusPending, nil, false, nil},
 		{"empty order items", buyer, m.StatusPending, nil, true, nil},
-		{"draft hidden", buyer, m.StatusDraft, nil, false, svc.ErrNotFound},
-		{"order missing", buyer, m.StatusPending, svc.ErrNotFound, false, svc.ErrNotFound},
+		{"draft hidden", buyer, m.StatusDraft, nil, false, v2.ErrNotFound},
+		{"order missing", buyer, m.StatusPending, v2.ErrNotFound, false, v2.ErrNotFound},
 		{"lookup failure", buyer, m.StatusPending, errPersistence, false, errPersistence},
-		{"foreign buyer", actor(2, m.RoleBuyer), m.StatusPending, nil, false, svc.ErrForbidden},
+		{"foreign buyer", actor(2, m.RoleBuyer), m.StatusPending, nil, false, v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -132,7 +132,7 @@ func TestOrderStatusTransitionPolicy(t *testing.T) {
 				var deltas []d.InventoryDelta
 				switch {
 				case from == m.StatusDraft:
-					expectErr = svc.ErrNotFound
+					expectErr = v2.ErrNotFound
 				case to == m.StatusCancelled && (from == m.StatusPending || from == m.StatusPaid):
 					deltas = []d.InventoryDelta{{ProductID: 11, Reserved: -1}, {ProductID: 12, Reserved: -2}}
 				case to == m.StatusShipped && from == m.StatusPaid:
@@ -140,9 +140,9 @@ func TestOrderStatusTransitionPolicy(t *testing.T) {
 				case to == m.StatusDelivered && from == m.StatusShipped:
 					deltas = []d.InventoryDelta{}
 				case to == m.StatusPaid:
-					expectErr = svc.ErrValidation
+					expectErr = v2.ErrValidation
 				default:
-					expectErr = svc.ErrInvalidTransition
+					expectErr = v2.ErrInvalidTransition
 				}
 				if expectErr == nil {
 					want.Status = to
@@ -162,7 +162,7 @@ func TestOrderStatusTransitionFailures(t *testing.T) {
 	buyer, seller := actor(1, m.RoleBuyer), actor(2, m.RoleSeller)
 	for _, tc := range []struct {
 		name      string
-		who       svc.Actor
+		who       v2.Actor
 		to        m.OrderStatus
 		foreign   bool
 		noSeller  bool
@@ -171,16 +171,16 @@ func TestOrderStatusTransitionFailures(t *testing.T) {
 		writeErr  error
 		wantErr   error
 	}{
-		{name: "missing order", who: buyer, to: m.StatusCancelled, orderErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "missing order", who: buyer, to: m.StatusCancelled, orderErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "lock failed", who: buyer, to: m.StatusCancelled, orderErr: errPersistence, wantErr: errPersistence},
-		{name: "foreign buyer", who: actor(3, m.RoleBuyer), to: m.StatusCancelled, wantErr: svc.ErrForbidden},
-		{name: "foreign seller", who: seller, to: m.StatusShipped, foreign: true, wantErr: svc.ErrForbidden},
-		{name: "no assigned seller", who: seller, to: m.StatusShipped, noSeller: true, wantErr: svc.ErrForbidden},
-		{name: "seller missing", who: seller, to: m.StatusShipped, sellerErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "foreign buyer", who: actor(3, m.RoleBuyer), to: m.StatusCancelled, wantErr: v2.ErrForbidden},
+		{name: "foreign seller", who: seller, to: m.StatusShipped, foreign: true, wantErr: v2.ErrForbidden},
+		{name: "no assigned seller", who: seller, to: m.StatusShipped, noSeller: true, wantErr: v2.ErrForbidden},
+		{name: "seller missing", who: seller, to: m.StatusShipped, sellerErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "seller lookup failed", who: seller, to: m.StatusShipped, sellerErr: errPersistence, wantErr: errPersistence},
-		{name: "seller cannot cancel", who: seller, to: m.StatusCancelled, wantErr: svc.ErrForbidden},
-		{name: "buyer cannot ship", who: buyer, to: m.StatusShipped, wantErr: svc.ErrForbidden},
-		{name: "buyer cannot deliver", who: buyer, to: m.StatusDelivered, wantErr: svc.ErrForbidden},
+		{name: "seller cannot cancel", who: seller, to: m.StatusCancelled, wantErr: v2.ErrForbidden},
+		{name: "buyer cannot ship", who: buyer, to: m.StatusShipped, wantErr: v2.ErrForbidden},
+		{name: "buyer cannot deliver", who: buyer, to: m.StatusDelivered, wantErr: v2.ErrForbidden},
 		{name: "transition failed", who: seller, to: m.StatusShipped, writeErr: errPersistence, wantErr: errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,21 +213,21 @@ func TestExpireOrders(t *testing.T) {
 	t.Run("selection failed", func(t *testing.T) {
 		ctx := t.Context()
 		r := mock.NewMockRepository(gomock.NewController(t))
-		s := svc.New(r, nil, nil, svc.Config{Clock: fixedClock(now)})
+		s := v2.New(r, nil, nil, v2.Config{Clock: fixedClock(now)})
 		r.EXPECT().ListExpiredOrders(ctx, now).Return(nil, errPersistence)
 		require.ErrorIs(t, s.ExpireOrders(ctx), errPersistence)
 	})
 	t.Run("no expired orders", func(t *testing.T) {
 		ctx := t.Context()
 		r := mock.NewMockRepository(gomock.NewController(t))
-		s := svc.New(r, nil, nil, svc.Config{Clock: fixedClock(now)})
+		s := v2.New(r, nil, nil, v2.Config{Clock: fixedClock(now)})
 		r.EXPECT().ListExpiredOrders(ctx, now).Return(nil, nil)
 		require.NoError(t, s.ExpireOrders(ctx))
 	})
 	t.Run("recheck locked state, continue after errors and release in ID order", func(t *testing.T) {
 		ctx := t.Context()
 		r := mock.NewMockRepository(gomock.NewController(t))
-		s := svc.New(r, nil, nil, svc.Config{Clock: fixedClock(now)})
+		s := v2.New(r, nil, nil, v2.Config{Clock: fixedClock(now)})
 		r.EXPECT().ListExpiredOrders(ctx, now).Return([]int64{1, 2, 3, 4, 5, 6}, nil)
 		deltas := []d.InventoryDelta{{ProductID: 11, Reserved: -1}, {ProductID: 12, Reserved: -2}}
 		r.EXPECT().GetOrder(expectTx(r, ctx), int64(1), true).Return(d.Order{}, errPersistence)
@@ -243,16 +243,16 @@ func TestExpireOrders(t *testing.T) {
 			due.ID, due.PaymentExpiresAt = id, now
 			r.EXPECT().GetOrder(tx, due.ID, true).Return(due, nil)
 			if id == 4 {
-				r.EXPECT().TransitionOrder(tx, due, m.StatusCancelled, deltas).Return(d.Order{}, svc.ErrInsufficientStock)
+				r.EXPECT().TransitionOrder(tx, due, m.StatusCancelled, deltas).Return(d.Order{}, v2.ErrInsufficientStock)
 			} else {
 				r.EXPECT().TransitionOrder(tx, due, m.StatusCancelled, deltas).Return(d.Order{ID: id, Status: m.StatusCancelled}, nil)
 			}
 		}
-		r.EXPECT().GetOrder(expectTx(r, ctx), int64(6), true).Return(d.Order{}, svc.ErrNotFound)
+		r.EXPECT().GetOrder(expectTx(r, ctx), int64(6), true).Return(d.Order{}, v2.ErrNotFound)
 		err := s.ExpireOrders(ctx)
 		require.ErrorIs(t, err, errPersistence)
-		require.ErrorIs(t, err, svc.ErrInsufficientStock)
-		require.ErrorIs(t, err, svc.ErrNotFound)
+		require.ErrorIs(t, err, v2.ErrInsufficientStock)
+		require.ErrorIs(t, err, v2.ErrNotFound)
 		require.ErrorContains(t, err, "expire order 1")
 		require.ErrorContains(t, err, "expire order 4")
 		require.ErrorContains(t, err, "expire order 6")
@@ -271,7 +271,7 @@ func TestExpirationWorker(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			r := mock.NewMockRepository(gomock.NewController(t))
-			s := svc.New(r, nil, nil, svc.Config{Clock: fixedClock(testTime())})
+			s := v2.New(r, nil, nil, v2.Config{Clock: fixedClock(testTime())})
 			r.EXPECT().ListExpiredOrders(ctx, testTime()).DoAndReturn(func(context.Context, time.Time) ([]int64, error) {
 				cancel()
 				return nil, tc.err

@@ -93,20 +93,7 @@ Smoke-test the main flows affected by the release:
 
 ## 7. Commit / Tag Guidance
 
-Use focused commits. Suggested message style:
-
-```text
-area: concise imperative summary
-```
-
-Examples:
-
-```text
-service: enforce shipped order cancellation rule
-repository: translate duplicate review constraint
-web: add seller order dashboard filters
-docs: document local release checklist
-```
+Before preparing a commit, read [Git Commits](style-guide.md#git-commits).
 
 If creating a tag for a milestone, include a short release note with:
 

@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -37,7 +37,7 @@ func TestCurrentAddresses(t *testing.T) {
 	t.Run("seller forbidden", func(t *testing.T) {
 		s, _ := useCase(t)
 		_, err := s.ListCurrentAddresses(t.Context(), actor(1, m.RoleSeller), d.Page{})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 	t.Run("create", func(t *testing.T) {
 		for _, e := range []error{nil, errPersistence} {
@@ -62,11 +62,11 @@ func TestCurrentAddresses(t *testing.T) {
 		wantError error
 	}{
 		{"success", buyer.UserID, nil, nil, nil},
-		{"not found", buyer.UserID, svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"not found", buyer.UserID, v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"lookup failure", buyer.UserID, errPersistence, nil, errPersistence},
-		{"another buyer", 2, nil, nil, svc.ErrForbidden},
+		{"another buyer", 2, nil, nil, v2.ErrForbidden},
 		{"write failure", buyer.UserID, nil, errPersistence, errPersistence},
-		{"references prevent write", buyer.UserID, nil, svc.ErrConflict, svc.ErrConflict},
+		{"references prevent write", buyer.UserID, nil, v2.ErrConflict, v2.ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, operation := range []string{"patch", "delete"} {

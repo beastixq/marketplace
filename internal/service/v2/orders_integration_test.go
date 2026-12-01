@@ -12,7 +12,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -32,7 +32,7 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 			f := fresh(t)
 			command := f.command(t, 1)
 			_, err := f.s.CreateCartItem(f.ctx, f.buyer, f.product.Product.ID, 1)
-			require.ErrorIs(t, err, svc.ErrCartItemExists)
+			require.ErrorIs(t, err, v2.ErrCartItemExists)
 			draft, err := f.s.GetCurrentCart(f.ctx, f.buyer)
 			require.NoError(t, err)
 			require.Len(t, draft.Items, 1)
@@ -43,7 +43,7 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 			bad := command
 			bad.AddressID = foreign.ID
 			_, err = f.s.CheckoutCart(f.ctx, f.buyer, bad)
-			require.ErrorIs(t, err, svc.ErrForbidden)
+			require.ErrorIs(t, err, v2.ErrForbidden)
 			unchanged, err := f.s.GetCurrentCart(f.ctx, f.buyer)
 			require.NoError(t, err)
 			require.Equal(t, draft, unchanged)
@@ -61,7 +61,7 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 			require.Equal(t, f.product.Product.ID, o.Items[0].ProductID)
 			require.True(t, f.product.Product.Price.Equal(o.Items[0].PriceAtPurchase))
 			_, err = f.s.GetCurrentCart(f.ctx, f.buyer)
-			require.ErrorIs(t, err, svc.ErrCartNotFound)
+			require.ErrorIs(t, err, v2.ErrCartNotFound)
 			requireInventory(t, f, 10, 1)
 
 			status := m.OrderStatus(m.StatusCancelled)
@@ -77,27 +77,27 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 				f.clock.Set(o.PaymentExpiresAt)
 				require.NoError(t, f.s.ExpireOrders(f.ctx))
 			case "deliver":
-				addReview := func(who svc.Actor) (d.Review, error) {
+				addReview := func(who v2.Actor) (d.Review, error) {
 					return f.s.CreateProductReview(f.ctx, who, f.product.Product.ID, d.ReviewCreate{Rating: 5})
 				}
 				_, err = addReview(f.buyer)
-				require.ErrorIs(t, err, svc.ErrReviewPurchaseRequired)
+				require.ErrorIs(t, err, v2.ErrReviewPurchaseRequired)
 				require.NoError(t, f.s.ProcessMockBankCallback(f.ctx, token(o, o.TotalAmount)))
 				_, err = addReview(f.buyer)
-				require.ErrorIs(t, err, svc.ErrReviewPurchaseRequired)
+				require.ErrorIs(t, err, v2.ErrReviewPurchaseRequired)
 				_, err = f.s.PatchOrderStatus(f.ctx, f.seller, o.ID, m.StatusShipped)
 				require.NoError(t, err)
 				requireInventory(t, f, 9, 0)
 				_, err = addReview(f.buyer)
-				require.ErrorIs(t, err, svc.ErrReviewPurchaseRequired)
+				require.ErrorIs(t, err, v2.ErrReviewPurchaseRequired)
 				_, err = f.s.PatchOrderStatus(f.ctx, f.seller, o.ID, m.StatusDelivered)
 				require.NoError(t, err)
 				_, err = f.s.PatchOrderStatus(f.ctx, f.buyer, o.ID, m.StatusCancelled)
-				require.ErrorIs(t, err, svc.ErrInvalidTransition)
+				require.ErrorIs(t, err, v2.ErrInvalidTransition)
 				status, wantStock = m.StatusDelivered, 9
 
 				_, err = addReview(other)
-				require.ErrorIs(t, err, svc.ErrReviewPurchaseRequired)
+				require.ErrorIs(t, err, v2.ErrReviewPurchaseRequired)
 				review, err := addReview(f.buyer)
 				require.NoError(t, err)
 				t.Cleanup(func() {
@@ -112,7 +112,7 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 				require.Equal(t, f.product.Product.ID, persisted.ProductID)
 				require.Equal(t, int8(5), persisted.Rating)
 				_, err = addReview(f.buyer)
-				require.ErrorIs(t, err, svc.ErrReviewAlreadyExists)
+				require.ErrorIs(t, err, v2.ErrReviewAlreadyExists)
 			}
 			persisted, err := f.s.GetOrder(f.ctx, f.buyer, o.ID)
 			require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestV2PendingOrderLifecycle_Integration(t *testing.T) {
 }
 
 type checkoutProductBarrier struct {
-	svc.Repository
+	v2.Repository
 	arrived chan<- struct{}
 	release <-chan struct{}
 }
@@ -162,7 +162,7 @@ func TestV2ConcurrentCheckoutLastUnit_Integration(t *testing.T) {
 	arrived, release := make(chan struct{}, 2), make(chan struct{})
 	s := f.service(checkoutProductBarrier{Repository: f.repository, arrived: arrived, release: release}, nil)
 	type checkout struct {
-		buyer svc.Actor
+		buyer v2.Actor
 		cmd   d.CheckoutCommand
 	}
 	type outcome struct {
@@ -197,7 +197,7 @@ func TestV2ConcurrentCheckoutLastUnit_Integration(t *testing.T) {
 			successful++
 			require.Len(t, o.result.Orders, 1)
 			require.Equal(t, o.buyer.UserID, o.result.Orders[0].BuyerID)
-		case errors.Is(o.err, svc.ErrInsufficientStock):
+		case errors.Is(o.err, v2.ErrInsufficientStock):
 			rejected++
 			require.Empty(t, o.result)
 			draft, err := f.s.GetCurrentCart(f.ctx, o.buyer)
@@ -222,9 +222,9 @@ func TestV2PaymentCallbackPersistsOnlyAcceptedResult_Integration(t *testing.T) {
 		wantErr   error
 	}{
 		{name: "accepted with idempotent retry"},
-		{name: "wrong amount", amountOff: decimal.RequireFromString("0.01"), wantErr: svc.ErrPaymentAmountMismatch},
-		{name: "bank declined", declined: true, wantErr: svc.ErrPaymentDeclined},
-		{name: "late callback", expired: true, wantErr: svc.ErrPaymentExpired},
+		{name: "wrong amount", amountOff: decimal.RequireFromString("0.01"), wantErr: v2.ErrPaymentAmountMismatch},
+		{name: "bank declined", declined: true, wantErr: v2.ErrPaymentDeclined},
+		{name: "late callback", expired: true, wantErr: v2.ErrPaymentExpired},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fresh(t)

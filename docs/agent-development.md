@@ -352,3 +352,11 @@ WebLab#1 explicitly uses PPO materials and editable diagram sources as inputs:
 - `caveman/`
 - report artifacts
 - generated PDFs/images
+
+## Testing stand workflow
+
+Read [testing](testing.md) before changing the runner, cleanup or recovery. Keep
+deployment, test orchestration, source delivery, recovery and reporting distinct.
+Integration defaults to a disposable stand; acceptance reuse requires an owned
+stand and exclusive lock. Preserve the TAD interruption, data ownership and
+parallel-run requirements. Do not mutate the application database during QA.

@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
@@ -14,7 +14,7 @@ func TestGetCurrentCart(t *testing.T) {
 	buyer := actor(1, m.RoleBuyer)
 	for _, tc := range []struct {
 		name      string
-		who       svc.Actor
+		who       v2.Actor
 		items     []d.CartItem
 		total     int64
 		readErr   error
@@ -22,9 +22,9 @@ func TestGetCurrentCart(t *testing.T) {
 	}{
 		{"populated draft", buyer, []d.CartItem{{ProductID: 2, Quantity: 2, LineAmount: decimal.NewFromInt(6)}}, 6, nil, nil},
 		{"empty draft", buyer, []d.CartItem{}, 0, nil, nil},
-		{"no draft", buyer, nil, 0, svc.ErrNotFound, svc.ErrCartNotFound},
+		{"no draft", buyer, nil, 0, v2.ErrNotFound, v2.ErrCartNotFound},
 		{"lookup failure", buyer, nil, 0, errPersistence, errPersistence},
-		{"wrong role", actor(2, m.RoleSeller), nil, 0, nil, svc.ErrForbidden},
+		{"wrong role", actor(2, m.RoleSeller), nil, 0, nil, v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -62,22 +62,22 @@ func TestWriteCartItem(t *testing.T) {
 	}{
 		{name: "create first item", create: true, quantity: q},
 		{name: "create different item", create: true, existing: 3, quantity: q},
-		{name: "create duplicate", create: true, existing: productID, quantity: q, wantErr: svc.ErrCartItemExists},
+		{name: "create duplicate", create: true, existing: productID, quantity: q, wantErr: v2.ErrCartItemExists},
 		{name: "cannot create draft", create: true, cartErr: errPersistence, quantity: q, wantErr: errPersistence},
-		{name: "create product missing", create: true, missing: true, quantity: q, wantErr: svc.ErrValidation},
+		{name: "create product missing", create: true, missing: true, quantity: q, wantErr: v2.ErrValidation},
 		{name: "create product lookup failed", create: true, productErr: errPersistence, quantity: q, wantErr: errPersistence},
-		{name: "create insufficient available stock", create: true, quantity: q + 1, wantErr: svc.ErrInsufficientStock},
+		{name: "create insufficient available stock", create: true, quantity: q + 1, wantErr: v2.ErrInsufficientStock},
 		{name: "cart insert failed", create: true, quantity: q, saveErr: errPersistence, wantErr: errPersistence},
 		{name: "update quantity", existing: productID, quantity: q},
-		{name: "update item missing", quantity: q, wantErr: svc.ErrNotFound},
-		{name: "update draft missing", cartErr: svc.ErrNotFound, quantity: q, wantErr: svc.ErrNotFound},
+		{name: "update item missing", quantity: q, wantErr: v2.ErrNotFound},
+		{name: "update draft missing", cartErr: v2.ErrNotFound, quantity: q, wantErr: v2.ErrNotFound},
 		{name: "update draft lookup failed", cartErr: errPersistence, quantity: q, wantErr: errPersistence},
-		{name: "update product missing", existing: productID, missing: true, quantity: q, wantErr: svc.ErrNotFound},
+		{name: "update product missing", existing: productID, missing: true, quantity: q, wantErr: v2.ErrNotFound},
 		{name: "update product lookup failed", existing: productID, productErr: errPersistence, quantity: q, wantErr: errPersistence},
-		{name: "update insufficient available stock", existing: productID, quantity: q + 1, wantErr: svc.ErrInsufficientStock},
-		{name: "conditional update misses", existing: productID, quantity: q, saveErr: svc.ErrNotFound, wantErr: svc.ErrNotFound},
+		{name: "update insufficient available stock", existing: productID, quantity: q + 1, wantErr: v2.ErrInsufficientStock},
+		{name: "conditional update misses", existing: productID, quantity: q, saveErr: v2.ErrNotFound, wantErr: v2.ErrNotFound},
 		{name: "cart update failed", existing: productID, quantity: q, saveErr: errPersistence, wantErr: errPersistence},
-		{name: "zero quantity rejected", existing: productID, quantity: 0, wantErr: svc.ErrValidation},
+		{name: "zero quantity rejected", existing: productID, quantity: 0, wantErr: v2.ErrValidation},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
@@ -120,7 +120,7 @@ func TestWriteCartItem(t *testing.T) {
 	t.Run("seller forbidden", func(t *testing.T) {
 		s, _ := useCase(t)
 		_, err := s.CreateCartItem(t.Context(), actor(1, m.RoleSeller), productID, q)
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 }
 
@@ -135,7 +135,7 @@ func TestDeleteCartItem(t *testing.T) {
 		wantErr  error
 	}{
 		{"success", nil, nil, nil},
-		{"foreign or missing item", nil, svc.ErrNotFound, svc.ErrNotFound},
+		{"foreign or missing item", nil, v2.ErrNotFound, v2.ErrNotFound},
 		{"delete failed", nil, errPersistence, errPersistence},
 		{"draft lock failed", errPersistence, nil, errPersistence},
 	} {
@@ -167,22 +167,22 @@ func TestCheckoutCartRejectsInvalidState(t *testing.T) {
 		lockErr    error
 		err        error
 	}{
-		{name: "no cart", cartErr: svc.ErrNotFound, err: svc.ErrCartNotFound},
+		{name: "no cart", cartErr: v2.ErrNotFound, err: v2.ErrCartNotFound},
 		{name: "cart read failure", cartErr: errPersistence, err: errPersistence},
-		{name: "stale cart ID", cart: d.Cart{ID: 5}, err: svc.ErrNotFound},
-		{name: "empty cart", cart: d.Cart{ID: cart.ID}, err: svc.ErrCartEmpty},
-		{name: "address missing", cart: cart, addressErr: svc.ErrNotFound, err: svc.ErrNotFound},
-		{name: "foreign address", cart: cart, address: d.Address{ID: addr.ID, UserID: 2}, err: svc.ErrForbidden},
-		{name: "products missing", cart: cart, address: addr, err: svc.ErrNotFound},
+		{name: "stale cart ID", cart: d.Cart{ID: 5}, err: v2.ErrNotFound},
+		{name: "empty cart", cart: d.Cart{ID: cart.ID}, err: v2.ErrCartEmpty},
+		{name: "address missing", cart: cart, addressErr: v2.ErrNotFound, err: v2.ErrNotFound},
+		{name: "foreign address", cart: cart, address: d.Address{ID: addr.ID, UserID: 2}, err: v2.ErrForbidden},
+		{name: "products missing", cart: cart, address: addr, err: v2.ErrNotFound},
 		{name: "product lock failure", cart: cart, address: addr, lockErr: errPersistence, err: errPersistence},
-		{name: "reserved stock does not count as available", cart: cart, address: addr, products: []d.Product{{Product: m.Product{ID: 2, StockQuantity: 2, ReservedQuantity: 1}}}, err: svc.ErrInsufficientStock},
+		{name: "reserved stock does not count as available", cart: cart, address: addr, products: []d.Product{{Product: m.Product{ID: 2, StockQuantity: 2, ReservedQuantity: 1}}}, err: v2.ErrInsufficientStock},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			s, r := useCase(t)
 			tx := expectTx(r, ctx)
 			r.EXPECT().TryCheckoutGuard(tx, buyer.UserID, cmd.Key).Return(true, nil)
-			r.EXPECT().GetReceipt(tx, buyer.UserID, cmd.Key).Return(d.Receipt{}, svc.ErrNotFound)
+			r.EXPECT().GetReceipt(tx, buyer.UserID, cmd.Key).Return(d.Receipt{}, v2.ErrNotFound)
 			r.EXPECT().GetCart(tx, buyer.UserID, true).Return(tc.cart, tc.cartErr)
 			if tc.cartErr == nil && tc.cart.ID == cmd.CartID && len(tc.cart.Items) > 0 {
 				r.EXPECT().GetAddress(tx, cmd.AddressID).Return(tc.address, tc.addressErr)

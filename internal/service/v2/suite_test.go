@@ -10,19 +10,19 @@ import (
 	mock "github.com/beastixq/marketplace/internal/mocks/service"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"go.uber.org/mock/gomock"
 )
 
-func useCase(t *testing.T) (*svc.Service, *mock.MockRepository) {
+func useCase(t *testing.T) (*v2.Service, *mock.MockRepository) {
 	t.Helper()
 	r := mock.NewMockRepository(gomock.NewController(t))
-	return svc.New(r, nil, nil, svc.Config{}), r
+	return v2.New(r, nil, nil, v2.Config{}), r
 }
 
-func actor(id int64, role m.UserRole) svc.Actor { return svc.Actor{UserID: id, Role: role} }
-func value[T any](v T) *T                       { return &v }
-func field[T any](v T) d.Field[T]               { return d.Field[T]{Set: true, Value: v} }
+func actor(id int64, role m.UserRole) v2.Actor { return v2.Actor{UserID: id, Role: role} }
+func value[T any](v T) *T                      { return &v }
+func field[T any](v T) d.Field[T]              { return d.Field[T]{Set: true, Value: v} }
 
 var errPersistence = errors.New("persistence failure")
 

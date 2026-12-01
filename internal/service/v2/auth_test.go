@@ -9,7 +9,7 @@ import (
 	mock "github.com/beastixq/marketplace/internal/mocks/service"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -26,19 +26,19 @@ func TestRegisterUser(t *testing.T) {
 	}{
 		{"buyer", m.RoleBuyer, "password1", nil, nil},
 		{"seller", m.RoleSeller, "password1", nil, nil},
-		{"admin not assignable", m.RoleAdmin, "password1", nil, svc.ErrValidation},
-		{"analyst not assignable", m.RoleAnalyst, "password1", nil, svc.ErrValidation},
-		{"exceeds bcrypt limit", m.RoleBuyer, strings.Repeat("a", 73), nil, svc.ErrValidation},
-		{"duplicate email", m.RoleBuyer, "password1", svc.ErrConflict, svc.ErrConflict},
+		{"admin not assignable", m.RoleAdmin, "password1", nil, v2.ErrValidation},
+		{"analyst not assignable", m.RoleAnalyst, "password1", nil, v2.ErrValidation},
+		{"exceeds bcrypt limit", m.RoleBuyer, strings.Repeat("a", 73), nil, v2.ErrValidation},
+		{"duplicate email", m.RoleBuyer, "password1", v2.ErrConflict, v2.ErrConflict},
 		{"insert failure", m.RoleBuyer, "password1", errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			r := mock.NewMockRepository(gomock.NewController(t))
-			s := svc.New(r, nil, nil, svc.Config{BcryptCost: bcrypt.MinCost})
+			s := v2.New(r, nil, nil, v2.Config{BcryptCost: bcrypt.MinCost})
 			cmd := d.UserRegistration{Role: tc.role, Email: "u1@example.test", Password: tc.password, FullName: "u1", Phone: value("1")}
 			want := d.User{ID: 1, FullName: cmd.FullName, Email: cmd.Email, Role: tc.role, Phone: cmd.Phone}
-			if tc.wantErr != svc.ErrValidation {
+			if tc.wantErr != v2.ErrValidation {
 				r.EXPECT().InsertUser(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, user d.User) (d.User, error) {
 					require.NoError(t, bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(cmd.Password)))
 					persisted := user
@@ -69,14 +69,14 @@ func TestIssueToken(t *testing.T) {
 		wantErr  error
 	}{
 		{"success", "password1", false, nil, nil},
-		{"no user", "password1", false, svc.ErrNotFound, svc.ErrUnauthorized},
-		{"wrong password", "password2", false, nil, svc.ErrUnauthorized},
-		{"deleted account", "password1", true, nil, svc.ErrUnauthorized},
+		{"no user", "password1", false, v2.ErrNotFound, v2.ErrUnauthorized},
+		{"wrong password", "password2", false, nil, v2.ErrUnauthorized},
+		{"deleted account", "password1", true, nil, v2.ErrUnauthorized},
 		{"lookup failure", "password1", false, errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := mock.NewMockRepository(gomock.NewController(t))
-			s := svc.New(r, nil, nil, svc.Config{JWTSecret: "qa", TokenTTL: time.Hour, Clock: fixedClock(now)})
+			s := v2.New(r, nil, nil, v2.Config{JWTSecret: "qa", TokenTTL: time.Hour, Clock: fixedClock(now)})
 			user := d.User{ID: 1, Role: m.RoleBuyer, Email: "u1@example.test", PasswordHash: string(hash)}
 			if tc.deleted {
 				user.DeletedAt = &now
@@ -109,12 +109,12 @@ func TestAuthenticate(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "live role wins"},
-		{name: "malformed", badToken: "malformed", wantErr: svc.ErrUnauthorized},
-		{name: "wrong secret", badToken: "wrong secret", wantErr: svc.ErrUnauthorized},
-		{name: "exact expiration", badToken: "expired", wantErr: svc.ErrUnauthorized},
-		{name: "revoked", blocked: true, wantErr: svc.ErrUnauthorized},
-		{name: "deleted user", deleted: true, wantErr: svc.ErrUnauthorized},
-		{name: "missing user", readErr: svc.ErrNotFound, wantErr: svc.ErrUnauthorized},
+		{name: "malformed", badToken: "malformed", wantErr: v2.ErrUnauthorized},
+		{name: "wrong secret", badToken: "wrong secret", wantErr: v2.ErrUnauthorized},
+		{name: "exact expiration", badToken: "expired", wantErr: v2.ErrUnauthorized},
+		{name: "revoked", blocked: true, wantErr: v2.ErrUnauthorized},
+		{name: "deleted user", deleted: true, wantErr: v2.ErrUnauthorized},
+		{name: "missing user", readErr: v2.ErrNotFound, wantErr: v2.ErrUnauthorized},
 		{name: "profile lookup failed", readErr: errPersistence, wantErr: errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,12 +122,12 @@ func TestAuthenticate(t *testing.T) {
 			c := gomock.NewController(t)
 			r := mock.NewMockRepository(c)
 			revocations := mock.NewMockRevocations(c)
-			cfg := svc.Config{JWTSecret: "qa", TokenTTL: time.Hour, Clock: fixedClock(now)}
+			cfg := v2.Config{JWTSecret: "qa", TokenTTL: time.Hour, Clock: fixedClock(now)}
 			if tc.badToken == "wrong secret" {
 				cfg.JWTSecret = "qa-other"
 			}
 			r.EXPECT().FindUserByEmail(ctx, user.Email).Return(user, nil)
-			issued, err := svc.New(r, nil, nil, cfg).IssueToken(ctx, user.Email, "password1")
+			issued, err := v2.New(r, nil, nil, cfg).IssueToken(ctx, user.Email, "password1")
 			require.NoError(t, err)
 			cfg.JWTSecret = "qa"
 			if tc.badToken == "expired" {
@@ -153,7 +153,7 @@ func TestAuthenticate(t *testing.T) {
 					r.EXPECT().GetUser(ctx, user.ID).Return(current, tc.readErr)
 				}
 			}
-			a, claims, err := svc.New(r, revocations, nil, cfg).Authenticate(ctx, issued.AccessToken)
+			a, claims, err := v2.New(r, revocations, nil, cfg).Authenticate(ctx, issued.AccessToken)
 			require.ErrorIs(t, err, tc.wantErr)
 			if err == nil {
 				require.Equal(t, actor(user.ID, m.RoleAnalyst), a)
@@ -182,7 +182,7 @@ func TestRevokeCurrentToken(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			revocations := mock.NewMockRevocations(gomock.NewController(t))
-			s := svc.New(nil, revocations, nil, svc.Config{Clock: fixedClock(now)})
+			s := v2.New(nil, revocations, nil, v2.Config{Clock: fixedClock(now)})
 			claims := m.TokenClaims{UserID: 1, JTI: uuid.New(), Exp: now.Add(tc.remaining)}
 			if tc.remaining > 0 {
 				revocations.EXPECT().Add(ctx, claims.JTI.String(), tc.remaining).Return(tc.err)

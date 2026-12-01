@@ -5,7 +5,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,7 +36,7 @@ func TestCategoryReads(t *testing.T) {
 		err  error
 	}{
 		{"found", nil},
-		{"missing", svc.ErrNotFound},
+		{"missing", v2.ErrNotFound},
 		{"lookup failure", errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -60,13 +60,13 @@ func TestCategoryWrites(t *testing.T) {
 	updated := d.Category{ID: original.ID, Name: "c3"}
 	for _, tc := range []struct {
 		name string
-		who  svc.Actor
+		who  v2.Actor
 		err  error
 	}{
 		{"admin", admin, nil},
-		{"seller forbidden", seller, svc.ErrForbidden},
+		{"seller forbidden", seller, v2.ErrForbidden},
 		{"persistence failure", admin, errPersistence},
-		{"constraint conflict", admin, svc.ErrConflict},
+		{"constraint conflict", admin, v2.ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Run("create", func(t *testing.T) {

@@ -2,7 +2,7 @@
 
 ## Main Commands
 
-Run all tests:
+Run the default Go tests:
 
 ```bash
 go test ./...
@@ -52,8 +52,8 @@ GOCACHE=/tmp/marketplace-go-build-cache go test ./...
 Run focused packages:
 
 ```bash
-go test ./internal/service
-go test ./internal/handler
+go test ./internal/service/...
+go test ./internal/handler/...
 go test ./internal/web
 go test ./internal/repository
 ```
@@ -74,25 +74,33 @@ entrypoint with a no-op default setup; the tagged `testmain_integration_test.go`
 registers database initialization and shared integration fixtures. The setup
 hook avoids duplicate declarations in gobco's test-file analysis.
 
-Local integration test flow:
-
-```bash
-docker compose up -d
-export DATABASE_URL='postgres://postgres:postgres@localhost:5432/marketplace?sslmode=disable'
-goose -dir migrations postgres "$DATABASE_URL" up
-make test-repository-integration
-```
+For the standard PostgreSQL and Redis run, use `make test-integration`.
+To run repository tests directly, set `DATABASE_URL` to an already migrated,
+dedicated test database and use `make test-repository-integration`. Do not point
+either test suite at the application's database.
 
 Do not replace the integration suite with mocks when database behavior is the
 point of the test. The two suites are complementary: unit tests cover public
 repository behavior and error translation; integration tests prove that the
 queries and database guarantees work against PostgreSQL.
 
+### Verify PostgreSQL Execution
+
+A direct tagged `go test` can succeed with skips when `DATABASE_URL` is missing
+([TD-005](known-issues.md#tad-td-005-integration-пропускаются-при-отсутствующем-database_url)).
+Use a migrated PostgreSQL instance and verify the relevant cases actually ran.
+The container runner rejects missing packages, missing cases and skips.
+
 ## Service Tests
 
-Service tests are unit tests around business rules. They should use test doubles or generated gomock mocks and generally live in package `service_test`.
+Service unit tests cover business rules with doubles or generated GoMock mocks.
+Place v2 business behavior in `internal/service/v2`; shared actor checks live in
+`internal/service`. Tagged tests in `internal/service/v2` build the real service
+and repositories. They require a migrated `V2_DATABASE_URL` and `V2_REDIS_ADDR`;
+the managed runner supplies both for the test stand. When invoking both packages
+directly, use `-p=1` and [verify execution](#verify-postgresql-execution).
 
-Use package `service` only when intentionally testing unexported helpers.
+Use the service's own package only when intentionally testing unexported helpers.
 
 Examples of service behavior to test:
 
@@ -137,21 +145,29 @@ Regenerate mocks after changing a service interface or port interface, then run 
 
 - Test files belong to a component, not a coursework assignment or report.
 - Use `Test<Component>_<Method>` for a method suite and `t.Run` for its scenarios.
-  Repository integration suites add `_Integration` to avoid collisions when
+  Service/repository integration suites add `_Integration` to avoid collisions when
   both test types are compiled together.
-- Each scenario prepares data/doubles, calls one method, then checks the result.
-  Blank lines express Arrange–Act–Assert; repetitive stage comments are not needed.
+- Unit scenarios isolate a behavior and show setup, the action under test,
+  and assertions. Use blank lines to separate the stages where useful.
+- Integration and E2E scenarios can exercise a sequence when the behavior under
+  test is a state transition, a transaction, or a user workflow. For Go
+  integration, [verify the PostgreSQL cases ran](#verify-postgresql-execution).
 - Create gomock controllers and mocks inside each scenario so expectations and
   cleanup belong to that scenario.
 - Keep different public entrypoint contracts when useful, but share lookup
   fixtures/case tables rather than duplicating the same error-handling matrix.
-- Keep service-only builders/mothers in `internal/service/fixtures_test.go`.
+- Keep service-only test builders next to the service they exercise.
   `internal/testsupport` is for helpers actually shared between packages.
 - Put broad business behavior tests at the service layer.
 - Put SQL/constraint behavior tests at the repository layer with a real database.
 - Put transport behavior tests at handler/web layer.
 - Keep tests table-driven when it improves clarity.
 - Do not assert implementation details when a public behavior assertion is enough.
+
+Integration's shared fixture owns the PostgreSQL pool, exact account cleanup and
+typed service composition. Component files own their data builders and persistence
+assertions. Register cleanup ownership before a creating call; a failed subsequent
+lookup must not leak the account. Negative role checks use otherwise valid input.
 
 Test-data techniques are described here rather than encoded in test names:
 
@@ -168,6 +184,21 @@ London-style service tests use gomock expectations on outbound ports. Pure
 order-transition tests exercise actual functions without mocks or stubs.
 Unit and integration checks of the same repository method are complementary,
 not duplicate coverage of the same boundary.
+
+## Python Infrastructure Tests
+
+`scripts/testing/` contains tests for the host controller, container runner and
+result processing. Extend the tests next to the code you change. Match the
+existing `unittest.TestCase` and `unittest.mock` conventions where they are used.
+The unit stage collects these tests with pytest. With the project's test
+dependencies available, run a focused check such as
+`python3 -m pytest -q scripts/testing/test_runner.py`.
+
+Use subprocess doubles to check commands, stage ordering and failure handling.
+Use an owned isolated stand when the change needs to prove Docker lifecycle,
+PostgreSQL recovery or cleanup after interruption. Read
+[Data Ownership And Recovery](#data-ownership-and-recovery) before changing those
+paths. The product E2E tests live in `tests/e2e/`.
 
 ## Go Test Processes And Ordering
 
@@ -204,8 +235,355 @@ statement coverage, not an exact physical-line percentage. No percentage gate
 is applied; add missing meaningful behaviors and reachable failure cases,
 rather than mocking query builders solely to execute defensive branches.
 
+## Container Test Stand
 
-## WebLab#3: API v2 and compatibility
+Testing Lab2 is separate from WebLab#2. The root `docker-compose.yml` deploys
+API, PostgreSQL 16.11 and Redis 8.6. `docker-compose.test.yml` adds only the test
+runner. Deployment works without the controller, `TEST_RUNTIME_ROOT` or `stand.json`.
+
+[Setup](setup.md#local-services) covers first deployment, image updates,
+configuration, ports and volume retention. Prepare or update the shared stand
+explicitly. Test commands that use it attach to the running services.
+
+The runner image contains Go, pytest/requests, Allure and capture tools; Python
+versions are pinned in `tests/requirements.txt`. Test commands additionally need
+host Python 3 and make. Isolated provisioning needs host Goose CLI (verified
+3.26.0; CI installs the official binary with checksum verification). Migrations
+use `make migrate`; neither a migration container nor Goose in the test image is
+needed. First use builds the test image; later commands reuse it and Go caches.
+
+Isolated runs select unique names and automatically assigned ports through Compose
+variables. The controller records the selected DB port/Goose version, prepares
+tests, applies SQL from the working directory or exact CI checkout, builds a
+revision/content-tagged API image and performs snapshot/recovery. It does not
+archive source code. Local tests mount the working repository; CI fetches the
+requested commit in the test container. Application configuration stays in Compose.
+
+```bash
+make test-stand-up                         # explicitly prepare the persistent laptop stand; print UI URL
+make test-integration                      # temporary stand; Go integration without Allure HTML
+make test-integration-report               # same tests plus Allure HTML/history
+make test-e2e                              # common stand; API fixtures, no Allure HTML
+make test-e2e-report                       # same E2E plus Allure HTML/history
+make test-integration-isolated             # temporary stand → tests → removal, no Allure HTML
+make test-integration-isolated-report      # isolated integration plus Allure HTML/history
+make test-e2e-isolated                     # temporary stand → E2E → removal, no Allure HTML
+make test-e2e-isolated-report              # isolated E2E plus Allure HTML/history
+make test-all                             # isolated unit/integration → E2E on the common stand
+make test-all-isolated                    # separate temporary environments for the three stages
+make test-unit-isolated                   # unit/offline/vet/Lab1 coverage in a test container, no services
+make test-traffic                         # common stand: curl purchase + verified PCAP, no HTML
+make test-traffic-report                  # same capture plus Allure HTML/history
+make test-traffic-isolated                # the same capture in a temporary environment
+make test-traffic-isolated-report         # isolated capture plus Allure HTML/history
+make test-infra-check                      # internally owned acceptance stands, deliberate failures
+make test-restore RUN_ID=<interrupted-run>  # retry the recorded run's recovery
+```
+
+Every command gets a unique `RUN_ID`; an explicit ID must not already exist.
+`test-integration` and `test-integration-report` use temporary stands, just like
+their `-isolated` aliases. The runner receives `DATABASE_URL` and
+`V2_DATABASE_URL` for that stand's PostgreSQL and `V2_REDIS_ADDR` for its Redis.
+The common stand is never selected for Go integration. E2E and traffic commands
+without `-isolated` attach to the explicitly configured common Compose project
+(default: `marketplace`); they do not restart services, apply migrations, take a
+stand-wide lock, restore a snapshot or flush Redis. Only temporary test/report
+containers launch. Prepare the stand explicitly with the v2 schema and a catalog
+category before running shared E2E or traffic.
+
+Test-container stdout and stderr are streamed to the invoking terminal and saved
+to the stage log (`integration.log`, `e2e.log`, etc.) at the same time. Go uses
+the standard verbose format: test/subtest names, their output, PASS/FAIL/SKIP
+and the final summary are visible during execution. A failing container still
+returns a nonzero status; saving the log does not hide failures.
+
+Integration/E2E/traffic commands generate Allure HTML only with the `-report` suffix.
+Both variants run tests and preserve original results, stage logs/statuses and
+server logs. Cleanup and isolated snapshot/recovery are the same; a report-enabled
+run also renders Allure after test failures and updates branch history. Plain runs
+do not start the report container or update history. Full `test-all`/`test-all-isolated`
+and explicit recovery commands retain report generation;
+CI continues to use the full isolated command with reports.
+
+Commands with `-isolated` create a new private stand with an automatically unique
+internal name. They own PostgreSQL/data, Redis, API and the Docker network, prepare
+migrations, run the requested tests and remove their Docker resources after verified
+recovery. They never select or stop the common stand. Parallel invocations require
+no names or ports from the operator. Reports, recovery evidence and reusable image/
+build caches remain available. A recovery failure keeps resources for diagnosis
+and makes the command unsuccessful rather than pretending cleanup succeeded.
+
+`STAND_ID` and `--stand-id` are no longer public selectors; the controller does not
+read that environment variable. Mode is selected only by the command name. Internal
+IDs remain in diagnostics/recovery records so cleanup knows which resources it owns.
+The common stand uses these container names and localhost bindings:
+
+| Container | Host address |
+| --- | --- |
+| `marketplace-api` | `http://localhost:8080` |
+| `marketplace-db` | `127.0.0.1:5432` |
+| `marketplace-cache` | `127.0.0.1:6379` |
+
+The system Redis service must be stopped before publishing Docker Redis on 6379.
+On this laptop the operator disabled it with
+`sudo systemctl disable --now redis-server.service`. Start/stop an existing API
+container with `docker start marketplace-api` / `docker stop marketplace-api`;
+follow its logs with `docker logs -f marketplace-api`. Creation/update uses ordinary `docker compose up -d` / `docker compose up -d --build api`.
+The common Compose project is `marketplace`.
+
+Isolated container names and host ports are allocated independently; they do not
+reuse the common names or ports. Runner image tags depend on
+Dockerfile/requirements/bootstrap contents, so different checkouts do not replace
+each other's differently configured runner. Images and Go caches remain reusable.
+
+Shared E2E/traffic runs have no stand-wide lock or recovery gate. Each run gets its
+own ID and fixtures automatically; an explicit `RUN_ID` is optional and must be
+unique. Another run's unfinished cleanup does not block E2E or manual work.
+`test-integration` never attaches this suite to the persistent application
+database. `scripts.testing.acceptance` may reuse a TAD-owned test stand through a
+private controller entrypoint: its `stand.json` must match the requested stand ID
+and Docker Compose project, the controller rechecks ownership under an exclusive
+lock, and unresolved recovery blocks mutation. There is no public stand selector
+for Go integration.
+
+Local runs mount the working repository directly; they create no `source.tar`.
+CI fetches the commit selected by `TEST_COMMIT_SHA` from `TEST_REPOSITORY_URL`.
+Run metadata distinguishes working-tree tests from a CI Git checkout. Temporary
+run/cache files use `/tmp/marketplace-test-runtime` by default; `TEST_RUNTIME_ROOT`
+may relocate only that test infrastructure. It does not locate application config
+or PostgreSQL data. Results are copied to `artifacts/lab2/<RUN_ID>/`, excluding CI
+workspace source and credentials. Preserve snapshots of unfinished isolated runs.
+Directories are execution records, not a list of live stands: `check-*` includes
+deliberate failures/repeats/parallel checks; `ci-*` identifies cloud runs; `history`
+holds report history. Start with the relevant run's `stages.json`, `recovery.json`
+and, for a report-enabled run, `allure-report/index.html`. Local retention is manual: do not remove recovery
+snapshots of unfinished runs. Existing diagnostic directories are not auto-deleted.
+
+### Data Ownership And Recovery
+
+`shared`: fixtures register unique buyer and seller emails through `POST /api/v2/users`,
+then obtain tokens through `POST /api/v2/tokens`. They create a seller profile,
+product and address; the scenario creates the cart, checkout and review. V2
+requires a product category. Managed E2E stands create `c1` before the snapshot
+only when the catalog has no categories; shared fixtures select an existing
+category and never create or delete categories. The manifest is saved before
+registration and updated with IDs from API replies and the UUID before checkout.
+JWT claims are not used to discover user IDs.
+
+Pytest registers finalization before arrangement. The host can retry cleanup
+after a killed test process. PostgreSQL cleanup matches fixture emails against the
+run marker, checks role, name and known IDs, and locks fixture rows. It refuses
+foreign order, review or product references and deletes only confirmed rows,
+including the checkout receipt matched by the buyer and UUID. It never resets
+shared sequences or clears Redis. Exact receipt and product-revision cache keys
+are based on rows confirmed by SQL and stored in the manifest before Redis
+deletion, so a transient Redis error can be retried after PostgreSQL cleanup.
+Temporary tokens are kept in private runtime credential files to check for
+HTTP 401 after deletion, then removed; they are excluded from published artifacts.
+On a foreign-link refusal, retain diagnostics and resolve the foreign activity
+before retrying. Do not edit the cleanup query to delete foreign data.
+The HTTP 401 check confirms rejection of issued tokens after the test account is
+deleted; it does not permanently revoke those tokens. Exclusive sequence
+restoration can later reuse an ID; raw captures are sensitive even after cleanup.
+Shared isolation protects ownership, not global catalog/analytics counts: manual
+testers may temporarily see synthetic products/orders. Use an isolated run
+for exact whole-platform aggregates. Never buy a synthetic test product from a
+manual account; if that happens, cleanup refuses foreign links and keeps evidence.
+
+`isolated` (exclusive ownership): the automatically created environment has no
+manual users. Its internal lock serializes its own maintenance only; it is not a
+lock on the common stand. The host controller
+stops the API/expiration worker, snapshots PostgreSQL after migrations and before
+tests, then runs integration packages sequentially (`-p=1`). The API starts for
+E2E. Regardless of success/failure/interruption, it stops writers, restores through
+`pg_restore` with ownership and grants preserved, flushes only this stand's Redis,
+and compares schema ACL/owners and complete dumped data including
+sequences and Goose migration rows with baseline. Recovery is completed only after
+HTTP readiness and synthetic-token checks pass. Recovery failure
+makes the command fail and keeps the stand for diagnosis. Verified recovery returns
+the API to readiness and checks synthetic tokens before removing the temporary
+Docker resources. The common stand remains untouched.
+
+If the host controller is SIGKILLed, run `test-restore` with its ID. It removes
+only known orphan runner names for that run, restores the saved snapshot and marks
+an unfinished stage `broken` and unstarted stages `skipped`, then regenerates the
+report. Power loss does not guarantee immediate restoration. After an isolated
+failure, recover only its recorded temporary environment, not the common stand.
+Legacy recovery records from earlier exclusive runs on the common stand still
+require a no-manual-writes window; restoring those snapshots would undo later work.
+Exclusive commands refuse a stand with an unfinished recovery record, even after
+the dead host process releases its lock. Repeating `test-restore` after successful recovery is a
+non-mutating no-op: it must not overwrite later manual changes. Resource ownership
+is rechecked after acquiring the stand lock before deciding whether teardown is safe.
+Shared runs also persist recovery intent before fixtures: the same `test-restore`
+removes their orphan runner and retries only their addressed cleanup/401 checks,
+without stopping the common API, resetting PostgreSQL or flushing Redis. Shared
+E2E/traffic and addressed shared recovery do not acquire a stand-wide lock or wait
+for another run's cleanup. Parallel manual work remains allowed. An unsuccessful
+cleanup still makes its own run fail and must be retried with its `RUN_ID`.
+Recovery requires
+the stand/runtime storage to remain available; preserve the saved artifacts if
+runtime storage is lost. Do not restore an old snapshot over new manual work.
+
+### Scenarios And Reports
+
+Go integration covers v2 PostgreSQL persistence and real Redis behavior,
+including auth and live roles, stock reservation, concurrent checkout and
+shipping, checkout replay and address snapshots, payment deadlines, and
+product-cache revisions. The runner requires tagged cases in both
+`internal/repository` and `internal/service/v2` and refuses skipped suites.
+
+`tests/e2e/test_purchase.py` drives the v2 API: token → cart → checkout with
+`Idempotency-Key` → payment link → mock-bank callback → ship → deliver → review.
+It checks the order's buyer, seller, address snapshot, total and fixed
+purchase-price details, then reads the saved review. Shipping and delivery
+use two JSON Merge Patch requests and verify the resulting status separately.
+Allure distinguishes fixture setup from assertion failures and attaches
+redacted HTTP exchanges. `purchase.py --curl` invokes the same pytest scenario
+with curl, including fixtures and finalization. Crash checkpoints live in
+`tests/e2e/faults.py` and `internal/service/v2/stand_recovery_integration_test.go`.
+
+Runs retain their stages' Go JSONL/JUnit, Python infrastructure JUnit, native pytest
+Allure results, stage statuses, server logs, revision metadata and fixture manifests.
+Full runs also retain original Lab1 HTML/statement/branch coverage. Report-enabled
+runs add `allure-report/index.html` and its sanitized public version. Go JUnit parents are removed only when
+leaf results capture their outcome; an independent suite cleanup failure remains
+visible. A small JUnit importer supplies `Unit`/`Integration`/`Infrastructure`
+hierarchy while preserving Allure's original JUnit history IDs. It does not invent
+Go business steps; detailed steps/HTTP attachments belong to the native pytest E2E.
+Allure generates the HTML and trends; `cmd/testreport` is not extended.
+History is serialized and reused per branch, without overwriting run artifacts.
+Pipeline markers live in a separate Infrastructure suite; they are not additional
+product scenarios. Reports remain available after test/recovery failures.
+
+Serve an existing Allure report without installing Java/Allure on the host:
+
+```bash
+python3 -m http.server 8090 --bind 127.0.0.1 --directory artifacts/lab2/<RUN_ID>/allure-report
+```
+
+Open `http://127.0.0.1:8090`; direct `file://` loading can block the report's JSON.
+
+After successful deployment, open [Allure on GitHub Pages](https://beastixq.github.io/marketplace/).
+`public-allure-report/` is generated from allowlisted result fields: statuses,
+hierarchy, timings and step names, without HTTP attachments, parameters, failure
+traces, fixture containers or environment files. History is sanitized too. The
+full report/logs/coverage remain in the Actions artifact, not in the Pages upload.
+Failed tests still appear as failed on the public site; details require the full
+diagnostic artifact. This is static HTML hosting, not an installed Allure service.
+
+`test-traffic` captures only the synthetic client's HTTP connection inside the
+server's Docker network, repeats purchase with curl and checks endpoints/statuses
+with tshark. Capture contains synthetic credentials/JWTs: confirm account cleanup
+before sharing it. Requests/responses in Allure are redacted. Tcpdump uses
+`--immediate-mode` and packet-buffered file output (`-U`), then stops through
+SIGINT after the purchase. Capture shutdown sends no HTTP probes and does not
+disable the host AppArmor profile. The ordinary authenticated profile reads
+and post-cleanup rejection checks for all issued tokens remain.
+
+After a successful `make test-traffic`, the terminal prints `PCAP:` followed by the
+absolute path to `purchase.pcap`. Open that file in Wireshark; the paired HTTP
+requests/responses have already been checked by tshark. If the command fails,
+inspect the stage log and capture log in the printed artifacts directory; a
+partial PCAP alone does not prove the scenario passed. `make test-traffic-report`
+also generates full and sanitized public HTML reports. Branch history is imported
+before generation, so there is only one report stage.
+
+On Ubuntu with Rootless Docker, a host AppArmor rule may block this stop operation.
+The confirmed kernel diagnostic is `profile="tcpdump"`, `operation="signal"`,
+`signal=int`, `peer="rootlesskit"`. After operator approval, add only
+`signal (receive) set=(int) peer=rootlesskit,` to
+`/etc/apparmor.d/local/usr.bin.tcpdump` and reload the tcpdump profile with
+`sudo apparmor_parser -r /etc/apparmor.d/usr.bin.tcpdump`. This requires host
+administration once; the test command does not edit host policy or disable it.
+A capture that cannot stop is a failed run, not a successful purchase proof.
+
+### CI And Bug Handoff
+
+For manual request attribution, use separate application accounts, not `RUN_ID`.
+Authenticated API requests and UI actions publish `user_id` and `role` into the
+API container's JSON request logs, alongside method, path, status, timestamp and
+remote address. For example, with optional host `jq`:
+
+```bash
+docker logs --since 10m marketplace-api 2>&1 \
+  | jq -Rc 'fromjson? | select(.user_id == 122)'
+```
+
+Map that ID to the developer's known account; `user_id` itself is not a person's
+name. Login/public/invalid-token requests may have no actor. Shared credentials
+and a common NAT address cannot distinguish people reliably. Automatic fixture
+manifests retain synthetic emails/IDs after addressed cleanup, so those logs can
+still be traced to a run without logging passwords or JWTs. Service/repository
+integration mainly calls Go code, PostgreSQL and Redis directly. Some cases drive
+a local HTTP handler in-process; their results still belong in `integration.log`
+and Go reports, not the stand API log.
+
+`.github/workflows/testing.yml` uses separate GitHub-hosted jobs on `ubuntu-24.04`:
+`unit → integration → e2e`. Native `needs` dependencies skip downstream test jobs
+when their predecessor fails. The `report` job has `needs: [unit, integration, e2e]`
+and `if: always()`; it assembles available results and marks jobs that did not run
+as skipped. No self-hosted runner, registry publication or PAT is needed.
+
+Each job owns its VM. Unit starts only the test container; integration prepares
+PostgreSQL and Redis without starting the API, while E2E starts all three services.
+Both storage-backed jobs migrate,
+snapshot, test and restore their own database before removing it. Setup in a
+separate job would not preserve Docker containers for the next job. Local
+`make test-all-isolated` runs the stages outside GitHub; each storage-backed
+stage gets its own temporary stand.
+
+`.github/actions/run-tests` contains shared stage setup, cached tool-image build,
+Goose installation where needed, the single-stage Make command and artifact upload.
+`.github/actions/allure-report` downloads stage results/history and renders full
+and sanitized reports once. `results.collect_ci_results` combines data; it does
+not start tests. Skipped jobs cannot contribute stale results from an earlier
+attempt. A failed recovery is an infrastructure failure even if tests passed.
+Coverage remains part of the unit stage. Artifacts `testing-unit`,
+`testing-integration`, `testing-e2e` contain stage logs/recovery; `allure-report`
+contains combined results, HTML and Lab1 coverage. Artifacts are retained for
+14 days, history for 30. Docker tool-image layers use the GitHub Actions cache.
+
+Pushes to any branch, pull requests and manual workflow runs trigger tests.
+Only non-PR runs publish sanitized HTML to Pages, including a report after test
+failures. Pages is one site: the last deployment replaces the displayed report;
+branch histories and per-run Actions artifacts remain separate. The publish job
+serializes deployments through the `pages-reports` concurrency group.
+Pages requires Settings → Pages → Source: GitHub Actions and an environment policy
+that permits the branch being deployed. Previously allowed `TAD-*` branches need
+no workflow change; other branches may need an operator to extend that policy.
+Deployment uses only `pages: write`/OIDC and the job token. Reports/history are
+uploaded with `always()` independently of publication.
+See the [Lab2 requirement audit](testing-lab2.md) for scope, evidence and limitations.
+The revised test job was verified on 2026-10-15 in
+[Actions run 38775314127](https://github.com/beastixq/marketplace/actions/runs/38775314127)
+at `d28f259`: unit → PostgreSQL integration → pytest E2E and recovery passed;
+full/public Allure contain 744 passed and no failed/broken/skipped results, including
+Python infrastructure tests. Lab1 reports/coverage and previous history were retained.
+The first publication attempt was rejected by the `github-pages` environment's
+branch policy (only main was allowed), before executing deployment steps. Test-job
+success does not imply publication: check the separate `publish-report` job/site.
+The earlier Git bootstrap ownership failure was fixed with an exact container
+checkout `safe.directory` and a real-Git regression.
+Local success alone is not a GitHub Actions result. Future commit/push requires
+separate consent.
+
+See [bug handoff](bug-handoff.md) for minimal reproduction, evidence, retest and
+regression. Never create a remote issue just because a local test failed.
+
+`test-infra-check` creates only dedicated stands and verifies three repeat runs,
+two concurrent independent full runs, unit fail-fast, partial API arrangement,
+guarded cleanup, container termination after committed integration/E2E data,
+controller death with explicit recovery, successful next run, history and PCAP.
+Its deliberate fault controls (`TEST_FAULT`, `TEST_FAULT_GATE`) are test-only and
+unset during normal runs. Simultaneous browser/manual behavior is checked separately
+on independent accounts; GUI automation is not the MVP E2E requirement.
+The Git-checkout bootstrap unit check runs on the host/CI checkout and checks three
+consecutive runner entries with a simulated foreign filesystem owner and an
+isolated Git configuration. Local containers now mount the working tree, including `.git`; the bootstrap check
+also runs there. PostgreSQL integration skips are never accepted.
+
+## WebLab#3: API v2 contract checks
 
 The default `go test ./...` suite includes v2 transport/client/domain, TUI and
 MPA tests. The following explicit gates need dedicated migrated databases;

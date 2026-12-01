@@ -6,7 +6,7 @@ import (
 
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
@@ -17,7 +17,7 @@ func TestSellerStatistics(t *testing.T) {
 	v := d.Seller{ID: 2, UserID: 1}
 	for _, tc := range []struct {
 		name    string
-		who     svc.Actor
+		who     v2.Actor
 		dates   d.DateRange
 		readErr error
 		statErr error
@@ -26,10 +26,10 @@ func TestSellerStatistics(t *testing.T) {
 		{"owner sees summary", actor(1, m.RoleSeller), rng, nil, nil, nil},
 		{"analyst sees summary", actor(2, m.RoleAnalyst), rng, nil, nil, nil},
 		{"admin sees summary", actor(2, m.RoleAdmin), rng, nil, nil, nil},
-		{"foreign seller denied", actor(2, m.RoleSeller), rng, nil, nil, svc.ErrForbidden},
-		{"buyer denied", actor(2, m.RoleBuyer), rng, nil, nil, svc.ErrForbidden},
-		{"invalid range", actor(1, m.RoleSeller), d.DateRange{From: now, To: now}, nil, nil, svc.ErrValidation},
-		{"missing seller", actor(1, m.RoleSeller), rng, svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"foreign seller denied", actor(2, m.RoleSeller), rng, nil, nil, v2.ErrForbidden},
+		{"buyer denied", actor(2, m.RoleBuyer), rng, nil, nil, v2.ErrForbidden},
+		{"invalid range", actor(1, m.RoleSeller), d.DateRange{From: now, To: now}, nil, nil, v2.ErrValidation},
+		{"missing seller", actor(1, m.RoleSeller), rng, v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"seller lookup failed", actor(1, m.RoleSeller), rng, errPersistence, nil, errPersistence},
 		{"aggregation failed", actor(1, m.RoleSeller), rng, nil, errPersistence, errPersistence},
 	} {
@@ -39,7 +39,7 @@ func TestSellerStatistics(t *testing.T) {
 			raw := d.SellerStatistics{TotalOrders: 3, TotalRevenue: decimal.NewFromInt(10), AvgOrderValue: decimal.RequireFromString("3.3333"), TopProductName: value("p1")}
 			if tc.who.Role != m.RoleBuyer && tc.dates == rng {
 				r.EXPECT().GetSeller(ctx, v.ID).Return(v, tc.readErr)
-				if tc.readErr == nil && tc.wantErr != svc.ErrForbidden {
+				if tc.readErr == nil && tc.wantErr != v2.ErrForbidden {
 					r.EXPECT().SellerStatistics(ctx, v.ID, rng).Return(raw, tc.statErr)
 				}
 			}
@@ -61,7 +61,7 @@ func TestPlatformReport(t *testing.T) {
 	}{
 		{"admin", m.RoleAdmin, nil},
 		{"analyst", m.RoleAnalyst, nil},
-		{"buyer", m.RoleBuyer, svc.ErrForbidden},
+		{"buyer", m.RoleBuyer, v2.ErrForbidden},
 		{"persistence failed", m.RoleAnalyst, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -93,10 +93,10 @@ func TestDatedReports(t *testing.T) {
 	}{
 		{"analyst daily default", m.RoleAnalyst, "", to, 5, nil},
 		{"admin weekly", m.RoleAdmin, m.ReportPeriodWeek, to, 5, nil},
-		{"buyer denied", m.RoleBuyer, "", to, 5, svc.ErrForbidden},
-		{"bad period", m.RoleAnalyst, "hour", to, 5, svc.ErrValidation},
-		{"empty range", m.RoleAnalyst, m.ReportPeriodDay, from, 5, svc.ErrValidation},
-		{"negative limit", m.RoleAdmin, m.ReportPeriodDay, to, -1, svc.ErrValidation},
+		{"buyer denied", m.RoleBuyer, "", to, 5, v2.ErrForbidden},
+		{"bad period", m.RoleAnalyst, "hour", to, 5, v2.ErrValidation},
+		{"empty range", m.RoleAnalyst, m.ReportPeriodDay, from, 5, v2.ErrValidation},
+		{"negative limit", m.RoleAdmin, m.ReportPeriodDay, to, -1, v2.ErrValidation},
 		{"lookup failed", m.RoleAdmin, m.ReportPeriodMonth, to, 5, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	mock "github.com/beastixq/marketplace/internal/mocks/service"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/crypto/bcrypt"
@@ -21,21 +21,21 @@ func TestUserReads(t *testing.T) {
 	public.PasswordHash = ""
 	for _, tc := range []struct {
 		name    string
-		who     svc.Actor
+		who     v2.Actor
 		id      int64
 		readErr error
 		wantErr error
 	}{
 		{"own profile", buyer, user.ID, nil, nil},
 		{"admin reads user", actor(2, m.RoleAdmin), user.ID, nil, nil},
-		{"foreign profile", buyer, 2, nil, svc.ErrForbidden},
-		{"missing user", buyer, user.ID, svc.ErrNotFound, svc.ErrNotFound},
+		{"foreign profile", buyer, 2, nil, v2.ErrForbidden},
+		{"missing user", buyer, user.ID, v2.ErrNotFound, v2.ErrNotFound},
 		{"lookup failure", buyer, user.ID, errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			s, r := useCase(t)
-			if tc.wantErr != svc.ErrForbidden {
+			if tc.wantErr != v2.ErrForbidden {
 				r.EXPECT().GetUser(ctx, tc.id).Return(user, tc.readErr)
 			}
 			got, err := s.GetUser(ctx, tc.who, tc.id)
@@ -52,8 +52,8 @@ func TestUserReads(t *testing.T) {
 	}{
 		{"admin list", m.RoleAdmin, nil},
 		{"list failure", m.RoleAdmin, errPersistence},
-		{"buyer list denied", m.RoleBuyer, svc.ErrForbidden},
-		{"analyst list denied", m.RoleAnalyst, svc.ErrForbidden},
+		{"buyer list denied", m.RoleBuyer, v2.ErrForbidden},
+		{"analyst list denied", m.RoleAnalyst, v2.ErrForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, r := useCase(t)
@@ -81,7 +81,7 @@ func TestPatchAndDeleteUser(t *testing.T) {
 	renamed.FullName = "u2"
 	for _, tc := range []struct {
 		name     string
-		who      svc.Actor
+		who      v2.Actor
 		patch    d.UserPatch
 		updated  d.User
 		lockErr  error
@@ -90,11 +90,11 @@ func TestPatchAndDeleteUser(t *testing.T) {
 	}{
 		{"admin full update", admin, full, fullUser, nil, nil, nil},
 		{"buyer partial update", buyer, d.UserPatch{FullName: field("u2")}, renamed, nil, nil, nil},
-		{"no fields", buyer, d.UserPatch{}, d.User{}, nil, nil, svc.ErrValidation},
-		{"user missing", admin, full, fullUser, svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"no fields", buyer, d.UserPatch{}, d.User{}, nil, nil, v2.ErrValidation},
+		{"user missing", admin, full, fullUser, v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"lock error", buyer, d.UserPatch{FullName: field("u2")}, renamed, errPersistence, nil, errPersistence},
 		{"save error", admin, full, fullUser, nil, errPersistence, errPersistence},
-		{"duplicate email", admin, full, fullUser, nil, svc.ErrConflict, svc.ErrConflict},
+		{"duplicate email", admin, full, fullUser, nil, v2.ErrConflict, v2.ErrConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, r := useCase(t)
@@ -117,19 +117,19 @@ func TestPatchAndDeleteUser(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		who  svc.Actor
+		who  v2.Actor
 		err  error
 	}{
 		{"delete own user", buyer, nil},
 		{"admin deletes user", admin, nil},
-		{"foreign user rejected", actor(3, m.RoleBuyer), svc.ErrForbidden},
-		{"missing user", buyer, svc.ErrNotFound},
+		{"foreign user rejected", actor(3, m.RoleBuyer), v2.ErrForbidden},
+		{"missing user", buyer, v2.ErrNotFound},
 		{"delete failure", admin, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			s, r := useCase(t)
-			if tc.err != svc.ErrForbidden {
+			if tc.err != v2.ErrForbidden {
 				r.EXPECT().DeleteUser(ctx, user.ID).Return(tc.err)
 			}
 			require.ErrorIs(t, s.DeleteUser(ctx, tc.who, user.ID), tc.err)
@@ -150,20 +150,20 @@ func TestChangeCurrentPassword(t *testing.T) {
 		wantErr  error
 	}{
 		{"success", "password1", "password2", nil, nil, nil},
-		{"wrong current", "bad", "password2", nil, nil, svc.ErrUnauthorized},
-		{"invalid new password", "password1", strings.Repeat("a", 73), nil, nil, svc.ErrValidation},
-		{"missing user", "password1", "password2", svc.ErrNotFound, nil, svc.ErrNotFound},
+		{"wrong current", "bad", "password2", nil, nil, v2.ErrUnauthorized},
+		{"invalid new password", "password1", strings.Repeat("a", 73), nil, nil, v2.ErrValidation},
+		{"missing user", "password1", "password2", v2.ErrNotFound, nil, v2.ErrNotFound},
 		{"lookup failure", "password1", "password2", errPersistence, nil, errPersistence},
 		{"save failure", "password1", "password2", nil, errPersistence, errPersistence},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			r := mock.NewMockRepository(gomock.NewController(t))
-			s := svc.New(r, nil, nil, svc.Config{BcryptCost: bcrypt.MinCost})
-			if tc.wantErr != svc.ErrValidation {
+			s := v2.New(r, nil, nil, v2.Config{BcryptCost: bcrypt.MinCost})
+			if tc.wantErr != v2.ErrValidation {
 				tx := expectTx(r, ctx)
 				r.EXPECT().LockUser(tx, user.ID).Return(user, tc.lockErr)
-				if tc.lockErr == nil && tc.wantErr != svc.ErrUnauthorized {
+				if tc.lockErr == nil && tc.wantErr != v2.ErrUnauthorized {
 					r.EXPECT().SaveUser(tx, gomock.Any()).DoAndReturn(func(_ context.Context, updated d.User) (d.User, error) {
 						require.NoError(t, bcrypt.CompareHashAndPassword([]byte(updated.PasswordHash), []byte(tc.newPass)))
 						got := updated

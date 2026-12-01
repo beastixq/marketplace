@@ -1,0 +1,9 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/benchmark/
+!cmd/benchmark/**
+!internal/
+!internal/model/
+!internal/model/**

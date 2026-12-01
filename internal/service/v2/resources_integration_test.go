@@ -12,7 +12,7 @@ import (
 	mock "github.com/beastixq/marketplace/internal/mocks/service"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
-	svc "github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -38,7 +38,7 @@ func registerIntegrationUser(t *testing.T, f *fixture, c d.UserRegistration) d.U
 	return u
 }
 
-func extraUser(t *testing.T, f *fixture, role m.UserRole, name string) svc.Actor {
+func extraUser(t *testing.T, f *fixture, role m.UserRole, name string) v2.Actor {
 	t.Helper()
 	u := registerIntegrationUser(t, f, d.UserRegistration{
 		FullName: name, Email: uuid.NewString() + "@example.test", Password: "password1", Role: role,
@@ -63,7 +63,7 @@ func TestV2AccountAuthPersistence_Integration(t *testing.T) {
 	// PostgreSQL is real here; the separate Redis suite covers revocation storage.
 	revocations := mock.NewMockRevocations(gomock.NewController(t))
 	revocations.EXPECT().Contains(f.ctx, gomock.Any()).Return(false, nil).Times(2)
-	s := svc.New(f.repository, revocations, nil, f.cfg)
+	s := v2.New(f.repository, revocations, nil, f.cfg)
 	issued, err := s.IssueToken(f.ctx, c.Email, c.Password)
 	require.NoError(t, err)
 	buyer, _, err := s.Authenticate(f.ctx, issued.AccessToken)
@@ -71,15 +71,15 @@ func TestV2AccountAuthPersistence_Integration(t *testing.T) {
 	require.Equal(t, actor(u.ID, m.RoleBuyer), buyer)
 
 	_, err = s.RegisterUser(f.ctx, c)
-	require.ErrorIs(t, err, svc.ErrConflict)
+	require.ErrorIs(t, err, v2.ErrConflict)
 	_, err = s.IssueToken(f.ctx, c.Email, "wrong-password")
-	require.ErrorIs(t, err, svc.ErrUnauthorized)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
 
 	require.NoError(t, s.DeleteUser(f.ctx, buyer, u.ID))
 	_, err = s.IssueToken(f.ctx, c.Email, c.Password)
-	require.ErrorIs(t, err, svc.ErrUnauthorized)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
 	_, _, err = s.Authenticate(f.ctx, issued.AccessToken)
-	require.ErrorIs(t, err, svc.ErrUnauthorized)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
 	var deleted bool
 	require.NoError(t, f.pool.QueryRow(f.ctx, "SELECT deleted_at IS NOT NULL FROM users WHERE id=$1", u.ID).Scan(&deleted))
 	require.True(t, deleted)
@@ -96,9 +96,9 @@ func TestV2ResourceOwnershipPersistence_Integration(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, theirs.Items)
 		_, err = f.s.PatchCurrentAddress(f.ctx, other, f.address.ID, d.AddressPatch{City: field("c2")})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 		_, err = f.s.CreateCurrentAddress(f.ctx, f.seller, d.AddressCreate{City: "c2", Street: "s1", House: "1", ZipCode: "1"})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 	t.Run("seller ownership and role", func(t *testing.T) {
 		other := extraUser(t, f, m.RoleSeller, "s2")
@@ -107,23 +107,23 @@ func TestV2ResourceOwnershipPersistence_Integration(t *testing.T) {
 		require.Equal(t, f.seller.UserID, profile.UserID)
 		require.Equal(t, f.product.Product.SellerID, profile.ID)
 		_, err = f.s.PatchSeller(f.ctx, other, profile.ID, d.SellerPatch{CompanyName: field("s2")})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 		_, err = f.s.CreateSellerProfile(f.ctx, f.buyer, d.SellerCreate{CompanyName: "s2"})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 	t.Run("category persisted and buyer blocked", func(t *testing.T) {
 		c, err := f.s.GetCategory(f.ctx, f.category.ID)
 		require.NoError(t, err)
 		require.Equal(t, f.category, c)
 		_, err = f.s.CreateCategory(f.ctx, f.buyer, d.CategoryCreate{Name: "c2"})
-		require.ErrorIs(t, err, svc.ErrForbidden)
+		require.ErrorIs(t, err, v2.ErrForbidden)
 	})
 }
 
 // A category may disappear after application validation and before the product
 // save. The real repository must roll back price, history and category writes.
 type disappearingCategory struct {
-	svc.Repository
+	v2.Repository
 	id int64
 }
 
@@ -179,7 +179,7 @@ func TestV2ProductUpdateHistoryAndRollback_Integration(t *testing.T) {
 	reserved, err := f.s.GetProduct(f.ctx, f.seller, id)
 	require.NoError(t, err)
 	_, err = f.s.PatchProduct(f.ctx, f.seller, id, d.ProductPrecondition{Tags: []string{reserved.ETag}}, d.ProductPatch{StockQuantity: field(0)})
-	require.ErrorIs(t, err, svc.ErrStockBelowReserved)
+	require.ErrorIs(t, err, v2.ErrStockBelowReserved)
 	stock, err := f.repository.GetProduct(f.ctx, id)
 	require.NoError(t, err)
 	require.Equal(t, 10, stock.StockQuantity)
@@ -213,9 +213,9 @@ func TestV2ReportAggregates_Integration(t *testing.T) {
 		require.Equal(t, m.OrderStatus(m.StatusPaid), o.Status)
 	}
 	_, err = f.s.ListOrders(f.ctx, analyst, d.OrderFilter{})
-	require.ErrorIs(t, err, svc.ErrForbidden)
+	require.ErrorIs(t, err, v2.ErrForbidden)
 	_, err = f.s.GetPlatformReport(f.ctx, f.buyer)
-	require.ErrorIs(t, err, svc.ErrForbidden)
+	require.ErrorIs(t, err, v2.ErrForbidden)
 
 	from := order.CreatedAt.UTC().Truncate(24 * time.Hour)
 	dates := d.DateRange{From: from, To: from.AddDate(0, 0, 1)}
@@ -233,5 +233,5 @@ func TestV2ReportAggregates_Integration(t *testing.T) {
 	require.True(t, order.TotalAmount.Equal(sum.AvgOrderValue))
 	require.Equal(t, value("p1"), sum.TopProductName)
 	_, err = f.s.GetOrderDynamicsReport(f.ctx, analyst, d.ReportFilter{DateRange: d.DateRange{From: dates.To, To: dates.From}})
-	require.ErrorIs(t, err, svc.ErrValidation)
+	require.ErrorIs(t, err, v2.ErrValidation)
 }
