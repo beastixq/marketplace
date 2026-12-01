@@ -114,7 +114,7 @@ type OrderRepo interface {
 	// TransitionOrder persists the target status and exactly the supplied inventory
 	// deltas for a locked order. It never derives business effects from status.
 	TransitionOrder(context.Context, d.Order, m.OrderStatus, []d.InventoryDelta) (d.Order, error)
-	// ListExpiredOrders returns only v2-policy pending IDs with persisted deadline <= now; the caller must lock and recheck.
+	// ListExpiredOrders returns pending IDs with effective deadline <= now; the caller must lock and recheck.
 	ListExpiredOrders(context.Context, time.Time) ([]int64, error)
 	// TryCheckoutGuard takes a transaction-scoped nonblocking key guard.
 	TryCheckoutGuard(context.Context, int64, string) (bool, error)
@@ -169,7 +169,6 @@ type Config struct {
 	ProductCache    ProductCache
 	ProductMetadata ProductMetadataReader
 	ReceiptCache    ReceiptCache
-	LegacyPayments  LegacyPayments
 	BcryptCost      int
 	JWTSecret       string
 	TokenTTL        time.Duration

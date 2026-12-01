@@ -10,7 +10,6 @@ database:
   dsn: "postgres://postgres:postgres@localhost:5432/marketplace?sslmode=disable"
 
 redis:
-  enabled: true
   addr: "localhost:6379"
   password: ""
   db: 0

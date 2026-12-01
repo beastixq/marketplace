@@ -42,14 +42,8 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
   const request = createRuntimeRequest(spec, origin, steps);
   const stamp = Date.now().toString(36);
   const password = 'password1';
-  const legacySteps = [];
+  const removedRouteChecks = [];
   const mpaSteps = [];
-  async function legacy(path, status, { method = 'GET', token, body } = {}) {
-    const response = await fetch(new URL(path, origin), { method, headers: { ...(token ? {Authorization: `Bearer ${token}`} : {}), ...(body ? {'Content-Type':'application/json'} : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10_000) });
-    legacySteps.push({ path, method, expectedStatus: status, actualStatus: response.status });
-    assert.equal(response.status, status, `legacy ${method} ${path}`);
-    const raw = await response.text(); return raw ? JSON.parse(raw) : undefined;
-  }
   const fixtures = {};
   const dates = { date_from: '2020-01-01T00:00:00Z', date_to: '2100-01-01T00:00:00Z' };
   const p = (name, value) => ({ [name]: value });
@@ -70,9 +64,9 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
     execFileSync('psql', [databaseURL, '-X', '-v', 'ON_ERROR_STOP=1', '-c', `UPDATE users SET role='admin' WHERE id=${admin.id}`], { stdio: 'pipe' });
     const buyer = fixtures.u1 = await user('u1');
     const other = fixtures.u2 = await user('u2');
-    await legacy('/api/v1/admin/users', 403, { token: admin.token });
-    await legacy('/api/v1/addresses', 200, { token: admin.token });
-    await legacy('/api/v1/auth/logout', 204, { method: 'POST', token: other.token });
+    const removed = await fetch(new URL("/api/v1/categories", origin));
+    assert.equal(removed.status, 404);
+    removedRouteChecks.push({path:"/api/v1/categories",status:removed.status});
     await request('getCurrentUser', 200, { token: other.token });
     const sellerUser = fixtures.s1 = await user('s1', 'seller');
     const analyst = fixtures.a2 = await user('a2');
@@ -110,7 +104,6 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
       body: { name: 'p1', description: '', price: '9999999999.99', stock_quantity: 10, category_ids: [category.id] } });
     assert.equal(product.body.price, '9999999999.99');
     let managedTag = product.headers.get('etag');
-    const legacyWarm=await legacy(`/api/v1/products/${product.body.id}`,200);
     const productPage=await fetch(new URL(`/products/${product.body.id}`,origin),{headers:{Cookie:`token=${buyer.token}`}});const productHTML=await productPage.text();mpaSteps.push({path:`/products/${product.body.id}`,status:productPage.status});assert.equal(productPage.status,200);assert.ok(productHTML.includes('p1')&&!productHTML.includes('Template error'),'real MPA product rendered');
     const publicProduct = await request('getProduct', 200, { path: p('product_id', product.body.id) });
     assert.ok(!('stock_quantity' in publicProduct.body)); assert.notEqual(publicProduct.headers.get('etag'), managedTag);
@@ -125,7 +118,6 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
       headers: { 'If-Match': managedTag }, body: { description: null, price: '3.25' } });
     await request('patchProduct', 412, { token: sellerUser.token, path: p('product_id', product.body.id), headers: { 'If-Match': managedTag }, body: { name: 'p1' } });
     managedTag = updated.headers.get('etag');
-    const legacyStale=await legacy(`/api/v1/products/${product.body.id}`,200);assert.equal(legacyStale.price,legacyWarm.price,'legacy product cache staleness preserved across v2 update');
     const history = (await request('listProductPriceHistory', 200, { token: sellerUser.token, path: p('product_id', product.body.id) })).body;
     const changedAt = history.items[0].changed_at;
     const historyFrom = (await request('listProductPriceHistory', 200, { token: sellerUser.token, path: p('product_id', product.body.id), query:{date_from:changedAt} })).body;
@@ -183,7 +175,6 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
     const bankPage=await fetch(bankURL,{headers:{Cookie:`token=${buyer.token}`}});mpaSteps.push({path:bankURL.pathname,status:bankPage.status});assert.equal(bankPage.status,200);const bankHTML=await bankPage.text();assert.ok(bankHTML.includes('6.5')&&!bankHTML.includes('Invalid payment token'));
     const bankSubmit=await fetch(new URL('/mock_bank/payment',origin),{method:'POST',redirect:'manual',headers:{Cookie:`token=${buyer.token}`,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:bankURL.searchParams.get('token'),result:'approved'})});mpaSteps.push({path:'/mock_bank/payment',method:'POST',status:bankSubmit.status,location:bankSubmit.headers.get('location')});assert.equal(bankSubmit.status,303);assert.equal(bankSubmit.headers.get('location'),`/orders/${order.id}?payment=success`);
     const callbackToken = Buffer.from(JSON.stringify({ order_id: order.id, amount: order.total_amount, success: true })).toString('base64');
-    await legacy('/api/v1/payments/callback/mock-bank', 200, { method: 'POST', body: { token: callbackToken } });
     await request('processMockBankCallback', 204, { body: { token: callbackToken } });
     await request('processMockBankCallback', 204, { body: { token: callbackToken } });
     await request('patchOrderStatus', 200, { token: sellerUser.token, path: p('order_id', order.id), body: { status: 'shipped' } });
@@ -244,7 +235,6 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
     await request('deleteSeller', 204, { token: admin.token, path: p('seller_id', unusedSeller.id) });
     await request('revokeCurrentToken', 204, { token: other.token });
     await request('getCurrentUser', 401, { token: other.token });
-    await legacy('/api/v1/users/me', 200, { token: other.token });
     await request('deleteUser', 204, { token: admin.token, path: p('user_id', other.id) });
     const expected = operations(spec).map(v => v.operation.operationId).sort();
     const successes = new Set(steps.filter(v => v.passed && v.actualStatus < 300).map(v => v.operationId));
@@ -252,7 +242,7 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
   } catch (error) { failure = error; }
   await mkdir(artifactDir, { recursive: true });
   const successfulOperations = [...new Set(steps.filter(v => v.passed && v.actualStatus < 300).map(v => v.operationId))].sort();
-  const result = { origin, passed: !failure, operationCount: operations(spec).length, successfulOperations, sourceSHA256, servedSHA256, steps, legacySteps, mpaSteps,
+  const result = { origin, passed: !failure, operationCount: operations(spec).length, successfulOperations, sourceSHA256, servedSHA256, steps, removedRouteChecks, mpaSteps,
     fixtures: Object.fromEntries(Object.entries(fixtures).map(([key,value]) => [key, { id: value.id ?? value.body?.id }])), error: failure?.stack };
   await writeFile(resolve(artifactDir, 'runtime.json'), JSON.stringify(result, null, 2) + '\n');
   if (failure) throw failure;

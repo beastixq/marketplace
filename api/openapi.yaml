@@ -1373,7 +1373,7 @@ components:
         но API требует конкретную версию и отклоняет * с 400 как явную policy.
         Некорректный синтаксис — 400. Pattern описывает поддерживаемый профиль без *.
         Проверка атомарна с изменением. ETag — opaque server-issued tag, не клиентский version_number;
-        меняется при изменениях stock/reserve/rating/category и через v1.
+        меняется при изменениях stock/reserve/rating/category.
       schema: {type: string, pattern: '^[ \t]*(?:W/)?"[\x21\x23-\x7E\x80-\xFF]*"(?:[ \t]*,[ \t]*(?:W/)?"[\x21\x23-\x7E\x80-\xFF]*")*[ \t]*$'}
       examples:
         current: {value: '"product-101-v1"'}

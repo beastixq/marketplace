@@ -3,7 +3,6 @@
 package v2_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -19,12 +18,10 @@ import (
 	dto "github.com/beastixq/marketplace/internal/api/v2"
 	apiclient "github.com/beastixq/marketplace/internal/apiclient/v2"
 	"github.com/beastixq/marketplace/internal/cache"
-	legacyhandler "github.com/beastixq/marketplace/internal/handler"
 	httpv2 "github.com/beastixq/marketplace/internal/handler/v2"
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
 	repo "github.com/beastixq/marketplace/internal/repository"
-	legacy "github.com/beastixq/marketplace/internal/service"
 	svc "github.com/beastixq/marketplace/internal/service/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -158,10 +155,12 @@ func TestPersistence_ProductCAS_Integration(t *testing.T) {
 	}
 	current := must(f.s.GetProduct(f.ctx, f.seller, f.product.Product.ID))
 	name := "p3"
-	must(repo.NewProductRepo(f.pool).UpdateProduct(f.ctx, f.product.Product.ID, m.ProductUpdate{Name: &name}))
+	if _, err := f.pool.Exec(f.ctx, "UPDATE products SET name=$1 WHERE id=$2", name, f.product.Product.ID); err != nil {
+		t.Fatal(err)
+	}
 	_, e := f.s.PatchProduct(f.ctx, f.seller, f.product.Product.ID, d.ProductPrecondition{Tags: []string{current.ETag}}, d.ProductPatch{Name: d.Field[string]{Set: true, Value: "p4"}})
 	if !errors.Is(e, svc.ErrStaleProduct) {
-		t.Fatalf("legacy update did not stale ETag: %v", e)
+		t.Fatalf("external update did not stale ETag: %v", e)
 	}
 }
 
@@ -402,9 +401,11 @@ func TestPersistence_ProductCacheAuthoritativeRevisionAndVisibility_Integration(
 		t.Fatal("cached aggregate leaked managed representation")
 	}
 	name := "p2"
-	must(repo.NewProductRepo(f.pool).UpdateProduct(f.ctx, f.product.Product.ID, m.ProductUpdate{Name: &name}))
+	if _, err := f.pool.Exec(f.ctx, "UPDATE products SET name=$1 WHERE id=$2", name, f.product.Product.ID); err != nil {
+		t.Fatal(err)
+	}
 	if read(f.buyer).Product.Name != "p2" {
-		t.Fatal("warm cache ignored v1 mutation")
+		t.Fatal("warm cache ignored external mutation")
 	}
 	command := f.command(t, 2)
 	o := must(f.s.CheckoutCart(f.ctx, f.buyer, command)).Orders[0]
@@ -429,7 +430,9 @@ func TestPersistence_ProductCacheAuthoritativeRevisionAndVisibility_Integration(
 	// Cache outage must still return current PG state.
 	rc.Close()
 	name = "p3"
-	must(repo.NewProductRepo(f.pool).UpdateProduct(f.ctx, f.product.Product.ID, m.ProductUpdate{Name: &name}))
+	if _, err := f.pool.Exec(f.ctx, "UPDATE products SET name=$1 WHERE id=$2", name, f.product.Product.ID); err != nil {
+		t.Fatal(err)
+	}
 	if read(f.buyer).Product.Name != "p3" {
 		t.Fatal("cache failure did not fall back to PG")
 	}
@@ -486,47 +489,35 @@ func TestPersistence_ProfileAndPasswordDoNotLoseUpdates_Integration(t *testing.T
 	}
 }
 
-func TestPersistence_LegacyTTLAndNumericOverflowRemain_Integration(t *testing.T) {
-	f := fresh(t)
-	legacyRepo := repo.NewOrderRepo(f.pool)
-	sellerID := f.product.Product.SellerID
-	id := must(legacyRepo.CreateOrder(f.ctx, m.OrderCreate{UserID: f.buyer.UserID, SellerID: &sellerID, AddressID: &f.address.ID, Status: m.StatusPending, TotalAmount: decimal.RequireFromString("3.25")}))
-	old := f.clock.Now().Add(-2 * time.Hour)
-	if _, e := f.pool.Exec(f.ctx, "UPDATE orders SET created_at=$1 WHERE id=$2", old, id); e != nil {
-		t.Fatal(e)
+func historicalPending(t *testing.T, f *fixture, created time.Time) int64 {
+	t.Helper()
+	var id int64
+	if err := f.pool.QueryRow(f.ctx, "INSERT INTO orders (user_id,seller_id,address_id,status,total_amount,created_at) VALUES ($1,$2,$3,'pending',3.25,$4) RETURNING id", f.buyer.UserID, f.product.Product.SellerID, f.address.ID, created).Scan(&id); err != nil {
+		t.Fatal(err)
 	}
+	return id
+}
+
+func TestPersistence_HistoricalOrderDeadline_Integration(t *testing.T) {
+	f := fresh(t)
+	old := f.clock.Now().Add(-2 * time.Hour)
+	id := historicalPending(t, f, old)
 	modern := must(f.s.CheckoutCart(f.ctx, f.buyer, f.command(t, 1))).Orders[0]
 	oldRead := must(f.s.GetOrder(f.ctx, f.buyer, id))
 	if oldRead.CheckedOutAt != nil || !oldRead.PaymentExpiresAt.Equal(old.Add(30*time.Minute)) {
-		t.Fatalf("legacy read deadline=%v checked=%v", oldRead.PaymentExpiresAt, oldRead.CheckedOutAt)
+		t.Fatalf("historical deadline=%v", oldRead.PaymentExpiresAt)
 	}
-	legacyPayment := legacy.NewPaymentService(legacyRepo, payment.NewMockBankGateway("http://127.0.0.1"), 30*time.Minute)
-	legacyPayment.Clock = f.clock
-	if _, _, e := legacyPayment.GetOrderPaymentURL(f.ctx, f.buyer, id); !errors.Is(e, legacy.ErrPaymentExpired) {
-		t.Fatalf("legacy TTL=%v", e)
+	if _, err := f.s.GetOrderPaymentLink(f.ctx, f.buyer, id); !errors.Is(err, svc.ErrPaymentExpired) {
+		t.Fatalf("historical deadline error=%v", err)
 	}
-	if e := f.s.ExpireOrders(f.ctx); e != nil {
-		t.Fatal(e)
+	if err := f.s.ExpireOrders(f.ctx); err != nil {
+		t.Fatal(err)
 	}
-	if got := must(legacyRepo.GetOrderByID(f.ctx, id)); got.Status != m.StatusPending {
-		t.Fatal("modern worker cancelled legacy policy")
+	if got := must(f.s.GetOrder(f.ctx, f.buyer, id)); got.Status != m.StatusCancelled {
+		t.Fatalf("expired order status=%s", got.Status)
 	}
-	expired := must(legacyRepo.GetExpiredPendingOrders(f.ctx, f.clock.Now()))
-	found := false
-	for _, o := range expired {
-		if o.ID == id {
-			found = true
-		}
-		if o.ID == modern.ID {
-			t.Fatal("legacy worker selected v2 policy")
-		}
-	}
-	if !found {
-		t.Fatal("legacy worker missed legacy pending")
-	}
-	huge := decimal.RequireFromString("10000000000.00")
-	if _, e := legacyRepo.UpdateOrder(f.ctx, id, m.OrderUpdate{TotalAmount: &huge}); e == nil {
-		t.Fatal("legacy numeric overflow was silently fixed")
+	if got := must(f.s.GetOrder(f.ctx, f.buyer, modern.ID)); got.Status != m.StatusPending {
+		t.Fatalf("fresh order status=%s", got.Status)
 	}
 }
 
@@ -629,7 +620,7 @@ func TestPersistence_ProfilePatchDoesNotRestoreDemotedRole_Integration(t *testin
 	}
 }
 
-func TestPersistence_PaymentHTTPDeadlineAndCrossVersionErrors_Integration(t *testing.T) {
+func TestPersistence_PaymentHTTPDeadline_Integration(t *testing.T) {
 	f := fresh(t)
 	address := os.Getenv("V2_REDIS_ADDR")
 	if address == "" {
@@ -637,10 +628,7 @@ func TestPersistence_PaymentHTTPDeadlineAndCrossVersionErrors_Integration(t *tes
 	}
 	rc := redis.NewClient(&redis.Options{Addr: address})
 	t.Cleanup(func() { rc.Close() })
-	legacyPayment := legacy.NewPaymentService(repo.NewOrderRepo(f.pool), payment.NewMockBankGateway("http://127.0.0.1"), 30*time.Minute)
-	legacyPayment.Clock = f.clock
 	cfg := f.cfg
-	cfg.LegacyPayments = legacyPayment
 	s := svc.New(f.repository, cache.NewV2TokenBlocklist(rc, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), cfg)
 	router, routerErr := httpv2.NewRouter(s, nil)
 	if routerErr != nil {
@@ -667,20 +655,8 @@ func TestPersistence_PaymentHTTPDeadlineAndCrossVersionErrors_Integration(t *tes
 	_, err := c.GetOrderPaymentLink(f.ctx, o.ID)
 	status(err, 410)
 	status(c.ProcessMockBankCallback(f.ctx, dto.PaymentCallback{Token: token(o, o.TotalAmount)}), 410)
-	// The v1 URL routes a v2-origin order through the same persisted deadline.
-	legacyCallback := legacyhandler.NewPaymentHandlerWithCallback(legacyPayment, svc.PaymentDispatcher{Modern: s, Legacy: legacyPayment})
-	callbackJSON, _ := json.Marshal(dto.PaymentCallback{Token: token(o, o.TotalAmount)})
-	response := httptest.NewRecorder()
-	legacyCallback.MockBankCallback(response, httptest.NewRequest("POST", "/api/v1/payments/callback/mock-bank", bytes.NewReader(callbackJSON)))
-	if response.Code != 410 {
-		t.Fatalf("v1 URL modern deadline status=%d body=%s", response.Code, response.Body)
-	}
-	sellerID := f.product.Product.SellerID
-	legacyID := must(repo.NewOrderRepo(f.pool).CreateOrder(f.ctx, m.OrderCreate{UserID: f.buyer.UserID, SellerID: &sellerID, AddressID: &f.address.ID, Status: m.StatusPending, TotalAmount: decimal.RequireFromString("3.25")}))
-	if _, err := f.pool.Exec(f.ctx, "UPDATE orders SET created_at=$1 WHERE id=$2", f.clock.Now().Add(-2*time.Hour), legacyID); err != nil {
-		t.Fatal(err)
-	}
+	legacyID := historicalPending(t, f, f.clock.Now().Add(-2*time.Hour))
 	legacyOrder := must(f.s.GetOrder(f.ctx, f.buyer, legacyID))
-	// The v2 URL translates legacy payment errors into the canonical v2 status.
+	// Historical orders use the same callback and their effective deadline.
 	status(c.ProcessMockBankCallback(f.ctx, dto.PaymentCallback{Token: token(legacyOrder, legacyOrder.TotalAmount)}), 410)
 }

@@ -16,6 +16,9 @@ server:
   addr: ":8080"
 database:
   dsn: "postgres://u:p@host/db"
+redis:
+  addr: "localhost:6379"
+  dial_timeout: "2s"
 auth:
   jwt_secret: "yaml-secret"
   jwt_ttl: "24h"
@@ -101,6 +104,7 @@ func TestLoad_RejectsBadDuration(t *testing.T) {
 func TestValidate(t *testing.T) {
 	base := func() *config.Config {
 		return &config.Config{
+			Redis:    config.RedisConfig{Addr: "localhost:6379", DialTimeout: config.Duration(2 * time.Second)},
 			Server:   config.ServerConfig{Addr: ":8080"},
 			Database: config.DatabaseConfig{DSN: "postgres://x"},
 			Auth: config.AuthConfig{
@@ -140,6 +144,9 @@ func TestValidate(t *testing.T) {
 		{"empty gateway URL", func(c *config.Config) { c.Payment.GatewayURL = "" }, "payment.gateway_url"},
 		{"non-absolute gateway URL", func(c *config.Config) { c.Payment.GatewayURL = "/relative" }, "payment.gateway_url"},
 		{"zero orders interval", func(c *config.Config) { c.Orders.ExpirationCheckInterval = 0 }, "orders.expiration_check_interval"},
+		{"blank Redis", func(c *config.Config) { c.Redis.Addr = "" }, "redis.addr"},
+		{"zero Redis timeout", func(c *config.Config) { c.Redis.DialTimeout = 0 }, "redis.dial_timeout"},
+		{"bad Redis DB", func(c *config.Config) { c.Redis.DB = -1 }, "redis.db"},
 		{"bad log level", func(c *config.Config) { c.Logging.Level = "trace" }, "logging.level"},
 		{"bad log format", func(c *config.Config) { c.Logging.Format = "xml" }, "logging.format"},
 		{"no log sinks", func(c *config.Config) { c.Logging.File = ""; c.Logging.Console = false }, "logging:"},

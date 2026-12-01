@@ -8,7 +8,6 @@ import (
 	m "github.com/beastixq/marketplace/internal/model"
 	d "github.com/beastixq/marketplace/internal/model/v2"
 	"github.com/beastixq/marketplace/internal/port"
-	legacy "github.com/beastixq/marketplace/internal/service"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"slices"
@@ -385,13 +384,6 @@ func (s *Service) ProcessMockBankCallback(ctx context.Context, token string) err
 	if r.OrderID <= 0 {
 		return ErrBadRequest
 	}
-	o, e := s.repo.GetOrder(ctx, r.OrderID, false)
-	if e != nil {
-		return e
-	}
-	if o.PaymentPolicy != d.PolicyV2 && s.config.LegacyPayments != nil {
-		return modernPaymentError(s.config.LegacyPayments.ProcessOrderPayment(ctx, token))
-	}
 	return s.processPaymentResult(ctx, r)
 }
 func (s *Service) processPaymentResult(ctx context.Context, r port.PaymentResult) error {
@@ -420,32 +412,7 @@ func (s *Service) processPaymentResult(ctx context.Context, r port.PaymentResult
 	})
 }
 
-// PaymentDispatcher routes callbacks by persisted order policy, independent of URL.
-// Legacy callbacks retain their implementation for legacy-origin orders.
-type LegacyPayments interface {
-	ProcessOrderPayment(context.Context, string) error
-}
-type PaymentDispatcher struct {
-	Modern *Service
-	Legacy LegacyPayments
-}
-
-func (p PaymentDispatcher) ProcessOrderPayment(ctx context.Context, token string) error {
-	r, e := p.Modern.gateway.ProcessPayment(ctx, token)
-	if e != nil {
-		return e
-	}
-	o, e := p.Modern.repo.GetOrder(ctx, r.OrderID, false)
-	if e != nil {
-		return legacyPaymentError(e)
-	}
-	if o.PaymentPolicy == d.PolicyV2 {
-		return legacyPaymentError(p.Modern.processPaymentResult(ctx, r))
-	}
-	return p.Legacy.ProcessOrderPayment(ctx, token)
-}
-
-// ExpireOrders uses each persisted order deadline, never draft creation time for v2.
+// ExpireOrders uses the order deadline, including historical orders without a persisted deadline.
 func (s *Service) ExpireOrders(ctx context.Context) error {
 	ids, e := s.repo.ListExpiredOrders(ctx, s.config.Clock.Now())
 	if e != nil {
@@ -461,7 +428,7 @@ func (s *Service) ExpireOrders(ctx context.Context) error {
 			if e != nil {
 				return e
 			}
-			if o.PaymentPolicy != d.PolicyV2 || o.Status != m.StatusPending || s.config.Clock.Now().Before(o.PaymentExpiresAt) {
+			if o.Status != m.StatusPending || s.config.Clock.Now().Before(o.PaymentExpiresAt) {
 				return nil
 			}
 			_, e = s.repo.TransitionOrder(ctx, o, m.StatusCancelled, inventoryFor(o, m.StatusCancelled))
@@ -474,53 +441,9 @@ func (s *Service) ExpireOrders(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// ExpirationDispatcher keeps the legacy worker schedule while each order policy
-// uses its own expiration source. Legacy queries must select legacy orders only.
-type LegacyExpiration interface {
-	ExpireOrders(context.Context, time.Time) error
-}
-type ExpirationDispatcher struct {
-	Modern *Service
-	Legacy LegacyExpiration
-}
-
-func (p ExpirationDispatcher) ExpireOrders(ctx context.Context, legacyDeadline time.Time) error {
-	return errors.Join(p.Legacy.ExpireOrders(ctx, legacyDeadline), p.Modern.ExpireOrders(ctx))
-}
-
 func cartError(err error) error {
 	if errors.Is(err, ErrNotFound) {
 		return ErrCartNotFound
-	}
-	return err
-}
-func modernPaymentError(err error) error {
-	switch {
-	case errors.Is(err, legacy.ErrPaymentExpired):
-		return ErrPaymentExpired
-	case errors.Is(err, legacy.ErrPaymentDeclined):
-		return ErrPaymentDeclined
-	case errors.Is(err, legacy.ErrInvalidPaymentAmount):
-		return ErrPaymentAmountMismatch
-	case errors.Is(err, legacy.ErrOrderStatusInvalid):
-		return ErrInvalidTransition
-	case errors.Is(err, legacy.ErrNotFound), errors.Is(err, legacy.ErrOrderNotFound):
-		return ErrNotFound
-	}
-	return err
-}
-func legacyPaymentError(err error) error {
-	switch {
-	case errors.Is(err, ErrPaymentExpired):
-		return legacy.ErrPaymentExpired
-	case errors.Is(err, ErrPaymentAmountMismatch):
-		return legacy.ErrInvalidPaymentAmount
-	case errors.Is(err, ErrPaymentRejected):
-		return legacy.ErrPaymentDeclined
-	case errors.Is(err, ErrInvalidTransition):
-		return legacy.ErrOrderStatusInvalid
-	case errors.Is(err, ErrNotFound):
-		return legacy.ErrOrderNotFound
 	}
 	return err
 }

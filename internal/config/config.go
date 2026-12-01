@@ -38,7 +38,6 @@ type DatabaseConfig struct {
 }
 
 type RedisConfig struct {
-	Enabled          bool     `yaml:"enabled"`
 	Addr             string   `yaml:"addr"`
 	Password         string   `yaml:"password"`
 	DB               int      `yaml:"db"`
@@ -147,16 +146,14 @@ func (c *Config) Validate() error {
 	if c.Orders.ExpirationCheckInterval <= 0 {
 		return errors.New("orders.expiration_check_interval must be positive")
 	}
-	if c.Redis.Enabled {
-		if c.Redis.Addr == "" {
-			return errors.New("redis.addr must be set when redis.enabled is true")
-		}
-		if c.Redis.DialTimeout <= 0 {
-			return errors.New("redis.dial_timeout must be positive when redis.enabled is true")
-		}
-		if c.Redis.DB < 0 {
-			return fmt.Errorf("redis.db must be >= 0, got %d", c.Redis.DB)
-		}
+	if c.Redis.Addr == "" {
+		return errors.New("redis.addr must be set")
+	}
+	if c.Redis.DialTimeout <= 0 {
+		return errors.New("redis.dial_timeout must be positive")
+	}
+	if c.Redis.DB < 0 {
+		return fmt.Errorf("redis.db must be >= 0, got %d", c.Redis.DB)
 	}
 	return c.Logging.validate()
 }

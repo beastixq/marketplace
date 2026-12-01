@@ -98,12 +98,25 @@ func (r *V2Repository) ListOrders(ctx context.Context, f d.OrderFilter) (d.List[
 	}
 	return out, nil
 }
+func (r *V2Repository) lockUserCart(ctx context.Context, userID int64) error {
+	if err := v2RequireTx(ctx); err != nil {
+		return err
+	}
+	const cartLockNamespace int64 = 1_000_000_000_000
+	query, args, err := v2Select().Column(sq.Expr("pg_advisory_xact_lock(?)", cartLockNamespace+userID)).ToSql()
+	if err != nil {
+		return err
+	}
+	_, err = getConn(ctx, r.pool).Exec(ctx, query, args...)
+	return err
+}
+
 func (r *V2Repository) GetCart(ctx context.Context, uid int64, lock bool) (d.Cart, error) {
 	if lock {
 		if err := v2RequireTx(ctx); err != nil {
 			return d.Cart{}, err
 		}
-		if err := NewOrderRepo(r.pool).LockUserCart(ctx, uid); err != nil {
+		if err := r.lockUserCart(ctx, uid); err != nil {
 			return d.Cart{}, v2Error(err)
 		}
 	}
@@ -126,7 +139,7 @@ func (r *V2Repository) GetCart(ctx context.Context, uid int64, lock bool) (d.Car
 }
 func (r *V2Repository) EnsureCart(ctx context.Context, uid int64) (out d.Cart, err error) {
 	err = r.WithinTx(ctx, func(ctx context.Context) error {
-		if err := NewOrderRepo(r.pool).LockUserCart(ctx, uid); err != nil {
+		if err := r.lockUserCart(ctx, uid); err != nil {
 			return v2Error(err)
 		}
 		q := v2Insert("orders").Columns("user_id", "status", "total_amount").Values(uid, "draft", decimal.Zero).Suffix("ON CONFLICT (user_id) WHERE status='draft' DO NOTHING")
@@ -253,5 +266,5 @@ func (r *V2Repository) TransitionOrder(ctx context.Context, order d.Order, to m.
 	return r.GetOrder(ctx, order.ID, false)
 }
 func (r *V2Repository) ListExpiredOrders(ctx context.Context, now time.Time) ([]int64, error) {
-	return v2Many(ctx, r, v2Select("id").From("orders").Where(sq.Eq{"payment_policy": d.PolicyV2, "status": m.StatusPending}).Where(sq.LtOrEq{"payment_expires_at": now.UTC()}).OrderBy("id ASC"), func(row pgx.Row) (int64, error) { var id int64; err := row.Scan(&id); return id, err })
+	return v2Many(ctx, r, v2Select("id").From("orders").Where(sq.Eq{"status": m.StatusPending}).Where(sq.Or{sq.And{sq.Eq{"payment_policy": d.PolicyV2}, sq.LtOrEq{"payment_expires_at": now.UTC()}}, sq.And{sq.Eq{"payment_policy": d.PolicyLegacy}, sq.LtOrEq{"created_at": now.Add(-r.legacyPaymentTTL).UTC()}}}).OrderBy("id ASC"), func(row pgx.Row) (int64, error) { var id int64; err := row.Scan(&id); return id, err })
 }

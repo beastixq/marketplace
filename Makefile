@@ -2,8 +2,8 @@ PLANTUML = java -DPLANTUML_LIMIT_SIZE=16384 -jar plantuml.jar
 SRC_DIR  := diagrams/src
 OUT_DIR  := diagrams/out
 ARTIFACT_DIR := artifacts/lab1
-UNIT_PACKAGES := ./internal/service ./internal/repository ./internal/config ./internal/logging ./internal/middleware ./internal/web
-CORE_PACKAGES := ./internal/service ./internal/repository
+UNIT_PACKAGES := ./internal/service/... ./internal/repository ./internal/config ./internal/logging ./internal/middleware ./internal/web
+CORE_PACKAGES := ./internal/service/... ./internal/repository
 
 PUML_FILES := $(wildcard $(SRC_DIR)/*.puml)
 PNG_FILES  := $(patsubst $(SRC_DIR)/%.puml,$(OUT_DIR)/%.png,$(PUML_FILES))
@@ -66,13 +66,13 @@ test-processes: | $(ARTIFACT_DIR)
 	@awk '/\.test -test\./ { name=$$1; sub(/^.*\//, "", name); print name; count++ } END { printf "Test processes: %d\n", count; if (count == 0) exit 1 }' $(ARTIFACT_DIR)/processes.log
 
 coverage: | $(ARTIFACT_DIR)
-	go test -shuffle=on -covermode=count -coverpkg=./internal/service,./internal/repository -coverprofile=$(ARTIFACT_DIR)/coverage.out $(CORE_PACKAGES)
+	go test -shuffle=on -covermode=count -coverpkg=./internal/service/...,./internal/repository -coverprofile=$(ARTIFACT_DIR)/coverage.out $(CORE_PACKAGES)
 	go tool cover -func=$(ARTIFACT_DIR)/coverage.out > $(ARTIFACT_DIR)/coverage.txt
 	go tool cover -html=$(ARTIFACT_DIR)/coverage.out -o $(ARTIFACT_DIR)/coverage.html
 	@tail -n 1 $(ARTIFACT_DIR)/coverage.txt
 
 coverage-branch: | $(ARTIFACT_DIR)
-	go tool gobco -branch ./internal/service > $(ARTIFACT_DIR)/branch-coverage.txt
+	go tool gobco -branch ./internal/service/v2 > $(ARTIFACT_DIR)/branch-coverage.txt
 	go tool gobco -branch ./internal/repository >> $(ARTIFACT_DIR)/branch-coverage.txt
 	@cat $(ARTIFACT_DIR)/branch-coverage.txt
 

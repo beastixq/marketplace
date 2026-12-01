@@ -39,9 +39,7 @@ try{
  assert.ok(healthy,'dedicated Redis must recover healthy');
  await request('getCurrentUser',401,{token:token1});
  await request('getCurrentUser',200,{token:token2});
- const legacy=await fetch(new URL('/api/v1/users/me',origin),{headers:{Authorization:`Bearer ${token1}`},signal:AbortSignal.timeout(10000)});
- steps.push({operationId:'legacyGetCurrentUser',expectedStatus:200,actualStatus:legacy.status});
- assert.equal(legacy.status,200,'legacy intentionally ignores v2 revocation');
+
 }catch(error){failure=error;}
 finally{
  if(stopped){try{docker(['start',container]);}catch(error){failure??=error;}}
