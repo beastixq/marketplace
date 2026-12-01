@@ -4,9 +4,9 @@
 <h1 style="margin-bottom: 1.5rem;">Seller Dashboard</h1>
 
 <div style="display: flex; gap: 0; margin-bottom: 1.5rem; border-bottom: 2px solid var(--border);">
-    <a href="/seller" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Profile</a>
-    <a href="/seller/orders" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Orders</a>
-    <a href="/seller/products" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Products</a>
+    <a href="{{webPath "/seller"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Profile</a>
+    <a href="{{webPath "/seller/orders"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Orders</a>
+    <a href="{{webPath "/seller/products"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Products</a>
 </div>
 
 {{if .Error}}
@@ -16,7 +16,7 @@
 <div class="form-card" style="margin-bottom: 2rem;">
     <h2>Add New Product</h2>
     <form id="product-category-search" method="GET" action="{{.CategoryPicker.SearchAction}}"></form>
-    <form method="POST" action="/seller/products">
+    <form method="POST" action="{{webPath "/seller/products"}}">
         <div class="form-group">
             <label for="name">Product Name</label>
             <input type="text" id="name" name="name" required placeholder="iPhone 15 Pro">
@@ -41,7 +41,7 @@
                 <div class="category-search-form__row">
                     <input form="product-category-search" type="search" id="category_search" name="category_search" value="{{.CategoryPicker.Search}}" placeholder="Search categories, e.g. Books">
                     <button form="product-category-search" type="submit" class="btn btn--primary btn--sm">Search</button>
-                    {{if .CategoryPicker.Search}}<a href="/seller/products" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
+                    {{if .CategoryPicker.Search}}<a href="{{webPath "/seller/products"}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
                 </div>
             </div>
             <details class="category-picker" open>
@@ -78,13 +78,13 @@
     {{range .Products}}
     <div class="product-card" style="display: flex; flex-direction: column; justify-content: space-between;">
         <div>
-            <a href="/products/{{.ID}}" class="product-card__name">{{.Name}}</a>
+            <a href="{{webPath "/products/"}}{{.ID}}" class="product-card__name">{{.Name}}</a>
             <div class="product-card__price">{{.Price}} &#8381;</div>
             <div class="product-card__stock">Stock: {{.StockQuantity}}</div>
         </div>
         <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-            <a href="/seller/products/{{.ID}}/edit" class="btn btn--primary btn--sm" style="color: #fff;">Edit</a>
-            <form method="POST" action="/seller/products/{{.ID}}/delete" style="display:inline"
+            <a href="{{webPath "/seller/products/"}}{{.ID}}/edit" class="btn btn--primary btn--sm" style="color: #fff;">Edit</a>
+            <form method="POST" action="{{webPath "/seller/products/"}}{{.ID}}/delete" style="display:inline"
                   onsubmit="return confirm('Delete this product?')">
                 <input type="hidden" name="etag" value="{{.ETag}}">
                 <button type="submit" class="btn btn--danger btn--sm">Delete</button>
@@ -97,7 +97,7 @@
 <div class="empty-state">No products yet.</div>
 {{end}}
 <nav class="pagination" aria-label="Pages">
- {{if gt .Page 1}}<a href="/seller/products?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
- {{if .HasMore}}<a href="/seller/products?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+ {{if gt .Page 1}}<a href="{{webPath "/seller/products"}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="{{webPath "/seller/products"}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
 </nav>
 {{end}}

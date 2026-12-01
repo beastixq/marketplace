@@ -4,7 +4,7 @@
 <h1 style="margin-bottom: 1.5rem;">Categories</h1>
 
 <div class="filters">
-    <form method="GET" action="/categories" class="filters__form">
+    <form method="GET" action="{{webPath "/categories"}}" class="filters__form">
         <div class="filters__group">
             <label for="search">Search</label>
             <input type="text" id="search" name="search" value="{{.Filter.Search}}" placeholder="Category name">
@@ -20,7 +20,7 @@
             </select>
         </div>
         <button type="submit" class="btn btn--primary">Filter</button>
-        <a href="/categories" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
+        <a href="{{webPath "/categories"}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
     </form>
 </div>
 
@@ -33,7 +33,7 @@
     {{range .Categories}}
     <div class="product-card">
         <div class="product-card__name">
-            <a href="/?category={{.Name}}">{{.Name}}</a>
+            <a href="{{webPath "/"}}?category={{.Name}}">{{.Name}}</a>
         </div>
         {{if .Description}}
         <div class="product-card__desc">{{.Description}}</div>
@@ -47,11 +47,11 @@
 
 <div class="pagination">
     {{if gt .Filter.Page 1}}
-    <a href="{{.PageURL (sub .Filter.Page 1)}}">&laquo; Prev</a>
+    <a href="{{webPath (.PageURL (sub .Filter.Page 1))}}">&laquo; Prev</a>
     {{end}}
     <span class="active">Page {{.Filter.Page}}</span>
     {{if .HasMore}}
-    <a href="{{.PageURL (add .Filter.Page 1)}}">Next &raquo;</a>
+    <a href="{{webPath (.PageURL (add .Filter.Page 1))}}">Next &raquo;</a>
     {{end}}
 </div>
 {{end}}

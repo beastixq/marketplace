@@ -59,7 +59,7 @@ func (wh *WebHandler) AdminUserEditSubmit(w http.ResponseWriter, r *http.Request
 		wh.render(w, "admin-user-edit", map[string]any{"User": user, "EditUser": model.User{ID: id, Email: r.FormValue("email"), FullName: r.FormValue("full_name"), Phone: optionalString(r.FormValue("phone")), Role: model.UserRole(r.FormValue("role"))}, "Error": err.Error()})
 		return
 	}
-	redirectMessage(w, r, fmt.Sprintf("/admin/users/%d", id), "success", "User updated")
+	wh.redirectMessage(w, r, fmt.Sprintf("/admin/users/%d", id), "success", "User updated")
 }
 func (wh *WebHandler) AdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "admin") == nil {
@@ -70,10 +70,10 @@ func (wh *WebHandler) AdminUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := wh.api(r).DeleteUser(r.Context(), id); err != nil {
-		redirectMessage(w, r, "/admin/users", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/users", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/admin/users", "success", "User deleted")
+	wh.redirectMessage(w, r, "/admin/users", "success", "User deleted")
 }
 
 type adminCategoriesPageData struct {
@@ -129,14 +129,14 @@ func (wh *WebHandler) AdminCategoryCreate(w http.ResponseWriter, r *http.Request
 	}
 	parent, err := categoryParent(r)
 	if err != nil {
-		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
 	if _, err := wh.api(r).CreateCategory(r.Context(), api.CategoryCreate{Name: r.FormValue("name"), Description: optionalString(r.FormValue("description")), ParentID: parent}); err != nil {
-		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/admin/categories", "success", "Category created")
+	wh.redirectMessage(w, r, "/admin/categories", "success", "Category created")
 }
 func (wh *WebHandler) AdminCategoryUpdate(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "admin") == nil {
@@ -148,7 +148,7 @@ func (wh *WebHandler) AdminCategoryUpdate(w http.ResponseWriter, r *http.Request
 	}
 	parent, err := categoryParent(r)
 	if err != nil {
-		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
 	parentField := api.Clear[int64]()
@@ -156,10 +156,10 @@ func (wh *WebHandler) AdminCategoryUpdate(w http.ResponseWriter, r *http.Request
 		parentField = api.Set(*parent)
 	}
 	if _, err := wh.api(r).PatchCategory(r.Context(), id, api.CategoryPatch{Name: api.Set(r.FormValue("name")), Description: nullableField(r.FormValue("description")), ParentID: parentField}); err != nil {
-		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/admin/categories", "success", "Category updated")
+	wh.redirectMessage(w, r, "/admin/categories", "success", "Category updated")
 }
 func (wh *WebHandler) AdminCategoryDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "admin") == nil {
@@ -170,10 +170,10 @@ func (wh *WebHandler) AdminCategoryDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := wh.api(r).DeleteCategory(r.Context(), id); err != nil {
-		redirectMessage(w, r, "/admin/categories", "error", err.Error())
+		wh.redirectMessage(w, r, "/admin/categories", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/admin/categories", "success", "Category deleted")
+	wh.redirectMessage(w, r, "/admin/categories", "success", "Category deleted")
 }
 func (wh *WebHandler) AdminOrders(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
@@ -217,10 +217,10 @@ func (wh *WebHandler) AdminProductDelete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := wh.api(r).DeleteProduct(r.Context(), id, r.FormValue("etag")); err != nil {
-		redirectMessage(w, r, reviewURL(id), "category_error", err.Error())
+		wh.redirectMessage(w, r, reviewURL(id), "category_error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 }
 func (wh *WebHandler) AdminProductCategoriesUpdate(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "admin")
@@ -233,7 +233,7 @@ func (wh *WebHandler) AdminProductCategoriesUpdate(w http.ResponseWriter, r *htt
 	}
 	ids, msg := parseRequiredCategoryIDs(r)
 	if msg != "" {
-		redirectMessage(w, r, reviewURL(id), "category_error", msg)
+		wh.redirectMessage(w, r, reviewURL(id), "category_error", msg)
 		return
 	}
 	if _, err := wh.api(r).PatchProduct(r.Context(), id, r.FormValue("etag"), api.ProductPatch{CategoryIDs: api.Set(ids)}); err != nil {
@@ -241,7 +241,7 @@ func (wh *WebHandler) AdminProductCategoriesUpdate(w http.ResponseWriter, r *htt
 		wh.render(w, "product-edit", map[string]any{"User": user, "CategoryOnly": true, "Product": productForm{ID: id}, "ETag": r.FormValue("etag"), "CategoryPicker": wh.categoryPickerData(r, reviewURL(id), wh.productCategories(r, ids)), "Error": err.Error()})
 		return
 	}
-	redirectMessage(w, r, reviewURL(id), "notice", "categories-updated")
+	wh.redirectMessage(w, r, reviewURL(id), "notice", "categories-updated")
 }
 func (wh *WebHandler) AdminSellerDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "admin") == nil {
@@ -252,10 +252,10 @@ func (wh *WebHandler) AdminSellerDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := wh.api(r).DeleteSeller(r.Context(), id); err != nil {
-		redirectMessage(w, r, "/", "error", err.Error())
+		wh.redirectMessage(w, r, "/", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 }
 func (wh *WebHandler) AdminReviewDelete(w http.ResponseWriter, r *http.Request) {
 	wh.ReviewDelete(w, r)

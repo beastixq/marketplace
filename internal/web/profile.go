@@ -28,20 +28,20 @@ func (wh *WebHandler) ProfileUpdate(w http.ResponseWriter, r *http.Request) {
 		wh.render(w, "profile", map[string]any{"User": user, "Profile": api.User{ID: user.UserID, Email: r.FormValue("email"), FullName: r.FormValue("full_name"), Phone: optionalString(r.FormValue("phone")), Role: user.Role}, "Error": err.Error()})
 		return
 	}
-	redirectMessage(w, r, "/profile", "success", "Profile updated")
+	wh.redirectMessage(w, r, "/profile", "success", "Profile updated")
 }
 func (wh *WebHandler) ProfilePasswordUpdate(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer", "seller", "admin", "analyst") == nil {
 		return
 	}
 	if r.FormValue("new_password") != r.FormValue("confirm_password") {
-		redirectMessage(w, r, "/profile", "error", "New password confirmation does not match")
+		wh.redirectMessage(w, r, "/profile", "error", "New password confirmation does not match")
 		return
 	}
 	err := wh.api(r).ChangeCurrentPassword(r.Context(), api.PasswordPatch{CurrentPassword: r.FormValue("old_password"), NewPassword: r.FormValue("new_password")})
 	if err != nil {
-		redirectMessage(w, r, "/profile", "error", err.Error())
+		wh.redirectMessage(w, r, "/profile", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/profile", "success", "Password changed")
+	wh.redirectMessage(w, r, "/profile", "success", "Password changed")
 }

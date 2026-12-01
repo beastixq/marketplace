@@ -3,7 +3,7 @@
 {{define "content"}}
 <h1 style="margin-bottom: 1.5rem;">Edit User #{{.EditUser.ID}}</h1>
 
-<a href="/admin/users" style="margin-bottom: 1rem; display: inline-block;">&larr; Back to users</a>
+<a href="{{webPath "/admin/users"}}" style="margin-bottom: 1rem; display: inline-block;">&larr; Back to users</a>
 
 {{if .Success}}
 <div class="alert alert--success">{{.Success}}</div>
@@ -13,7 +13,7 @@
 {{end}}
 
 <div class="form-card">
-    <form method="POST" action="/admin/users/{{.EditUser.ID}}">
+    <form method="POST" action="{{webPath "/admin/users/"}}{{.EditUser.ID}}">
         <div class="form-group">
             <label for="email">Email</label>
             <input type="email" id="email" name="email" value="{{.EditUser.Email}}" required>
@@ -45,7 +45,7 @@
 <div class="form-card" style="margin-top: 2rem; border-color: #fecaca;">
     <h2 style="color: var(--danger);">Danger Zone</h2>
     <p style="color: var(--text-muted); margin-bottom: 1rem;">Soft-delete this user account. This action can be reversed in the database.</p>
-    <form method="POST" action="/admin/users/{{.EditUser.ID}}/delete">
+    <form method="POST" action="{{webPath "/admin/users/"}}{{.EditUser.ID}}/delete">
         <button type="submit" class="btn btn--danger" onclick="return confirm('Are you sure you want to delete this user?')">Delete User</button>
     </form>
 </div>

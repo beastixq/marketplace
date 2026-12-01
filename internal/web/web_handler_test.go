@@ -13,14 +13,14 @@ import (
 )
 
 func TestTemplatesParse(t *testing.T) {
-	handler := NewWebHandler(nil)
+	handler := NewWebHandler(nil, "")
 	if len(handler.templates) == 0 {
 		t.Fatal("templates: got 0, want parsed templates")
 	}
 }
 
 func TestProductTemplateRendersCurrentUserReview(t *testing.T) {
-	handler := NewWebHandler(nil)
+	handler := NewWebHandler(nil, "")
 
 	comment := "good"
 	review := model.Review{
@@ -46,7 +46,7 @@ func TestProductTemplateRendersCurrentUserReview(t *testing.T) {
 }
 
 func TestProductTemplateRendersAdminCategoryPicker(t *testing.T) {
-	handler := NewWebHandler(nil)
+	handler := NewWebHandler(nil, "")
 
 	selected := model.Category{ID: 1, Name: "Books"}
 	option := model.Category{ID: 2, Name: "Electronics"}
@@ -72,7 +72,7 @@ func TestProductTemplateRendersAdminCategoryPicker(t *testing.T) {
 }
 
 func TestProductTemplateReviewEligibility(t *testing.T) {
-	handler := NewWebHandler(nil)
+	handler := NewWebHandler(nil, "")
 	tCases := []struct {
 		name       string
 		user       *userInfo
@@ -107,7 +107,7 @@ func TestProductTemplateReviewEligibility(t *testing.T) {
 }
 
 func TestProfileTemplateRendersPasswordForm(t *testing.T) {
-	handler := NewWebHandler(nil)
+	handler := NewWebHandler(nil, "")
 
 	var out bytes.Buffer
 	if err := handler.templates["profile"].ExecuteTemplate(&out, "layout", map[string]any{

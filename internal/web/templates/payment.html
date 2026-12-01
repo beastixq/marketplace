@@ -18,11 +18,11 @@
         </div>
     </div>
 
-    <form method="POST" action="/mock_bank/payment" style="display: flex; gap: 0.75rem;">
+    <form method="POST" action="{{webPath "/mock_bank/payment"}}" style="display: flex; gap: 0.75rem;">
         <input type="hidden" name="token" value="{{.Token}}">
         <button type="submit" name="result" value="paid" class="btn btn--primary">Pay</button>
         <button type="submit" name="result" value="declined" class="btn btn--danger">Decline</button>
-        <a href="/orders/{{.OrderID}}" class="btn" style="text-decoration: none; background: var(--bg); border: 1px solid var(--border);">Back</a>
+        <a href="{{webPath "/orders/"}}{{.OrderID}}" class="btn" style="text-decoration: none; background: var(--bg); border: 1px solid var(--border);">Back</a>
     </form>
     {{end}}
 </div>

@@ -14,8 +14,11 @@ func (wh *WebHandler) LoginPage(w http.ResponseWriter, r *http.Request) {
 	}
 	wh.render(w, "login", map[string]any{"User": user, "Email": "", "Error": ""})
 }
-func setTokenCookie(w http.ResponseWriter, r *http.Request, token *api.Token) {
-	http.SetCookie(w, &http.Cookie{Name: "token", Value: token.AccessToken, Expires: token.ExpiresAt, Path: "/", HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+func (wh *WebHandler) setTokenCookie(w http.ResponseWriter, r *http.Request, token *api.Token) {
+	cookie := wh.sessionCookie(r)
+	cookie.Value = token.AccessToken
+	cookie.Expires = token.ExpiresAt
+	http.SetCookie(w, &cookie)
 }
 func (wh *WebHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 	email := r.FormValue("email")
@@ -24,8 +27,8 @@ func (wh *WebHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 		wh.render(w, "login", map[string]any{"Email": email, "Error": err.Error(), "User": nil})
 		return
 	}
-	setTokenCookie(w, r, token)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	wh.setTokenCookie(w, r, token)
+	http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 }
 func (wh *WebHandler) RegisterPage(w http.ResponseWriter, r *http.Request) {
 	user, err := wh.userFromCookie(r)
@@ -50,8 +53,8 @@ func (wh *WebHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
 		wh.render(w, "login", map[string]any{"Email": email, "Error": "Account created. Sign in: " + err.Error(), "User": nil})
 		return
 	}
-	setTokenCookie(w, r, token)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	wh.setTokenCookie(w, r, token)
+	http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 }
 func (wh *WebHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	user, err := wh.userFromCookie(r)
@@ -60,15 +63,15 @@ func (wh *WebHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if user == nil {
-		clearTokenCookie(w, r)
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		wh.clearTokenCookie(w, r)
+		http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 		return
 	}
 	err = wh.api(r).RevokeCurrentToken(r.Context())
-	clearTokenCookie(w, r)
+	wh.clearTokenCookie(w, r)
 	if err != nil {
 		apiError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/"), http.StatusSeeOther)
 }

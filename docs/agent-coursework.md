@@ -14,13 +14,13 @@
 
 ## WebLab#4
 
-Студент согласовал [таблицу маршрутов](weblab4-routing.md) по
+Студент согласовал [таблицу маршрутов](routing.md) по
 [заданию, стр. 9–10](../WEB_labs/WebLabs_2026_AI_transformation.docx.pdf#page=9).
 Основа — [OpenAPI v2](../api/openapi.yaml) и текущий Go MPA. API и Swagger уже
-проверены через NGINX на изолированном стенде с [Compose-файлом дополнений](../docker-compose.weblab4.yml).
-Следующий этап — согласовать реализацию внешних URL MPA под `/legacy/` и
-продолжить маршрутизацию по таблице. Запуск описан в [README](../README.md#weblab4-api-и-swagger-через-nginx),
-решения и проверки — в [AI_REVIEW](../AI_REVIEW.md).
+проверены через NGINX на изолированном стенде с [Compose-файлом дополнений](../docker-compose.proxy.yml).
+MPA под `/legacy/` проверен вместе с оплатой. Студент согласовал настройку
+внешнего префикса, адрес Mock Bank и ограничение пути cookie. Запуск описан в
+[README](../README.md#запуск-с-nginx), решения и проверки — в [AI_REVIEW](../AI_REVIEW.md).
 
 ## Active Coursework Context
 

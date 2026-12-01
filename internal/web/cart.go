@@ -89,13 +89,13 @@ func (wh *WebHandler) CartAdd(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var p *client.Error
 		if isAPIError(err, http.StatusConflict, &p) && p.Code == "cart_item_exists" {
-			redirectMessage(w, r, path, "notice", "already-in-cart")
+			wh.redirectMessage(w, r, path, "notice", "already-in-cart")
 			return
 		}
-		redirectMessage(w, r, path, "review_error", "Could not add the product to your cart. Please try again.")
+		wh.redirectMessage(w, r, path, "review_error", "Could not add the product to your cart. Please try again.")
 		return
 	}
-	redirectMessage(w, r, path, "notice", "added-to-cart")
+	wh.redirectMessage(w, r, path, "notice", "added-to-cart")
 }
 func (wh *WebHandler) CartRemoveItem(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer") == nil {
@@ -106,10 +106,10 @@ func (wh *WebHandler) CartRemoveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := wh.api(r).DeleteCartItem(r.Context(), id); err != nil {
-		redirectMessage(w, r, "/cart", "error", err.Error())
+		wh.redirectMessage(w, r, "/cart", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/cart", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/cart"), http.StatusSeeOther)
 }
 func (wh *WebHandler) CartUpdateQuantity(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer") == nil {
@@ -121,14 +121,14 @@ func (wh *WebHandler) CartUpdateQuantity(w http.ResponseWriter, r *http.Request)
 	}
 	qty, err := strconv.ParseInt(r.FormValue("quantity"), 10, 64)
 	if err != nil {
-		redirectMessage(w, r, "/cart", "error", "Invalid quantity")
+		wh.redirectMessage(w, r, "/cart", "error", "Invalid quantity")
 		return
 	}
 	if _, err := wh.api(r).PatchCartItem(r.Context(), id, api.QuantityPatch{Quantity: qty}); err != nil {
-		redirectMessage(w, r, "/cart", "error", err.Error())
+		wh.redirectMessage(w, r, "/cart", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/cart", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/cart"), http.StatusSeeOther)
 }
 func (wh *WebHandler) CartCheckout(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "buyer")
@@ -163,5 +163,5 @@ func (wh *WebHandler) CartCheckout(w http.ResponseWriter, r *http.Request) {
 		wh.render(w, "cart", map[string]any{"User": user, "Error": "Checkout failed: " + err.Error(), "CheckoutRetry": true, "CheckoutKey": key, "CheckoutCartID": cartID, "CheckoutAddressID": addressRaw})
 		return
 	}
-	http.Redirect(w, r, "/orders", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/orders"), http.StatusSeeOther)
 }

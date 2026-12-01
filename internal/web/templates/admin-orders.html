@@ -4,13 +4,13 @@
 <h1 style="margin-bottom: 1.5rem;">Admin Panel — Orders</h1>
 
 <div style="display: flex; gap: 0; margin-bottom: 1.5rem; border-bottom: 2px solid var(--border);">
-    <a href="/admin/users" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Users</a>
-    <a href="/admin/categories" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Categories</a>
-    <a href="/admin/orders" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Orders</a>
+    <a href="{{webPath "/admin/users"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Users</a>
+    <a href="{{webPath "/admin/categories"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Categories</a>
+    <a href="{{webPath "/admin/orders"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Orders</a>
 </div>
 
 <div class="filters" style="margin-bottom: 1.5rem;">
-    <form method="GET" action="/admin/orders" class="filters__form">
+    <form method="GET" action="{{webPath "/admin/orders"}}" class="filters__form">
         <div class="filters__group">
             <label for="order_id">Order ID</label>
             <input type="number" id="order_id" name="order_id" value="{{.OrderID}}" min="1" placeholder="123">
@@ -27,7 +27,7 @@
             </select>
         </div>
         <button type="submit" class="btn btn--primary">Filter</button>
-        {{if or .Status .OrderID}}<a href="/admin/orders" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
+        {{if or .Status .OrderID}}<a href="{{webPath "/admin/orders"}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>{{end}}
     </form>
 </div>
 
@@ -53,7 +53,7 @@
     <tbody>
     {{range .Orders}}
         <tr style="border-top: 1px solid var(--border);">
-            <td style="padding: 0.75rem 1rem;"><a href="/orders/{{.ID}}">#{{.ID}}</a></td>
+            <td style="padding: 0.75rem 1rem;"><a href="{{webPath "/orders/"}}{{.ID}}">#{{.ID}}</a></td>
             <td style="padding: 0.75rem 1rem;">{{.BuyerID}}</td>
             <td style="padding: 0.75rem 1rem;">{{with .SellerID}}{{.}}{{else}}&mdash;{{end}}</td>
             <td style="padding: 0.75rem 1rem;">
@@ -69,11 +69,11 @@
 
 <div class="pagination">
     {{if gt .Page 1}}
-    <a href="/admin/orders?page={{sub .Page 1}}{{if .Status}}&status={{.Status}}{{end}}">&laquo; Prev</a>
+    <a href="{{webPath "/admin/orders"}}?page={{sub .Page 1}}{{if .Status}}&status={{.Status}}{{end}}">&laquo; Prev</a>
     {{end}}
     <span class="active">Page {{.Page}}</span>
     {{if .HasMore}}
-    <a href="/admin/orders?page={{add .Page 1}}{{if .Status}}&status={{.Status}}{{end}}">Next &raquo;</a>
+    <a href="{{webPath "/admin/orders"}}?page={{add .Page 1}}{{if .Status}}&status={{.Status}}{{end}}">Next &raquo;</a>
     {{end}}
 </div>
 {{end}}

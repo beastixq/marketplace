@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -14,8 +16,10 @@ import (
 )
 
 const (
-	envDatabaseURL = "DATABASE_URL"
-	envJWTSecret   = "JWT_SECRET"
+	envDatabaseURL       = "DATABASE_URL"
+	envJWTSecret         = "JWT_SECRET"
+	envWebBasePath       = "WEB_BASE_PATH"
+	envPaymentGatewayURL = "PAYMENT_GATEWAY_URL"
 )
 
 type Config struct {
@@ -31,6 +35,7 @@ type Config struct {
 type ServerConfig struct {
 	Addr        string `yaml:"addr"`
 	InternalURL string `yaml:"internal_url"`
+	WebBasePath string `yaml:"web_base_path"`
 }
 
 type DatabaseConfig struct {
@@ -82,9 +87,7 @@ func (d *Duration) UnmarshalYAML(node *yaml.Node) error {
 
 func (d Duration) Std() time.Duration { return time.Duration(d) }
 
-// Load reads YAML from path, then overlays secrets from environment variables.
-// DATABASE_URL and JWT_SECRET override the YAML values when present, so that
-// production secrets stay out of the file.
+// Load reads YAML and applies deployment overrides from the environment.
 func Load(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -103,6 +106,12 @@ func Load(path string) (*Config, error) {
 	}
 	if v, ok := os.LookupEnv(envJWTSecret); ok {
 		cfg.Auth.JWTSecret = v
+	}
+	if v, ok := os.LookupEnv(envWebBasePath); ok {
+		cfg.Server.WebBasePath = v
+	}
+	if v, ok := os.LookupEnv(envPaymentGatewayURL); ok {
+		cfg.Payment.GatewayURL = v
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -133,6 +142,13 @@ func (c *Config) Validate() error {
 	}
 	if c.Server.Addr == "" {
 		return errors.New("server.addr must be set")
+	}
+	if base := c.Server.WebBasePath; base != "" {
+		u, err := url.ParseRequestURI(base)
+		if err != nil || base[0] != '/' || base == "/" || path.Clean(base) != base ||
+			u.Path != base || u.EscapedPath() != base || strings.ContainsRune(base, ';') {
+			return errors.New("server.web_base_path must be empty or a clean absolute path without a trailing slash")
+		}
 	}
 	if c.Payment.TTL <= 0 {
 		return errors.New("payment.ttl must be positive")

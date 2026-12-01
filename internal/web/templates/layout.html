@@ -5,29 +5,29 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{template "title" .}} — Marketplace</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="{{webPath "/static/css/style.css"}}">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 </head>
 <body>
     <header class="header">
-        <a href="/" class="header__logo">Marketplace</a>
+        <a href="{{webPath "/"}}" class="header__logo">Marketplace</a>
         <nav class="header__nav">
-            <a href="/">Catalog</a>
-            <a href="/categories">Categories</a>
+            <a href="{{webPath "/"}}">Catalog</a>
+            <a href="{{webPath "/categories"}}">Categories</a>
             {{if .User}}
                 {{if eq .User.Role "buyer"}}
-                    <a href="/cart">Cart</a>
-                    <a href="/orders">Orders</a>
-                    <a href="/addresses">Addresses</a>
+                    <a href="{{webPath "/cart"}}">Cart</a>
+                    <a href="{{webPath "/orders"}}">Orders</a>
+                    <a href="{{webPath "/addresses"}}">Addresses</a>
                 {{end}}
-                {{if eq .User.Role "seller"}}<a href="/seller">Seller</a>{{end}}
-                {{if eq .User.Role "admin"}}<a href="/admin/users">Admin</a><a href="/analyst">Analytics</a>{{end}}
-                {{if eq .User.Role "analyst"}}<a href="/analyst">Analytics</a>{{end}}
-                <a href="/profile">{{.User.FullName}}</a>
-                <form method="POST" action="/logout" class="nav-logout"><button type="submit" class="btn btn--sm">Logout</button></form>
+                {{if eq .User.Role "seller"}}<a href="{{webPath "/seller"}}">Seller</a>{{end}}
+                {{if eq .User.Role "admin"}}<a href="{{webPath "/admin/users"}}">Admin</a><a href="{{webPath "/analyst"}}">Analytics</a>{{end}}
+                {{if eq .User.Role "analyst"}}<a href="{{webPath "/analyst"}}">Analytics</a>{{end}}
+                <a href="{{webPath "/profile"}}">{{.User.FullName}}</a>
+                <form method="POST" action="{{webPath "/logout"}}" class="nav-logout"><button type="submit" class="btn btn--sm">Logout</button></form>
             {{else}}
-                <a href="/login">Login</a>
-                <a href="/register">Register</a>
+                <a href="{{webPath "/login"}}">Login</a>
+                <a href="{{webPath "/register"}}">Register</a>
             {{end}}
         </nav>
     </header>

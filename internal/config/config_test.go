@@ -82,6 +82,20 @@ func TestLoad_EnvOverridesSecrets(t *testing.T) {
 	}
 }
 
+func TestLoad_EnvOverridesWebAddresses(t *testing.T) {
+	const gateway = "http://127.0.0.1:8080/legacy"
+	t.Setenv("WEB_BASE_PATH", "/legacy")
+	t.Setenv("PAYMENT_GATEWAY_URL", gateway)
+
+	cfg, err := config.Load(writeConfig(t, validYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.WebBasePath != "/legacy" || cfg.Payment.GatewayURL != gateway {
+		t.Errorf("web base path = %q, gateway URL = %q", cfg.Server.WebBasePath, cfg.Payment.GatewayURL)
+	}
+}
+
 func TestLoad_RejectsUnknownField(t *testing.T) {
 	body := validYAML + "\nunknown_top_level: 42\n"
 	_, err := config.Load(writeConfig(t, body))
@@ -140,6 +154,9 @@ func TestValidate(t *testing.T) {
 		{"bcrypt below min", func(c *config.Config) { c.Auth.BcryptCost = 1 }, "auth.bcrypt_cost"},
 		{"bcrypt above max", func(c *config.Config) { c.Auth.BcryptCost = 99 }, "auth.bcrypt_cost"},
 		{"empty addr", func(c *config.Config) { c.Server.Addr = "" }, "server.addr"},
+		{"web prefix with trailing slash", func(c *config.Config) { c.Server.WebBasePath = "/legacy/" }, "server.web_base_path"},
+		{"web prefix with hostname", func(c *config.Config) { c.Server.WebBasePath = "//host" }, "server.web_base_path"},
+		{"web prefix with cookie separator", func(c *config.Config) { c.Server.WebBasePath = "/legacy;test" }, "server.web_base_path"},
 		{"zero payment TTL", func(c *config.Config) { c.Payment.TTL = 0 }, "payment.ttl"},
 		{"empty gateway URL", func(c *config.Config) { c.Payment.GatewayURL = "" }, "payment.gateway_url"},
 		{"non-absolute gateway URL", func(c *config.Config) { c.Payment.GatewayURL = "/relative" }, "payment.gateway_url"},

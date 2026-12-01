@@ -4,9 +4,9 @@
 <h1 style="margin-bottom: 1.5rem;">Admin Panel — Categories</h1>
 
 <div style="display: flex; gap: 0; margin-bottom: 1.5rem; border-bottom: 2px solid var(--border);">
-    <a href="/admin/users" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Users</a>
-    <a href="/admin/categories" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Categories</a>
-    <a href="/admin/orders" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Orders</a>
+    <a href="{{webPath "/admin/users"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Users</a>
+    <a href="{{webPath "/admin/categories"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Categories</a>
+    <a href="{{webPath "/admin/orders"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Orders</a>
 </div>
 
 {{if .Success}}
@@ -17,7 +17,7 @@
 {{end}}
 
 <div class="filters">
-    <form method="GET" action="/admin/categories" class="filters__form">
+    <form method="GET" action="{{webPath "/admin/categories"}}" class="filters__form">
         <div class="filters__group">
             <label for="search">Search</label>
             <input type="text" id="search" name="search" value="{{.Filter.Search}}" placeholder="Category name">
@@ -33,13 +33,13 @@
             </select>
         </div>
         <button type="submit" class="btn btn--primary">Filter</button>
-        <a href="/admin/categories" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
+        <a href="{{webPath "/admin/categories"}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
     </form>
 </div>
 
 <div class="form-card" style="margin-bottom: 2rem;">
     <h2>Add Category</h2>
-    <form method="POST" action="/admin/categories">
+    <form method="POST" action="{{webPath "/admin/categories"}}">
         <div class="form-group">
             <label for="name">Name</label>
             <input type="text" id="name" name="name" required placeholder="Category name">
@@ -90,10 +90,10 @@
                 </select>
             </td>
             <td style="padding: 0.75rem 1rem;">
-                <form id="category-{{.ID}}" method="POST" action="/admin/categories/{{.ID}}" style="display: inline;">
+                <form id="category-{{.ID}}" method="POST" action="{{webPath "/admin/categories/"}}{{.ID}}" style="display: inline;">
                     <button type="submit" class="btn btn--primary btn--sm">Save</button>
                 </form>
-                <form method="POST" action="/admin/categories/{{.ID}}/delete" style="display: inline;">
+                <form method="POST" action="{{webPath "/admin/categories/"}}{{.ID}}/delete" style="display: inline;">
                     <button type="submit" class="btn btn--danger btn--sm" onclick="return confirm('Delete category {{.Name}}?')">Delete</button>
                 </form>
             </td>
@@ -105,11 +105,11 @@
 
 <div class="pagination">
     {{if gt .Filter.Page 1}}
-    <a href="{{.PageURL (sub .Filter.Page 1)}}">&laquo; Prev</a>
+    <a href="{{webPath (.PageURL (sub .Filter.Page 1))}}">&laquo; Prev</a>
     {{end}}
     <span class="active">Page {{.Filter.Page}}</span>
     {{if .HasMore}}
-    <a href="{{.PageURL (add .Filter.Page 1)}}">Next &raquo;</a>
+    <a href="{{webPath (.PageURL (add .Filter.Page 1))}}">Next &raquo;</a>
     {{end}}
 </div>
 {{end}}

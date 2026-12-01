@@ -17,14 +17,14 @@ func (wh *WebHandler) ReviewSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	rating, err := strconv.Atoi(r.FormValue("rating"))
 	if err != nil {
-		redirectMessage(w, r, reviewURL(id), "review_error", "Invalid rating")
+		wh.redirectMessage(w, r, reviewURL(id), "review_error", "Invalid rating")
 		return
 	}
 	if _, err := wh.api(r).CreateProductReview(r.Context(), id, api.ReviewCreate{Rating: rating, Comment: optionalString(r.FormValue("comment"))}); err != nil {
-		redirectMessage(w, r, reviewURL(id), "review_error", err.Error())
+		wh.redirectMessage(w, r, reviewURL(id), "review_error", err.Error())
 		return
 	}
-	http.Redirect(w, r, reviewURL(id), http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath(reviewURL(id)), http.StatusSeeOther)
 }
 func (wh *WebHandler) ReviewUpdate(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer") == nil {
@@ -41,14 +41,14 @@ func (wh *WebHandler) ReviewUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	rating, err := strconv.Atoi(r.FormValue("rating"))
 	if err != nil {
-		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", "Invalid rating")
+		wh.redirectMessage(w, r, reviewURL(review.ProductID), "review_error", "Invalid rating")
 		return
 	}
 	if _, err := wh.api(r).PatchReview(r.Context(), id, api.ReviewPatch{Rating: api.Set(rating), Comment: nullableField(r.FormValue("comment"))}); err != nil {
-		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
+		wh.redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
 		return
 	}
-	http.Redirect(w, r, reviewURL(review.ProductID), http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath(reviewURL(review.ProductID)), http.StatusSeeOther)
 }
 func (wh *WebHandler) ReviewDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer", "admin") == nil {
@@ -64,8 +64,8 @@ func (wh *WebHandler) ReviewDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := wh.api(r).DeleteReview(r.Context(), id); err != nil {
-		redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
+		wh.redirectMessage(w, r, reviewURL(review.ProductID), "review_error", err.Error())
 		return
 	}
-	http.Redirect(w, r, reviewURL(review.ProductID), http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath(reviewURL(review.ProductID)), http.StatusSeeOther)
 }

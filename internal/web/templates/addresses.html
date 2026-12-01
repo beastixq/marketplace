@@ -20,11 +20,11 @@
         </div>
         <div style="display: flex; gap: 0.5rem;">
             {{if not .IsDefault}}
-            <form method="POST" action="/addresses/{{.ID}}/default">
+            <form method="POST" action="{{webPath "/addresses/"}}{{.ID}}/default">
                 <button type="submit" class="btn btn--primary btn--sm">Make Default</button>
             </form>
             {{end}}
-            <form method="POST" action="/addresses/{{.ID}}/delete">
+            <form method="POST" action="{{webPath "/addresses/"}}{{.ID}}/delete">
                 <button type="submit" class="btn btn--danger btn--sm">Delete</button>
             </form>
         </div>
@@ -37,7 +37,7 @@
 
 <div class="form-card" style="margin-top: 2rem;">
     <h2>Add New Address</h2>
-    <form method="POST" action="/addresses">
+    <form method="POST" action="{{webPath "/addresses"}}">
         <div class="form-group">
             <label for="city">City</label>
             <input type="text" id="city" name="city" required placeholder="Moscow">
@@ -63,7 +63,7 @@
     </form>
 </div>
 <nav class="pagination" aria-label="Pages">
- {{if gt .Page 1}}<a href="/addresses?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
- {{if .HasMore}}<a href="/addresses?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+ {{if gt .Page 1}}<a href="{{webPath "/addresses"}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="{{webPath "/addresses"}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
 </nav>
 {{end}}

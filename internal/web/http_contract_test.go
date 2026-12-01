@@ -56,7 +56,7 @@ func TestWeb_CartMutationsUseProductIDAndBearer(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			h := NewWebRouter(NewWebHandler(client.New(srv.URL, nil)))
+			h := NewWebRouter(NewWebHandler(client.New(srv.URL, nil), ""))
 			w := webRequest(t, h, tc.page, tc.form)
 			if w.Code != 303 || mutations != 1 {
 				t.Fatalf("status=%d mutations=%d body=%s", w.Code, mutations, w.Body)
@@ -82,7 +82,7 @@ func TestWeb_CheckoutFailurePreservesKeyAndPayload(t *testing.T) {
 		io.WriteString(w, `{"status":409,"code":"checkout_in_progress","detail":"d1"}`)
 	}))
 	defer srv.Close()
-	h := NewWebRouter(NewWebHandler(client.New(srv.URL, nil)))
+	h := NewWebRouter(NewWebHandler(client.New(srv.URL, nil), ""))
 	form := url.Values{"cart_id": {"1"}, "address_id": {"2"}, "key_address": {"2"}, "key_cart_id": {"1"}, "idempotency_key": {key}}
 	for range 2 {
 		w := webRequest(t, h, "/cart/checkout", form)
@@ -105,7 +105,7 @@ func TestWeb_UsesCurrentRoleInsteadOfCookieRole(t *testing.T) {
 		w.WriteHeader(500)
 	}))
 	defer srv.Close()
-	w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil))), "/cart/add", url.Values{"product_id": {"1"}, "quantity": {"1"}})
+	w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil), "")), "/cart/add", url.Values{"product_id": {"1"}, "quantity": {"1"}})
 	if w.Code != 403 || mutations != 0 {
 		t.Fatalf("status=%d mutations=%d", w.Code, mutations)
 	}
@@ -134,7 +134,7 @@ func TestWeb_ProductConflictPreservesInputAndValidator(t *testing.T) {
 	}))
 	defer srv.Close()
 	form := url.Values{"name": {"p2"}, "description": {""}, "price": {"3.25"}, "stock_quantity": {"4"}, "category_ids": {"1"}, "etag": {`"old"`}}
-	w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil))), "/seller/products/1/edit", form)
+	w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil), "")), "/seller/products/1/edit", form)
 	for _, text := range []string{"p2", "3.25", "old", "input is preserved"} {
 		if !strings.Contains(w.Body.String(), text) {
 			t.Errorf("missing %q body=%s", text, w.Body)
@@ -164,7 +164,7 @@ func TestWeb_CallbackAcknowledgmentReadsActualOrderStatus(t *testing.T) {
 			}))
 			defer srv.Close()
 			token := base64.URLEncoding.EncodeToString([]byte(`{"order_id":1,"amount":"3.25","success":true}`))
-			w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil))), "/mock_bank/payment", url.Values{"token": {token}})
+			w := webRequest(t, NewWebRouter(NewWebHandler(client.New(srv.URL, nil), "")), "/mock_bank/payment", url.Values{"token": {token}})
 			want := "success"
 			if status == "cancelled" {
 				want = "failed"

@@ -12,11 +12,11 @@
 {{end}}
 
 <div style="display: flex; gap: 0; margin-bottom: 1.5rem; border-bottom: 2px solid var(--border);">
-    <a href="/orders?tab=current"
+    <a href="{{webPath "/orders"}}?tab=current"
        style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid {{if eq .Tab "current"}}var(--primary){{else}}transparent{{end}}; margin-bottom: -2px; color: {{if eq .Tab "current"}}var(--primary){{else}}var(--text-muted){{end}};">
         Current ({{len .CurrentOrders}})
     </a>
-    <a href="/orders?tab=completed"
+    <a href="{{webPath "/orders"}}?tab=completed"
        style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid {{if eq .Tab "completed"}}var(--primary){{else}}transparent{{end}}; margin-bottom: -2px; color: {{if eq .Tab "completed"}}var(--primary){{else}}var(--text-muted){{end}};">
         Completed ({{len .CompletedOrders}})
     </a>
@@ -28,7 +28,7 @@
         {{range .CurrentOrders}}
         <div class="order-card">
             <div class="order-card__header">
-                <a href="/orders/{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
+                <a href="{{webPath "/orders/"}}{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
                 <span class="order-card__status order-card__status--{{.Status}}">{{.Status}}</span>
             </div>
             <div class="order-card__details">
@@ -37,25 +37,25 @@
             </div>
             <div class="order-card__actions">
                 {{if eq (printf "%s" .Status) "pending"}}
-                    <form method="POST" action="/orders/{{.ID}}/pay" style="display:inline">
+                    <form method="POST" action="{{webPath "/orders/"}}{{.ID}}/pay" style="display:inline">
                         <button type="submit" class="btn btn--primary btn--sm">Pay</button>
                     </form>
-                    <form method="POST" action="/orders/{{.ID}}/cancel" style="display:inline">
+                    <form method="POST" action="{{webPath "/orders/"}}{{.ID}}/cancel" style="display:inline">
                         <button type="submit" class="btn btn--danger btn--sm">Cancel</button>
                     </form>
                 {{end}}
                 {{if eq (printf "%s" .Status) "paid"}}
-                    <form method="POST" action="/orders/{{.ID}}/cancel" style="display:inline">
+                    <form method="POST" action="{{webPath "/orders/"}}{{.ID}}/cancel" style="display:inline">
                         <button type="submit" class="btn btn--danger btn--sm">Cancel</button>
                     </form>
                 {{end}}
-                <a href="/orders/{{.ID}}" class="btn btn--sm" style="text-decoration:none;">Details</a>
+                <a href="{{webPath "/orders/"}}{{.ID}}" class="btn btn--sm" style="text-decoration:none;">Details</a>
             </div>
         </div>
         {{end}}
     </div>
     {{else}}
-    <div class="empty-state">No current orders. <a href="/">Browse the catalog</a></div>
+    <div class="empty-state">No current orders. <a href="{{webPath "/"}}">Browse the catalog</a></div>
     {{end}}
 {{end}}
 
@@ -65,7 +65,7 @@
         {{range .CompletedOrders}}
         <div class="order-card">
             <div class="order-card__header">
-                <a href="/orders/{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
+                <a href="{{webPath "/orders/"}}{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
                 <span class="order-card__status order-card__status--{{.Status}}">{{.Status}}</span>
             </div>
             <div class="order-card__details">
@@ -73,7 +73,7 @@
                 <span>Created: {{.CreatedAt.Format "02.01.2006 15:04"}}</span>
             </div>
             <div class="order-card__actions">
-                <a href="/orders/{{.ID}}" class="btn btn--sm" style="text-decoration:none;">Details</a>
+                <a href="{{webPath "/orders/"}}{{.ID}}" class="btn btn--sm" style="text-decoration:none;">Details</a>
             </div>
         </div>
         {{end}}
@@ -83,7 +83,7 @@
     {{end}}
 {{end}}
 <nav class="pagination" aria-label="Pages">
- {{if gt .Page 1}}<a href="/orders?page={{sub .Page 1}}&amp;tab={{.Tab}}">&laquo; Prev</a>{{end}}
- {{if .HasMore}}<a href="/orders?page={{add .Page 1}}&amp;tab={{.Tab}}">Next &raquo;</a>{{end}}
+ {{if gt .Page 1}}<a href="{{webPath "/orders"}}?page={{sub .Page 1}}&amp;tab={{.Tab}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="{{webPath "/orders"}}?page={{add .Page 1}}&amp;tab={{.Tab}}">Next &raquo;</a>{{end}}
 </nav>
 {{end}}

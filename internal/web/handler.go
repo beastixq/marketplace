@@ -34,23 +34,38 @@ var funcMap = template.FuncMap{
 }
 
 type WebHandler struct {
-	client    *client.Client
-	templates map[string]*template.Template
+	client     *client.Client
+	templates  map[string]*template.Template
+	basePath   string
+	cookieName string
 }
 
-func NewWebHandler(apiClient *client.Client) *WebHandler {
+func NewWebHandler(apiClient *client.Client, basePath string) *WebHandler {
 	pages := []string{"catalog", "product", "login", "register", "categories", "profile", "orders", "cart", "addresses", "seller", "product-edit", "seller-profile", "order-detail", "seller-orders", "seller-products", "admin-users", "admin-user-edit", "admin-categories", "admin-orders", "analyst", "payment"}
-	templates := make(map[string]*template.Template, len(pages))
+	wh := &WebHandler{
+		client:     apiClient,
+		templates:  make(map[string]*template.Template, len(pages)),
+		basePath:   basePath,
+		cookieName: "token",
+	}
+	if basePath != "" {
+		wh.cookieName = "legacy_token"
+	}
+	paths := template.FuncMap{"webPath": wh.webPath}
 	for _, page := range pages {
-		templates[page] = template.Must(
-			template.New("").Funcs(funcMap).ParseFS(
+		wh.templates[page] = template.Must(
+			template.New("").Funcs(funcMap).Funcs(paths).ParseFS(
 				templateFS,
 				"templates/layout.html",
 				"templates/"+page+".html",
 			),
 		)
 	}
-	return &WebHandler{client: apiClient, templates: templates}
+	return wh
+}
+
+func (wh *WebHandler) webPath(path string) string {
+	return wh.basePath + path
 }
 
 func (wh *WebHandler) render(w http.ResponseWriter, page string, data any) {
@@ -67,7 +82,7 @@ func (wh *WebHandler) render(w http.ResponseWriter, page string, data any) {
 
 // api returns a request-scoped copy; no user's bearer token is shared with another request.
 func (wh *WebHandler) api(r *http.Request) *client.Client {
-	if cookie, err := r.Cookie("token"); err == nil {
+	if cookie, err := r.Cookie(wh.cookieName); err == nil {
 		return wh.client.WithToken(cookie.Value)
 	}
 	return wh.client.WithToken("")
@@ -98,7 +113,7 @@ func (wh *WebHandler) requireRole(w http.ResponseWriter, r *http.Request, roles 
 		return nil
 	}
 	if user == nil {
-		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		http.Redirect(w, r, wh.webPath("/login"), http.StatusSeeOther)
 		return nil
 	}
 	for _, role := range roles {

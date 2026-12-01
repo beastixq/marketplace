@@ -71,7 +71,7 @@ func TestWeb_CartAddFeedback(t *testing.T) {
 				}
 			}))
 			defer upstream.Close()
-			router := NewWebRouter(NewWebHandler(client.New(upstream.URL, nil)))
+			router := NewWebRouter(NewWebHandler(client.New(upstream.URL, nil), ""))
 
 			response := webRequest(t, router, "/cart/add", url.Values{"product_id": {"1"}, "quantity": {"2"}})
 

@@ -37,10 +37,10 @@ func (wh *WebHandler) SellerCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := wh.api(r).CreateSellerProfile(r.Context(), api.SellerCreate{CompanyName: r.FormValue("company_name"), Description: optionalString(r.FormValue("description"))}); err != nil {
-		redirectMessage(w, r, "/seller", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/seller", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/seller"), http.StatusSeeOther)
 }
 func (wh *WebHandler) SellerUpdate(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "seller") == nil {
@@ -52,10 +52,10 @@ func (wh *WebHandler) SellerUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := wh.api(r).PatchSeller(r.Context(), seller.ID, api.SellerPatch{CompanyName: api.Set(r.FormValue("company_name")), Description: nullableField(r.FormValue("description"))}); err != nil {
-		redirectMessage(w, r, "/seller", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/seller", "success", "Profile updated")
+	wh.redirectMessage(w, r, "/seller", "success", "Profile updated")
 }
 func (wh *WebHandler) SellerOrders(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "seller")
@@ -76,7 +76,7 @@ func (wh *WebHandler) SellerProducts(w http.ResponseWriter, r *http.Request) {
 	}
 	seller, err := wh.api(r).GetCurrentSeller(r.Context())
 	if err != nil {
-		redirectMessage(w, r, "/seller", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller", "error", err.Error())
 		return
 	}
 	p, err := wh.api(r).ListProducts(r.Context(), client.ListProductsParams{Page: pageNumber(r), Limit: 50, SellerID: seller.ID})
@@ -115,25 +115,25 @@ func (wh *WebHandler) SellerProductCreate(w http.ResponseWriter, r *http.Request
 	}
 	ids, msg := parseRequiredCategoryIDs(r)
 	if msg != "" {
-		redirectMessage(w, r, "/seller/products", "error", msg)
+		wh.redirectMessage(w, r, "/seller/products", "error", msg)
 		return
 	}
 	price, err := formPrice(r.FormValue("price"))
 	if err != nil {
-		redirectMessage(w, r, "/seller/products", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller/products", "error", err.Error())
 		return
 	}
 	stock, err := strconv.ParseInt(r.FormValue("stock_quantity"), 10, 64)
 	if err != nil {
-		redirectMessage(w, r, "/seller/products", "error", "Invalid stock quantity")
+		wh.redirectMessage(w, r, "/seller/products", "error", "Invalid stock quantity")
 		return
 	}
 	_, err = wh.api(r).CreateProduct(r.Context(), api.ProductCreate{Name: r.FormValue("name"), Description: optionalString(r.FormValue("description")), Price: price, StockQuantity: stock, CategoryIDs: ids})
 	if err != nil {
-		redirectMessage(w, r, "/seller/products", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller/products", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/seller/products", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/seller/products"), http.StatusSeeOther)
 }
 func (wh *WebHandler) SellerProductEditPage(w http.ResponseWriter, r *http.Request) {
 	user := wh.requireRole(w, r, "seller")
@@ -207,7 +207,7 @@ func (wh *WebHandler) SellerProductEditSubmit(w http.ResponseWriter, r *http.Req
 		renderErr(err.Error())
 		return
 	}
-	http.Redirect(w, r, "/seller/products", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/seller/products"), http.StatusSeeOther)
 }
 func (wh *WebHandler) SellerProductDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "seller") == nil {
@@ -218,10 +218,10 @@ func (wh *WebHandler) SellerProductDelete(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := wh.api(r).DeleteProduct(r.Context(), id, r.FormValue("etag")); err != nil {
-		redirectMessage(w, r, "/seller/products", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller/products", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/seller/products", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/seller/products"), http.StatusSeeOther)
 }
 func (wh *WebHandler) SellerOrderShip(w http.ResponseWriter, r *http.Request) {
 	wh.sellerOrderStatus(w, r, "shipped")
@@ -238,8 +238,8 @@ func (wh *WebHandler) sellerOrderStatus(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if _, err := wh.api(r).PatchOrderStatus(r.Context(), id, api.OrderStatusPatch{Status: status}); err != nil {
-		redirectMessage(w, r, "/seller/orders", "error", err.Error())
+		wh.redirectMessage(w, r, "/seller/orders", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/seller/orders", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/seller/orders"), http.StatusSeeOther)
 }

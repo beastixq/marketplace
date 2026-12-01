@@ -80,6 +80,7 @@ type categoryPickerData struct {
 }
 
 func (wh *WebHandler) categoryPickerData(r *http.Request, actionPath string, selected []model.Category) categoryPickerData {
+	actionPath = wh.webPath(actionPath)
 	q := r.URL.Query()
 	page, _ := strconv.Atoi(q.Get("category_page"))
 	if page < 1 {

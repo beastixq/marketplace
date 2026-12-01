@@ -60,32 +60,33 @@ func (wh *WebHandler) MockBankPaymentSubmit(w http.ResponseWriter, r *http.Reque
 	token := r.FormValue("token")
 	payload, err := decodeMockPaymentToken(token)
 	if err != nil {
-		http.Redirect(w, r, "/orders?payment=failed&payment_error="+url.QueryEscape("Invalid payment token"), http.StatusSeeOther)
+		redirectURL := wh.webPath("/orders") + "?payment=failed&payment_error=" + url.QueryEscape("Invalid payment token")
+		http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		return
 	}
 
+	orderURL := wh.webPath(fmt.Sprintf("/orders/%d", payload.OrderID))
 	if r.FormValue("result") == "declined" {
 		payload.Success = false
 		token, err = encodeMockPaymentToken(payload)
 		if err != nil {
-			http.Redirect(w, r, fmt.Sprintf("/orders/%d?payment=failed&payment_error=%s", payload.OrderID, url.QueryEscape(err.Error())), http.StatusSeeOther)
+			http.Redirect(w, r, orderURL+"?payment=failed&payment_error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 			return
 		}
 	}
 
-	redirectURL := fmt.Sprintf("/orders/%d", payload.OrderID)
 	if err = wh.api(r).ProcessMockBankCallback(r.Context(), api.PaymentCallback{Token: token}); err != nil {
-		http.Redirect(w, r, redirectURL+"?payment=failed&payment_error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, orderURL+"?payment=failed&payment_error="+url.QueryEscape(err.Error()), http.StatusSeeOther)
 		return
 	}
 	order, err := wh.api(r).GetOrder(r.Context(), payload.OrderID)
 	if err != nil {
-		http.Redirect(w, r, redirectURL+"?payment_error="+url.QueryEscape("Callback accepted; failed to read order: "+err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, orderURL+"?payment_error="+url.QueryEscape("Callback accepted; failed to read order: "+err.Error()), http.StatusSeeOther)
 		return
 	}
 	result := "failed"
 	if order.Status == "paid" || order.Status == "shipped" || order.Status == "delivered" {
 		result = "success"
 	}
-	http.Redirect(w, r, redirectURL+"?payment="+result, http.StatusSeeOther)
+	http.Redirect(w, r, orderURL+"?payment="+result, http.StatusSeeOther)
 }

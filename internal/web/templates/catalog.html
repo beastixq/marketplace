@@ -5,7 +5,7 @@
 {{if .Error}}<div class="alert alert--error">{{.Error}}</div>{{end}}
 
 <div class="filters">
-    <form class="filters__form" method="GET" action="/">
+    <form class="filters__form" method="GET" action="{{webPath "/"}}">
         <div class="filters__group">
             <label for="filter_name">Search</label>
             <input type="text" id="filter_name" name="filter_name" value="{{.FilterName}}" placeholder="Product name...">
@@ -45,7 +45,7 @@
 <div class="product-grid">
     {{range .Products}}
     <div class="product-card">
-        <div class="product-card__name"><a href="/products/{{.ID}}">{{.Name}}</a></div>
+        <div class="product-card__name"><a href="{{webPath "/products/"}}{{.ID}}">{{.Name}}</a></div>
         <div class="product-card__price">{{.Price}} &#8381;</div>
         <div class="product-card__stock">Available: {{.AvailableQuantity}}</div>
         {{if .Description}}
@@ -58,17 +58,17 @@
 {{if gt .TotalPages 1}}
 <div class="pagination">
     {{if gt .Page 1}}
-        <a href="{{.PaginationURL (sub .Page 1)}}">&laquo; Prev</a>
+        <a href="{{webPath (.PaginationURL (sub .Page 1))}}">&laquo; Prev</a>
     {{end}}
     {{range .PageRange}}
         {{if eq . $.Page}}
             <span class="active">{{.}}</span>
         {{else}}
-            <a href="{{$.PaginationURL .}}">{{.}}</a>
+            <a href="{{webPath ($.PaginationURL .)}}">{{.}}</a>
         {{end}}
     {{end}}
     {{if lt .Page .TotalPages}}
-        <a href="{{.PaginationURL (add .Page 1)}}">Next &raquo;</a>
+        <a href="{{webPath (.PaginationURL (add .Page 1))}}">Next &raquo;</a>
     {{end}}
 </div>
 {{end}}

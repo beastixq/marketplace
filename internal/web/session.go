@@ -22,7 +22,7 @@ func (wh *WebHandler) resolveSession(r *http.Request) sessionResolution {
 		return session
 	}
 	var session sessionResolution
-	if _, err := r.Cookie("token"); err == nil {
+	if _, err := r.Cookie(wh.cookieName); err == nil {
 		session.user, session.err = wh.api(r).GetCurrentUser(r.Context())
 	}
 	*r = *r.WithContext(context.WithValue(r.Context(), sessionContextKey{}, session))
@@ -40,13 +40,13 @@ func (wh *WebHandler) sessionMiddleware(next http.Handler) http.Handler {
 				apiError(w, session.err)
 				return
 			}
-			clearTokenCookie(w, r)
+			wh.clearTokenCookie(w, r)
 			// Preserve other cookies and the caller's header; remove only the rejected
 			// token from the request passed to public HTTP-client calls and page handlers.
 			anonymous := r.Clone(context.WithValue(r.Context(), sessionContextKey{}, sessionResolution{}))
 			anonymous.Header.Del("Cookie")
 			for _, cookie := range r.Cookies() {
-				if cookie.Name != "token" {
+				if cookie.Name != wh.cookieName {
 					anonymous.AddCookie(cookie)
 				}
 			}
@@ -56,6 +56,15 @@ func (wh *WebHandler) sessionMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func clearTokenCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: "token", Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+func (wh *WebHandler) sessionCookie(r *http.Request) http.Cookie {
+	return http.Cookie{
+		Name: wh.cookieName, Path: wh.webPath("/"),
+		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+	}
+}
+
+func (wh *WebHandler) clearTokenCookie(w http.ResponseWriter, r *http.Request) {
+	cookie := wh.sessionCookie(r)
+	cookie.MaxAge = -1
+	http.SetCookie(w, &cookie)
 }

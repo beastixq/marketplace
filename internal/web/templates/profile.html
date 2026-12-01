@@ -11,7 +11,7 @@
 {{end}}
 
 <div class="form-card">
-    <form method="POST" action="/profile">
+    <form method="POST" action="{{webPath "/profile"}}">
         <div class="form-group">
             <label for="email">Email</label>
             <input type="email" id="email" name="email" value="{{.Profile.Email}}">
@@ -38,7 +38,7 @@
 
 <div class="form-card" style="margin-top: 1.5rem;">
     <h2 style="font-size: 1.1rem; margin-bottom: 1rem;">Change Password</h2>
-    <form method="POST" action="/profile/password">
+    <form method="POST" action="{{webPath "/profile/password"}}">
         <div class="form-group">
             <label for="old_password">Current Password</label>
             <input type="password" id="old_password" name="old_password" required autocomplete="current-password">

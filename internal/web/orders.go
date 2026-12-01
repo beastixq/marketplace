@@ -62,7 +62,7 @@ func (wh *WebHandler) OrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	link, err := wh.api(r).GetOrderPaymentLink(r.Context(), id)
 	if err != nil {
-		redirectMessage(w, r, "/orders/"+strconv.FormatInt(id, 10), "payment_error", err.Error())
+		wh.redirectMessage(w, r, "/orders/"+strconv.FormatInt(id, 10), "payment_error", err.Error())
 		return
 	}
 	http.Redirect(w, r, link.PaymentURL, http.StatusSeeOther)
@@ -76,8 +76,8 @@ func (wh *WebHandler) OrderCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := wh.api(r).PatchOrderStatus(r.Context(), id, api.OrderStatusPatch{Status: "cancelled"}); err != nil {
-		redirectMessage(w, r, "/orders", "error", err.Error())
+		wh.redirectMessage(w, r, "/orders", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/orders", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/orders"), http.StatusSeeOther)
 }

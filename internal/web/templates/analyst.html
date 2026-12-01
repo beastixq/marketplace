@@ -35,7 +35,7 @@
 </div>
 
 <div class="filters" style="margin-bottom: 2rem;">
-    <form method="GET" action="/analyst" class="filters__form">
+    <form method="GET" action="{{webPath "/analyst"}}" class="filters__form">
         <div class="filters__group">
             <label for="date_from">From</label>
             <input type="date" id="date_from" name="date_from" value="{{.Filter.DateFrom}}">
@@ -57,7 +57,7 @@
             <input type="number" id="limit" name="limit" value="{{.Filter.Limit}}" min="1" max="50">
         </div>
         <button type="submit" class="btn btn--primary">Apply</button>
-        <a href="/analyst" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
+        <a href="{{webPath "/analyst"}}" class="btn btn--sm" style="background: var(--bg); border: 1px solid var(--border);">Clear</a>
     </form>
 </div>
 
@@ -195,7 +195,7 @@
     {{range $i, $p := .Stats.TopProducts}}
         <tr style="border-top: 1px solid var(--border);">
             <td style="padding: 0.75rem 1rem;">{{add $i 1}}</td>
-            <td style="padding: 0.75rem 1rem; font-weight: 600;"><a href="/products/{{$p.ProductID}}">{{$p.Name}}</a></td>
+            <td style="padding: 0.75rem 1rem; font-weight: 600;"><a href="{{webPath "/products/"}}{{$p.ProductID}}">{{$p.Name}}</a></td>
             <td style="padding: 0.75rem 1rem; color: #059669; font-weight: 600;">{{$p.Revenue}} &#8381;</td>
             <td style="padding: 0.75rem 1rem;">{{$p.UnitsSold}}</td>
         </tr>

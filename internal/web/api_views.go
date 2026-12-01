@@ -26,8 +26,8 @@ func nullableField(s string) api.Field[string] {
 	}
 	return api.Set(s)
 }
-func redirectMessage(w http.ResponseWriter, r *http.Request, path, key, msg string) {
-	http.Redirect(w, r, path+"?"+url.Values{key: []string{msg}}.Encode(), http.StatusSeeOther)
+func (wh *WebHandler) redirectMessage(w http.ResponseWriter, r *http.Request, path, key, msg string) {
+	http.Redirect(w, r, wh.webPath(path)+"?"+url.Values{key: []string{msg}}.Encode(), http.StatusSeeOther)
 }
 func apiError(w http.ResponseWriter, err error) {
 	status := http.StatusBadGateway

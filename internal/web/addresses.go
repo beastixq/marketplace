@@ -25,10 +25,10 @@ func (wh *WebHandler) AddressCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body := api.AddressCreate{City: r.FormValue("city"), Street: r.FormValue("street"), House: r.FormValue("house"), ZipCode: r.FormValue("zip_code"), IsDefault: r.FormValue("is_default") == "on"}
 	if _, err := wh.api(r).CreateCurrentAddress(r.Context(), body); err != nil {
-		redirectMessage(w, r, "/addresses", "error", err.Error())
+		wh.redirectMessage(w, r, "/addresses", "error", err.Error())
 		return
 	}
-	redirectMessage(w, r, "/addresses", "success", "Address added")
+	wh.redirectMessage(w, r, "/addresses", "success", "Address added")
 }
 func (wh *WebHandler) AddressSetDefault(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer") == nil {
@@ -39,10 +39,10 @@ func (wh *WebHandler) AddressSetDefault(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if _, err := wh.api(r).PatchCurrentAddress(r.Context(), id, api.AddressPatch{IsDefault: api.Set(true)}); err != nil {
-		redirectMessage(w, r, "/addresses", "error", err.Error())
+		wh.redirectMessage(w, r, "/addresses", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/addresses", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/addresses"), http.StatusSeeOther)
 }
 func (wh *WebHandler) AddressDelete(w http.ResponseWriter, r *http.Request) {
 	if wh.requireRole(w, r, "buyer") == nil {
@@ -53,8 +53,8 @@ func (wh *WebHandler) AddressDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := wh.api(r).DeleteCurrentAddress(r.Context(), id); err != nil {
-		redirectMessage(w, r, "/addresses", "error", err.Error())
+		wh.redirectMessage(w, r, "/addresses", "error", err.Error())
 		return
 	}
-	http.Redirect(w, r, "/addresses", http.StatusSeeOther)
+	http.Redirect(w, r, wh.webPath("/addresses"), http.StatusSeeOther)
 }

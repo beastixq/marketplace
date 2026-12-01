@@ -5,9 +5,9 @@
 <h1 style="margin-bottom: 1.5rem;">Seller Dashboard</h1>
 
 <div style="display: flex; gap: 0; margin-bottom: 1.5rem; border-bottom: 2px solid var(--border);">
-    <a href="/seller" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Profile</a>
-    <a href="/seller/orders" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Orders</a>
-    <a href="/seller/products" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Products</a>
+    <a href="{{webPath "/seller"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Profile</a>
+    <a href="{{webPath "/seller/orders"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid var(--primary); margin-bottom: -2px; color: var(--primary);">Orders</a>
+    <a href="{{webPath "/seller/products"}}" style="padding: 0.75rem 1.5rem; text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -2px; color: var(--text-muted);">Products</a>
 </div>
 
 <h2 style="margin-bottom: 1rem;">Incoming Orders ({{len .Orders}})</h2>
@@ -16,7 +16,7 @@
     {{range .Orders}}
     <div class="order-card">
         <div class="order-card__header">
-            <a href="/orders/{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
+            <a href="{{webPath "/orders/"}}{{.ID}}" class="order-card__id" style="text-decoration:none;">Order #{{.ID}}</a>
             <span class="order-card__status order-card__status--{{.Status}}">{{.Status}}</span>
         </div>
         <div class="order-card__details">
@@ -26,12 +26,12 @@
         </div>
         <div class="order-card__actions">
             {{if eq (printf "%s" .Status) "paid"}}
-                <form method="POST" action="/seller/orders/{{.ID}}/ship" style="display:inline">
+                <form method="POST" action="{{webPath "/seller/orders/"}}{{.ID}}/ship" style="display:inline">
                     <button type="submit" class="btn btn--primary btn--sm">Ship</button>
                 </form>
             {{end}}
             {{if eq (printf "%s" .Status) "shipped"}}
-                <form method="POST" action="/seller/orders/{{.ID}}/deliver" style="display:inline">
+                <form method="POST" action="{{webPath "/seller/orders/"}}{{.ID}}/deliver" style="display:inline">
                     <button type="submit" class="btn btn--primary btn--sm">Mark Delivered</button>
                 </form>
             {{end}}
@@ -43,7 +43,7 @@
 <div class="empty-state">No incoming orders.</div>
 {{end}}
 <nav class="pagination" aria-label="Pages">
- {{if gt .Page 1}}<a href="/seller/orders?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
- {{if .HasMore}}<a href="/seller/orders?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+ {{if gt .Page 1}}<a href="{{webPath "/seller/orders"}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="{{webPath "/seller/orders"}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
 </nav>
 {{end}}

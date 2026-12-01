@@ -10,7 +10,7 @@
     </div>
     {{if and $.User (eq $.User.Role "admin")}}
     <div style="margin-top: 1rem;">
-        <form method="POST" action="/admin/sellers/{{.Seller.ID}}/delete" style="display: inline;">
+        <form method="POST" action="{{webPath "/admin/sellers/"}}{{.Seller.ID}}/delete" style="display: inline;">
             <button type="submit" class="btn btn--danger btn--sm" onclick="return confirm('Delete this seller profile?')">Delete Seller (Admin)</button>
         </form>
     </div>
@@ -45,7 +45,7 @@
 {{if .Products}}
 <div class="product-grid">
     {{range .Products}}
-    <a href="/products/{{.ID}}" class="product-card">
+    <a href="{{webPath "/products/"}}{{.ID}}" class="product-card">
         <div class="product-card__name">{{.Name}}</div>
         <div class="product-card__price">{{.Price}} &#8381;</div>
         <div class="product-card__stock">Available: {{.AvailableQuantity}}</div>
@@ -56,7 +56,7 @@
 <div class="empty-state">This seller has no products yet.</div>
 {{end}}
 <nav class="pagination" aria-label="Pages">
- {{if gt .Page 1}}<a href="/sellers/{{.Seller.ID}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
- {{if .HasMore}}<a href="/sellers/{{.Seller.ID}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
+ {{if gt .Page 1}}<a href="{{webPath "/sellers/"}}{{.Seller.ID}}?page={{sub .Page 1}}">&laquo; Prev</a>{{end}}
+ {{if .HasMore}}<a href="{{webPath "/sellers/"}}{{.Seller.ID}}?page={{add .Page 1}}">Next &raquo;</a>{{end}}
 </nav>
 {{end}}

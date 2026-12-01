@@ -19,7 +19,9 @@ of records, including expiration. There is no old payment service or v1 callback
 The worker rechecks pending state and deadline inside a transaction before
 cancelling and releasing the reserved quantity. Physical stock changes on shipping.
 
-Configuration: `payment.gateway_url` is the bank origin (no route suffix),
-`payment.ttl` sets the deadline, and `orders.expiration_check_interval` sets the
-worker interval. See [OpenAPI](../api/openapi.yaml) for HTTP responses and
+The base URL `payment.gateway_url` can include a public path prefix. The adapter
+appends `/mock_bank/payment`. When running behind NGINX, Compose supplies the
+address through `PAYMENT_GATEWAY_URL`. The `payment.ttl` setting controls the
+deadline, and `orders.expiration_check_interval` sets the worker interval.
+See [OpenAPI](../api/openapi.yaml) for HTTP responses and
 [order lifecycle](order-lifecycle.md) for domain rules.

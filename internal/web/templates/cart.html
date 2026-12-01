@@ -8,14 +8,14 @@
 {{end}}
 
 {{if .CheckoutRetry}}
-<form method="POST" action="/cart/checkout" class="form-card">
+<form method="POST" action="{{webPath "/cart/checkout"}}" class="form-card">
  <input type="hidden" name="cart_id" value="{{.CheckoutCartID}}">
  <input type="hidden" name="key_cart_id" value="{{.CheckoutCartID}}">
  <input type="hidden" name="idempotency_key" value="{{.CheckoutKey}}">
  <input type="hidden" name="key_address" value="{{.CheckoutAddressID}}">
  <div class="form-group"><label for="retry-address">Delivery address ID</label><input id="retry-address" type="number" name="address_id" min="1" value="{{.CheckoutAddressID}}" required></div>
  <button class="btn btn--primary" type="submit">Retry checkout</button>
- <a href="/cart">Back to cart</a>
+ <a href="{{webPath "/cart"}}">Back to cart</a>
 </form>
 {{end}}
 {{if and .HasCart .Items}}
@@ -23,18 +23,18 @@
     {{range .Items}}
     <div class="cart-item">
         <div class="cart-item__info">
-            <a href="/products/{{.ProductID}}" class="cart-item__name">{{.ProductName}}</a>
+            <a href="{{webPath "/products/"}}{{.ProductID}}" class="cart-item__name">{{.ProductName}}</a>
             {{if .DeletedAt}}
             <span class="cart-item__qty" style="color: var(--danger);">deleted {{.DeletedAt.Format "02.01.2006 15:04"}}</span>
             {{end}}
             <span class="cart-item__qty">{{.UnitPrice}} &#8381; &times;</span>
-            <form method="POST" action="/cart/items/{{.ProductID}}/update" style="display:inline-flex;align-items:center;gap:0.25rem;">
+            <form method="POST" action="{{webPath "/cart/items/"}}{{.ProductID}}/update" style="display:inline-flex;align-items:center;gap:0.25rem;">
                 <input type="number" name="quantity" value="{{.Quantity}}" min="1" style="width:60px;padding:0.25rem 0.4rem;border:1px solid var(--border);border-radius:4px;text-align:center;">
                 <button type="submit" class="btn btn--primary btn--sm">Update</button>
             </form>
             <span class="cart-item__total">= {{.TotalPrice}} &#8381;</span>
         </div>
-        <form method="POST" action="/cart/items/{{.ProductID}}/remove">
+        <form method="POST" action="{{webPath "/cart/items/"}}{{.ProductID}}/remove">
             <button type="submit" class="btn btn--danger btn--sm">Remove</button>
         </form>
     </div>
@@ -51,7 +51,7 @@
     {{if .HasDeletedItems}}
     <div class="alert alert--error">Remove deleted products before checkout.</div>
     {{else}}
-    <form method="POST" action="/cart/checkout">
+    <form method="POST" action="{{webPath "/cart/checkout"}}">
         <input type="hidden" name="cart_id" value="{{.Cart.ID}}">
         <input type="hidden" name="key_cart_id" value="{{.Cart.ID}}">
         <input type="hidden" name="idempotency_key" value="{{.CheckoutKey}}">
@@ -68,10 +68,10 @@
     {{end}}
 </div>
 {{else}}
-<div class="alert alert--error">You need to <a href="/addresses">add a delivery address</a> before checkout.</div>
+<div class="alert alert--error">You need to <a href="{{webPath "/addresses"}}">add a delivery address</a> before checkout.</div>
 {{end}}
 
 {{else}}
-<div class="empty-state">Your cart is empty. <a href="/">Browse the catalog</a></div>
+<div class="empty-state">Your cart is empty. <a href="{{webPath "/"}}">Browse the catalog</a></div>
 {{end}}
 {{end}}

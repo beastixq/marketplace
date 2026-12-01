@@ -81,7 +81,7 @@ func run() (int, error) {
 	v2Repo := repo.NewV2Repository(pool, paymentTTL)
 	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout)})
 
-	webHandler := web.NewWebHandler(clientv2.New(cfg.Server.LoopbackURL(), &http.Client{Timeout: 10 * time.Second}))
+	webHandler := web.NewWebHandler(clientv2.New(cfg.Server.LoopbackURL(), &http.Client{Timeout: 10 * time.Second}), cfg.Server.WebBasePath)
 	webRouter := web.NewWebRouter(webHandler)
 	webLogger := logger.With("component", "web")
 	webHandlerWithLogs := middleware.ActorHolder()(

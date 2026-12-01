@@ -65,29 +65,28 @@ blocklist останавливает защищённые запросы v2; о�
 работают с настоящими HTTP, PostgreSQL и Redis; их фактические результаты
 публикуются в [AI_REVIEW.md](AI_REVIEW.md), отдельно от приёмки студентом.
 
-## WebLab#4. API и Swagger через NGINX
+## Запуск с NGINX
 
 Для первого запуска поднимите PostgreSQL и Redis. Затем примените миграции
 через `make migrate` с адресом этой БД, как описано в [setup](docs/setup.md).
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.weblab4.yml up -d --wait db cache
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --wait db cache
 ```
 
 После миграций соберите Go-приложение и запустите NGINX.
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.weblab4.yml up -d --build --wait api nginx
+docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build --wait api nginx
 ```
 
 По умолчанию NGINX доступен на `127.0.0.1:8080`. Для другого локального порта
-задайте `UI_PORT`. Через NGINX доступны [каталог API](http://127.0.0.1:8080/api/v2/products)
-и [Swagger UI](http://127.0.0.1:8080/api/v2/docs/). После пересоздания контейнера
-API перезапустите NGINX той же парой Compose-файлов (`restart nginx`), чтобы он
-снова разрешил имя контейнера.
-
-[Таблица маршрутов](docs/weblab4-routing.md) описывает согласованную схему всей
-лабораторной. На текущем этапе через NGINX реализованы API и Swagger UI.
+задайте `UI_PORT`. Через NGINX доступны [каталог API](http://127.0.0.1:8080/api/v2/products),
+[Swagger UI](http://127.0.0.1:8080/api/v2/docs/) и [маркетплейс](http://127.0.0.1:8080/legacy/).
+Для входа и оплаты используйте адрес на `127.0.0.1`, который Compose
+передаёт в настройку Mock Bank. После пересоздания контейнера API перезапустите
+NGINX той же парой Compose-файлов (`restart nginx`), чтобы он снова разрешил имя
+контейнера. [Таблица маршрутов](docs/routing.md) описывает схему стенда.
 
 ## Предметная область
 
