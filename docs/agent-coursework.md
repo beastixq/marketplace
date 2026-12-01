@@ -12,6 +12,15 @@
 [проверочном сценарии](testing-lab2-checklist.md).
 Пути и команды в исторических записях указаны относительно корня репозитория.
 
+## WebLab#4
+
+Студент согласовал [таблицу маршрутов](weblab4-routing.md) по
+[заданию, стр. 9–10](../WEB_labs/WebLabs_2026_AI_transformation.docx.pdf#page=9).
+Основа — [OpenAPI v2](../api/openapi.yaml) и текущий Go MPA. Выбраны NGINX,
+pgAdmin и отдельный Compose-файл дополнений. Следующий этап — конфигурация
+стенда и реализация согласованных маршрутов, затем HTTP-проверки по таблице.
+Решения и проверка первого этапа записаны в [AI_REVIEW](../AI_REVIEW.md).
+
 ## Active Coursework Context
 
 - `TAD-Lab2` is the current Testing and Debugging branch. It contains
