@@ -125,10 +125,13 @@ orders. Its receipt is committed with stock reservation and split orders;
 Redis is populated after commit and can be rebuilt from that receipt. Legacy
 orders retain live-address reads and the old deadline calculation. The single payment and expiration service uses the order's effective deadline. See [order lifecycle](order-lifecycle.md) and [payments](payments.md).
 
-Swagger serves the canonical embedded YAML with pinned local UI assets; no
-annotation-generated second specification is maintained. Runtime contract tests
-are separate from stateless Prism checks. A SPA and the proxy/deployment stand
-remain later WebLabs work.
+Swagger serves the canonical embedded YAML with pinned local UI assets.
+Runtime contract tests are separate from stateless Prism checks.
+
+The [local NGINX deployment](routing.md) forwards v2 operations to the same Go
+router, publishes Swagger at `/api/v2/docs/` and the existing MPA at
+`/legacy/`, and serves the welcome and management pages. pgAdmin runs on the
+Compose network and is reached through `/admin/`.
 
 ## Cache Boundary
 
