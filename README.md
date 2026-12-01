@@ -48,16 +48,10 @@ NF-P, NF-R и NF-S вместе с указанным стендом приня�
 [Сценарии и уточнения контракта](docs/openapi-spec.md) остаются источником
 ожидаемого поведения; [план и прогресс ЛР3](weblab3plan.md) фиксируют выполнение.
 
-Один Go-процесс обслуживает `/api/v1/`, `/api/v2/`, [Swagger UI](http://localhost:8080/swagger/)
-и MPA на `/`. TUI и MPA используют общий типизированный HTTP-клиент v2.
-Запуск описан в [setup](docs/setup.md), проверки — в [testing](docs/testing.md).
-SPA и перенос MPA на `/legacy` относятся к следующим лабораторным.
-
-Версии используют общую PostgreSQL БД и JWT. Известные ошибки v1 намеренно
-сохранены: старая роль из JWT, logout без отзыва, старый TTL и кэш. V2 проверяет
-актуальную роль и отзыв токена; после выхода из v2 тот же JWT всё ещё может
-работать в v1. Правила оплаты принадлежат заказу, поэтому callback v1 не
-отменяет новый deadline заказа v2.
+Go-процесс обслуживает `/api/v2/`, Swagger UI на `/swagger/` и MPA на `/`.
+TUI и MPA используют общий типизированный HTTP-клиент v2. API v1 удалён после
+завершения ЛР № 3. Прямой запуск описан в [setup](docs/setup.md), проверки —
+в [testing](docs/testing.md).
 
 V2 использует канонические ресурсы, public/managed представления товаров,
 JSON Merge Patch, Problem Details и денежные строки. Checkout атомарно
@@ -70,6 +64,30 @@ blocklist останавливает защищённые запросы v2; о�
 Проверки mock-сервера подтверждают только контракт. Runtime-проверки ЛР3
 работают с настоящими HTTP, PostgreSQL и Redis; их фактические результаты
 публикуются в [AI_REVIEW.md](AI_REVIEW.md), отдельно от приёмки студентом.
+
+## WebLab#4. API и Swagger через NGINX
+
+Для первого запуска поднимите PostgreSQL и Redis. Затем примените миграции
+через `make migrate` с адресом этой БД, как описано в [setup](docs/setup.md).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.weblab4.yml up -d --wait db cache
+```
+
+После миграций соберите Go-приложение и запустите NGINX.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.weblab4.yml up -d --build --wait api nginx
+```
+
+По умолчанию NGINX доступен на `127.0.0.1:8080`. Для другого локального порта
+задайте `UI_PORT`. Через NGINX доступны [каталог API](http://127.0.0.1:8080/api/v2/products)
+и [Swagger UI](http://127.0.0.1:8080/api/v2/docs/). После пересоздания контейнера
+API перезапустите NGINX той же парой Compose-файлов (`restart nginx`), чтобы он
+снова разрешил имя контейнера.
+
+[Таблица маршрутов](docs/weblab4-routing.md) описывает согласованную схему всей
+лабораторной. На текущем этапе через NGINX реализованы API и Swagger UI.
 
 ## Предметная область
 

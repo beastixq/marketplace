@@ -37,7 +37,7 @@
 | Пути | Что сверить |
 | --- | --- |
 | `/api/v2/docs` и `/api/v2/*` | Правило Swagger обслуживает точный путь и потомков через `/`. `/api/v2/products` и `/api/v2/docs-extra` остаются в API. В текущем OpenAPI операций под `/api/v2/docs` нет. [OpenAPI](../api/openapi.yaml) |
-| Swagger UI и его файлы | HTML сейчас запрашивает CSS и JS по `/swagger/...`, а JS загружает `/swagger/openapi.yaml`. После переноса все ресурсы должны загружаться под `/api/v2/docs/`. Try it out должен идти в `/api/v2/...` на адресе стенда. [HTML](../internal/handler/v2/swagger/index.html), [инициализация](../internal/handler/v2/swagger/init.js), [servers](../api/openapi.yaml#L13) |
+| Swagger UI и его файлы | HTML и JS используют относительные ссылки. Через NGINX ресурсы загружаются под `/api/v2/docs/`, а при прямом запуске Go — под `/swagger/`. Try it out должен идти в `/api/v2/...` на адресе стенда. [HTML](../internal/handler/v2/swagger/index.html), [инициализация](../internal/handler/v2/swagger/init.js), [servers](../api/openapi.yaml#L13) |
 | `/`, `/reserved/`, `/static/img/*` и служебные страницы | Обе приветственные страницы используют один файл и одни URL картинок. Неизвестный URL должен вернуть 404. Запросы к `/status`, `/health`, `/ready` и `/management` должны попасть к своим обработчикам. |
 | `/legacy/*`, `/static/*` и `/admin/*` | Сейчас MPA использует абсолютные ссылки от корня. После переноса переходы, формы и редиректы остаются под `/legacy`, CSS загружается с `/legacy/static/css/style.css`. `/legacy/admin/users` открывает раздел маркетплейса с ролью `admin`, а `/admin` ведёт к админке БД. [Шаблон MPA](../internal/web/templates/layout.html), [маршруты MPA](../internal/web/router.go), [роль администратора](../internal/web/admin.go#L15) |
 | Оплата из `/legacy` и REST API | MPA перенаправляет браузер на URL из API. В текущем Compose он строится от внутреннего адреса `http://api:8080`. Итоговый URL должен вести на внешний `/legacy/mock_bank/payment` на адресе стенда. Платёжное уведомление остаётся операцией `POST /api/v2/payment-callbacks/mock-bank`. [Compose-конфиг приложения](../config/docker.yaml#L18), [редирект MPA](../internal/web/orders.go#L55), [сборка URL](../internal/adapter/payment/mock_gateway.go#L27) |
@@ -45,4 +45,5 @@
 | `/status`, `/health` и `/ready` | Страница веб-сервера может отвечать, когда Go недоступен. Если после старта Go потерял PostgreSQL или Redis, проверка процесса может оставаться успешной, а готовность должна показать отказ. |
 
 Таблица сверена по PDF и исходникам ветки `lab4` (`2b0e0f2`) и согласована
-студентом. Проверки на развёрнутом стенде предстоят.
+студентом. На развёрнутом стенде проверены API и Swagger. Результаты записаны
+в [AI_REVIEW](../AI_REVIEW.md).

@@ -16,10 +16,11 @@
 
 Студент согласовал [таблицу маршрутов](weblab4-routing.md) по
 [заданию, стр. 9–10](../WEB_labs/WebLabs_2026_AI_transformation.docx.pdf#page=9).
-Основа — [OpenAPI v2](../api/openapi.yaml) и текущий Go MPA. Выбраны NGINX,
-pgAdmin и отдельный Compose-файл дополнений. Следующий этап — конфигурация
-стенда и реализация согласованных маршрутов, затем HTTP-проверки по таблице.
-Решения и проверка первого этапа записаны в [AI_REVIEW](../AI_REVIEW.md).
+Основа — [OpenAPI v2](../api/openapi.yaml) и текущий Go MPA. API и Swagger уже
+проверены через NGINX на изолированном стенде с [Compose-файлом дополнений](../docker-compose.weblab4.yml).
+Следующий этап — согласовать реализацию внешних URL MPA под `/legacy/` и
+продолжить маршрутизацию по таблице. Запуск описан в [README](../README.md#weblab4-api-и-swagger-через-nginx),
+решения и проверки — в [AI_REVIEW](../AI_REVIEW.md).
 
 ## Active Coursework Context
 
