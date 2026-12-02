@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Статус NGINX</title>
+  <link rel="stylesheet" href="/static/assets/pages.css">
+  <script defer src="/static/assets/status.js"></script>
+</head>
+<body class="status">
+  <nav class="page-nav" aria-label="Навигация">
+    <a href="/management">Все маршруты</a>
+    <a href="/status/raw">Исходные показатели</a>
+  </nav>
+  <main>
+    <header class="status-heading">
+      <h1>Статус NGINX</h1>
+      <button id="refresh" type="button">Обновить</button>
+    </header>
+    <p id="status-message" role="status">Загрузка показателей…</p>
+    <section class="metrics" aria-labelledby="connections-heading">
+      <h2 id="connections-heading">Текущие соединения</h2>
+      <p class="active-count"><strong id="active">—</strong> активных соединений</p>
+      <div class="connection-bar" aria-hidden="true">
+        <span id="reading-bar" class="reading"></span>
+        <span id="writing-bar" class="writing"></span>
+        <span id="waiting-bar" class="waiting"></span>
+      </div>
+      <dl class="connection-details">
+        <div><dt><i class="reading"></i>Чтение</dt><dd id="reading">—</dd></div>
+        <div><dt><i class="writing"></i>Отправка ответа</dt><dd id="writing">—</dd></div>
+        <div><dt><i class="waiting"></i>Ожидание запроса</dt><dd id="waiting">—</dd></div>
+      </dl>
+    </section>
+    <section class="metrics" aria-labelledby="totals-heading">
+      <h2 id="totals-heading">С начала работы сервера</h2>
+      <dl class="totals">
+        <div><dt>Принятые соединения</dt><dd id="accepts">—</dd></div>
+        <div><dt>Обработанные соединения</dt><dd id="handled">—</dd></div>
+        <div><dt>HTTP-запросы</dt><dd id="requests">—</dd></div>
+      </dl>
+    </section>
+    <noscript>Для отображения показателей включите JavaScript или откройте исходные показатели.</noscript>
+  </main>
+</body>
+</html>

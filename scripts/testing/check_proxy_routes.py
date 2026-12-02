@@ -112,9 +112,21 @@ class ProxyRoutes(unittest.TestCase):
             self.get(route, 404)
 
     def test_documentation(self):
-        headers, body = self.get("/documentation", content_type="text/plain")
+        _, page = self.get("/documentation", content_type="text/html")
+        self.check_file(page, "static/documentation.html")
+        for route in ("/static/assets/pages.css", "/static/assets/documentation.js",
+                      "/static/assets/markdown-it.min.js"):
+            self.assertIn(route, PageLinks(page).urls)
+            _, asset = self.get(route)
+            self.check_file(asset, route.lstrip("/"))
+        _, diagram = self.get("/diagrams/out/UseCases.png", content_type="image/png")
+        self.check_file(diagram, "diagrams/out/UseCases.png")
+        headers, body = self.get("/documentation/raw", content_type="text/plain")
         self.assertEqual(headers.get_content_charset(), "utf-8")
         self.check_file(body, "README.md")
+        for route in ("/documentation/missing", "/diagrams/src/UseCases.puml",
+                      "/static/documentation.html", "/static/assets/missing.js"):
+            self.get(route, 404)
 
     def test_management_links(self):
         _, page = self.get("/management", content_type="text/html")
@@ -126,8 +138,16 @@ class ProxyRoutes(unittest.TestCase):
         self.get("/management/", 404)
 
     def test_diagnostics(self):
-        _, status = self.get("/status", content_type="text/plain")
+        _, page = self.get("/status", content_type="text/html")
+        self.check_file(page, "static/status.html")
+        for route in ("/static/assets/pages.css", "/static/assets/status.js"):
+            self.assertIn(route, PageLinks(page).urls)
+            _, asset = self.get(route)
+            self.check_file(asset, route.lstrip("/"))
+        headers, status = self.get("/status/raw", content_type="text/plain")
+        self.assertEqual(headers.get("Cache-Control"), "no-store")
         self.assertIn(b"Active connections:", status)
+        self.get("/status/missing", 404)
         _, health = self.get("/health", content_type="text/plain")
         self.assertEqual(health, b"ok\n")
         _, ready = self.get("/ready", content_type="text/plain")

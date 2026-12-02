@@ -21,7 +21,7 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `internal/port`, `internal/adapter/payment` | Payment gateway contract and Mock Bank implementation |
 | `internal/web` | MPA controllers, templates and CSS |
 | `docker-compose.proxy.yml`, `config/nginx`, `config/pgadmin` | Local NGINX proxy, pgAdmin and database registration |
-| `static` | Welcome page, sketches and route directory served by NGINX |
+| `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
 | `scripts/testing/check_proxy_routes.py` | Public HTTP checks for the running proxy stand |
 | `internal/mocks/service` | Generated mocks for service tests |
 | `migrations` | Goose SQL migrations |

@@ -33,6 +33,7 @@ services:
       - ./config/nginx/marketplace.conf:/etc/nginx/conf.d/default.conf:ro
       - ./static:/usr/share/nginx/html/static:ro
       - ./README.md:/usr/share/nginx/html/README.md:ro
+      - ./diagrams/out:/usr/share/nginx/html/diagrams/out:ro
     depends_on:
       - api
       - pgadmin

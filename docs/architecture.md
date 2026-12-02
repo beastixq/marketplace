@@ -130,8 +130,9 @@ Runtime contract tests are separate from stateless Prism checks.
 
 The [local NGINX deployment](routing.md) forwards v2 operations to the same Go
 router, publishes Swagger at `/api/v2/docs/` and the existing MPA at
-`/legacy/`, and serves the welcome and management pages. pgAdmin runs on the
-Compose network and is reached through `/admin/`.
+`/legacy/`, and serves the welcome, management, documentation and status pages.
+The browser renders Markdown and NGINX counters from the raw endpoints without
+the Go layer. pgAdmin runs on the Compose network and is reached through `/admin/`.
 
 ## Cache Boundary
 
