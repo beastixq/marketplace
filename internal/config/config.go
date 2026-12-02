@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ const (
 	envDatabaseURL       = "DATABASE_URL"
 	envJWTSecret         = "JWT_SECRET"
 	envWebBasePath       = "WEB_BASE_PATH"
+	envServerReadOnly    = "SERVER_READ_ONLY"
 	envPaymentGatewayURL = "PAYMENT_GATEWAY_URL"
 )
 
@@ -36,6 +38,7 @@ type ServerConfig struct {
 	Addr        string `yaml:"addr"`
 	InternalURL string `yaml:"internal_url"`
 	WebBasePath string `yaml:"web_base_path"`
+	ReadOnly    bool   `yaml:"read_only"`
 }
 
 type DatabaseConfig struct {
@@ -109,6 +112,13 @@ func Load(path string) (*Config, error) {
 	}
 	if v, ok := os.LookupEnv(envWebBasePath); ok {
 		cfg.Server.WebBasePath = v
+	}
+	if v, ok := os.LookupEnv(envServerReadOnly); ok {
+		readOnly, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", envServerReadOnly, err)
+		}
+		cfg.Server.ReadOnly = readOnly
 	}
 	if v, ok := os.LookupEnv(envPaymentGatewayURL); ok {
 		cfg.Payment.GatewayURL = v

@@ -1,0 +1,35 @@
+x-reader: &reader
+  image: ${API_IMAGE:-marketplace-api:local}
+  environment:
+    DATABASE_URL: postgres://marketplace_reader@db:5432/marketplace?sslmode=disable
+    PGPASSWORD: "${READER_DB_PASSWORD:?Set READER_DB_PASSWORD in .env}"
+    SERVER_READ_ONLY: "true"
+    WEB_BASE_PATH: /legacy
+    PAYMENT_GATEWAY_URL: http://127.0.0.1:${UI_PORT:-8080}/legacy
+  volumes:
+    - ./config/docker.yaml:/etc/marketplace/config.yaml:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    cache:
+      condition: service_healthy
+
+services:
+  api-read-1:
+    <<: *reader
+    ports:
+      - "127.0.0.1:${READER1_PORT:-8081}:8080"
+
+  api-read-2:
+    <<: *reader
+    ports:
+      - "127.0.0.1:${READER2_PORT:-8082}:8080"
+
+  nginx:
+    volumes:
+      - ./config/nginx/read-upstream-balanced.conf:/etc/nginx/read-upstream.conf:ro
+    depends_on:
+      - api
+      - pgadmin
+      - api-read-1
+      - api-read-2

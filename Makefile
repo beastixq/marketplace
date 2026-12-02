@@ -25,6 +25,12 @@ migrate:
 	@command -v "$(GOOSE)" >/dev/null 2>&1 || (echo "Goose CLI is required; install goose and put it in PATH" >&2; exit 1)
 	"$(GOOSE)" -dir "$(MIGRATIONS_DIR)" postgres "$$DATABASE_URL" up
 
+.PHONY: configure-reader
+configure-reader:
+	@test -n "$$DATABASE_URL" || (echo "DATABASE_URL is required" >&2; exit 1)
+	@test -n "$$READER_DB_PASSWORD" || (echo "READER_DB_PASSWORD is required" >&2; exit 1)
+	psql "$$DATABASE_URL" -v ON_ERROR_STOP=1 -f config/postgres/reader-password.sql
+
 test:
 	go test ./...
 

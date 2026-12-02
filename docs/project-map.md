@@ -20,9 +20,9 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `internal/cache` | Redis revocation, receipt and revisioned product cache adapters |
 | `internal/port`, `internal/adapter/payment` | Payment gateway contract and Mock Bank implementation |
 | `internal/web` | MPA controllers, templates and CSS |
-| `docker-compose.proxy.yml`, `config/nginx`, `config/pgadmin` | Local NGINX proxy, pgAdmin and database registration |
+| `docker-compose.proxy.yml`, `docker-compose.balance.yml`, `config/nginx`, `config/pgadmin` | Local proxy, weighted read balancing and pgAdmin |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
-| `scripts/testing/check_proxy_routes.py` | Public HTTP checks for the running proxy stand |
+| `scripts/testing/check_proxy_routes.py`, `scripts/testing/check_balance.py` | Proxy route checks and isolated balancing/role verification |
 | `tests/loadtest/` | Shared TAD/WebLab load-test runner, fixtures, scenarios, profiles and metrics |
 | `internal/mocks/service` | Generated mocks for service tests |
 | `migrations` | Goose SQL migrations |

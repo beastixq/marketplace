@@ -48,7 +48,7 @@ func run() (int, error) {
 	defer logCloser.Close()
 	slog.SetDefault(logger)
 
-	logger.Info("marketplace api starting", "addr", cfg.Server.Addr, "log_level", cfg.Logging.Level)
+	logger.Info("marketplace api starting", "addr", cfg.Server.Addr, "log_level", cfg.Logging.Level, "read_only", cfg.Server.ReadOnly)
 
 	dbCtx, dbCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer dbCancel()
@@ -92,7 +92,7 @@ func run() (int, error) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", http.NotFoundHandler())
-	v2Router, err := handlerv2.NewRouter(v2Service, logger.With("component", "http-v2"))
+	v2Router, err := handlerv2.NewRouter(v2Service, logger.With("component", "http-v2"), cfg.Server.ReadOnly)
 	if err != nil {
 		return 1, fmt.Errorf("create v2 router: %w", err)
 	}
@@ -115,16 +115,19 @@ func run() (int, error) {
 	})
 	mux.Handle("/", webHandlerWithLogs)
 
-	workerCtx, cancelWorker := context.WithCancel(context.Background())
-	workerDone := make(chan struct{})
-	go func() {
-		defer close(workerDone)
-		v2Service.RunExpirationWorker(workerCtx, cfg.Orders.ExpirationCheckInterval.Std(), logger.With("component", "order-expiration-worker"))
-	}()
-	defer func() {
-		cancelWorker()
-		<-workerDone
-	}()
+	if !cfg.Server.ReadOnly {
+		logger.Info("order expiration worker started")
+		workerCtx, cancelWorker := context.WithCancel(context.Background())
+		workerDone := make(chan struct{})
+		go func() {
+			defer close(workerDone)
+			v2Service.RunExpirationWorker(workerCtx, cfg.Orders.ExpirationCheckInterval.Std(), logger.With("component", "order-expiration-worker"))
+		}()
+		defer func() {
+			cancelWorker()
+			<-workerDone
+		}()
+	}
 
 	logger.Info("listening", "addr", cfg.Server.Addr)
 	if err := http.ListenAndServe(cfg.Server.Addr, mux); err != nil {

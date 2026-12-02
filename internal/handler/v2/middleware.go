@@ -93,3 +93,15 @@ func (h *Handler) transport(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// readOnlyRequests rejects mutations before they can reach the application on a read-only instance.
+func readOnlyRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+			problem(w, r, http.StatusForbidden, "read_only_instance", "Use the write instance for modifications")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

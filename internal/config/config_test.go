@@ -199,3 +199,30 @@ func TestLoad_MissingFile(t *testing.T) {
 		t.Errorf("expected os.ErrNotExist, got %v", err)
 	}
 }
+
+func TestLoad_ReadOnly(t *testing.T) {
+	t.Setenv("SERVER_READ_ONLY", "true")
+	cfg, err := config.Load(writeConfig(t, validYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Server.ReadOnly {
+		t.Fatal("read-only override not applied")
+	}
+	t.Setenv("SERVER_READ_ONLY", "false")
+	cfg, err = config.Load(writeConfig(t, strings.Replace(validYAML, "server:", "server:\n  read_only: true", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.ReadOnly {
+		t.Fatal("explicit false did not override YAML")
+	}
+}
+
+func TestLoad_RejectsInvalidReadOnly(t *testing.T) {
+	t.Setenv("SERVER_READ_ONLY", "invalid")
+	_, err := config.Load(writeConfig(t, validYAML))
+	if err == nil || !strings.Contains(err.Error(), "SERVER_READ_ONLY") {
+		t.Fatalf("expected invalid SERVER_READ_ONLY, got %v", err)
+	}
+}

@@ -110,6 +110,52 @@ docker compose -f docker-compose.yml -f docker-compose.proxy.yml restart nginx
 
 [Таблица маршрутов](docs/routing.md) описывает схему стенда.
 
+### Балансировка WebLab#5
+
+Дополнение [docker-compose.balance.yml](docker-compose.balance.yml) запускает
+два читающих экземпляра того же приложения. Чтения JSON API распределяются
+между основным и двумя дополнительными экземплярами с весами 2:1:1.
+Записи, MPA и служебные маршруты идут на основной экземпляр. Прямые порты
+читающих экземпляров опубликованы только на loopback (по умолчанию 8081
+и 8082). Обычный запуск без дополнения оставляет один бэкенд.
+
+Чтобы развернуть отдельный стенд ЛР5, не занимая порты рабочего стенда ЛР4,
+в своей копии репозитория задайте локальные пароли в `.env`
+(`PGADMIN_DEFAULT_PASSWORD` и `READER_DB_PASSWORD`) и выполните в Bash/Zsh:
+
+```bash
+set -a
+. .env
+set +a
+export DB_PORT=15432 CACHE_PORT=16379 UI_PORT=18080 READER1_PORT=18081 READER2_PORT=18082
+export DB_CONTAINER_NAME=marketplace-lab5-db CACHE_CONTAINER_NAME=marketplace-lab5-cache
+export API_CONTAINER_NAME=marketplace-lab5-api API_IMAGE=marketplace-api:lab5
+compose=(docker compose -p marketplace-lab5 -f docker-compose.yml -f docker-compose.proxy.yml -f docker-compose.balance.yml)
+"${compose[@]}" up -d --wait db cache
+export DATABASE_URL="postgres://postgres:postgres@127.0.0.1:$DB_PORT/marketplace?sslmode=disable"
+make migrate configure-reader
+"${compose[@]}" build api
+"${compose[@]}" up -d --wait api nginx
+```
+
+Выберите другие свободные порты при необходимости. Миграция 018 создаёт
+`marketplace_reader`; `make configure-reader` задаёт пароль из
+`READER_DB_PASSWORD`, не сохраняя его в репозитории. Повторяйте эту команду
+при смене пароля или восстановлении на новом стенде.
+
+Для проверки на **одноразовом стенде со свежей БД**:
+
+```bash
+PROXY_URL=http://127.0.0.1:$UI_PORT make test-proxy-routes
+python3 scripts/testing/check_balance.py --project marketplace-lab5
+```
+
+Проверка создаёт покупателя `p1` в тестовой БД, сверяет 40 GET по журналу
+NGINX, прямые отказы записи, SQL-права и запуск обработчика просроченных
+заказов. Не запускайте её на рабочей БД. Для остановки только стенда ЛР5
+используйте `"${compose[@]}" down`.
+
+
 Диагностика доступна на том же локальном адресе. `/status` показывает счётчики
 NGINX с графиком текущих соединений и кнопкой обновления; исходные счётчики
 доступны на `/status/raw`. `/health` проверяет, что Go отвечает, а `/ready`

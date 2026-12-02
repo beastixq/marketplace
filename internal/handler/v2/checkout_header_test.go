@@ -19,7 +19,7 @@ import (
 
 func routeRouter(t *testing.T, service *svc.Service) http.Handler {
 	t.Helper()
-	h, err := handler.NewRouter(service, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h, err := handler.NewRouter(service, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
