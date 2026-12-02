@@ -1,0 +1,16 @@
+{
+    "name": "calibration",
+    "stages": [
+        {"name": "hold_4", "seconds": 60, "target": 4},
+        {"name": "ramp_8", "seconds": 10, "target": 8},
+        {"name": "hold_8", "seconds": 60, "target": 8},
+        {"name": "ramp_16", "seconds": 10, "target": 16},
+        {"name": "hold_16", "seconds": 60, "target": 16},
+        {"name": "ramp_32", "seconds": 10, "target": 32},
+        {"name": "hold_32", "seconds": 60, "target": 32},
+        {"name": "ramp_64", "seconds": 10, "target": 64},
+        {"name": "hold_64", "seconds": 60, "target": 64},
+        {"name": "ramp_128", "seconds": 10, "target": 128},
+        {"name": "hold_128", "seconds": 60, "target": 128}
+    ]
+}

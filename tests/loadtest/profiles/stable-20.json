@@ -1,0 +1,12 @@
+{
+    "name": "stable-20-percent-errors",
+    "stages": [
+        {
+            "name": "hold_stable",
+            "seconds": 600,
+            "target": 128
+        }
+    ],
+    "minCompleted": 0,
+    "errorPercent": 20
+}

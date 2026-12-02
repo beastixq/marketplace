@@ -23,6 +23,7 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `docker-compose.proxy.yml`, `config/nginx`, `config/pgadmin` | Local NGINX proxy, pgAdmin and database registration |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
 | `scripts/testing/check_proxy_routes.py` | Public HTTP checks for the running proxy stand |
+| `tests/loadtest/` | Shared TAD/WebLab load-test runner, fixtures, scenarios, profiles and metrics |
 | `internal/mocks/service` | Generated mocks for service tests |
 | `migrations` | Goose SQL migrations |
 | `tools/openapi` | Contract and real HTTP checks |

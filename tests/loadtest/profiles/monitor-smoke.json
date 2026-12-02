@@ -1,0 +1,11 @@
+{
+    "name": "monitor-smoke",
+    "minCompleted": 4,
+    "stages": [
+        {"name": "initial", "seconds": 12, "target": 1},
+        {"name": "ramp_up", "seconds": 4, "target": 4},
+        {"name": "peak", "seconds": 18, "target": 4},
+        {"name": "ramp_down", "seconds": 4, "target": 1},
+        {"name": "return_to_normal", "seconds": 22, "target": 1}
+    ]
+}

@@ -1,0 +1,31 @@
+{
+    "name": "calibration-json-512",
+    "stages": [
+        {
+            "name": "hold_256",
+            "seconds": 60,
+            "target": 256
+        },
+        {
+            "name": "ramp_384",
+            "seconds": 10,
+            "target": 384
+        },
+        {
+            "name": "hold_384",
+            "seconds": 60,
+            "target": 384
+        },
+        {
+            "name": "ramp_512",
+            "seconds": 10,
+            "target": 512
+        },
+        {
+            "name": "hold_512",
+            "seconds": 60,
+            "target": 512
+        }
+    ],
+    "minCompleted": 0
+}

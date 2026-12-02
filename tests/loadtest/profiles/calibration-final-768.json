@@ -1,0 +1,82 @@
+{
+    "name": "calibration-final-768",
+    "stages": [
+        {
+            "name": "hold_128",
+            "seconds": 45,
+            "target": 128
+        },
+        {
+            "name": "ramp_192",
+            "seconds": 5,
+            "target": 192
+        },
+        {
+            "name": "hold_192",
+            "seconds": 45,
+            "target": 192
+        },
+        {
+            "name": "ramp_256",
+            "seconds": 5,
+            "target": 256
+        },
+        {
+            "name": "hold_256",
+            "seconds": 45,
+            "target": 256
+        },
+        {
+            "name": "ramp_384",
+            "seconds": 5,
+            "target": 384
+        },
+        {
+            "name": "hold_384",
+            "seconds": 45,
+            "target": 384
+        },
+        {
+            "name": "ramp_512",
+            "seconds": 5,
+            "target": 512
+        },
+        {
+            "name": "hold_512",
+            "seconds": 45,
+            "target": 512
+        },
+        {
+            "name": "ramp_576",
+            "seconds": 5,
+            "target": 576
+        },
+        {
+            "name": "hold_576",
+            "seconds": 45,
+            "target": 576
+        },
+        {
+            "name": "ramp_640",
+            "seconds": 5,
+            "target": 640
+        },
+        {
+            "name": "hold_640",
+            "seconds": 45,
+            "target": 640
+        },
+        {
+            "name": "ramp_768",
+            "seconds": 5,
+            "target": 768
+        },
+        {
+            "name": "hold_768",
+            "seconds": 45,
+            "target": 768
+        }
+    ],
+    "minCompleted": 0,
+    "errorPercent": 0
+}

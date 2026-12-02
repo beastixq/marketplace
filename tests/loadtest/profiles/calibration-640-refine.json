@@ -1,0 +1,15 @@
+{
+    "name": "calibration-640-refine",
+    "stages": [
+        {"name": "warmup_256", "seconds": 30, "target": 256},
+        {"name": "ramp_384", "seconds": 10, "target": 384},
+        {"name": "warmup_384", "seconds": 30, "target": 384},
+        {"name": "ramp_512", "seconds": 10, "target": 512},
+        {"name": "hold_512", "seconds": 60, "target": 512},
+        {"name": "ramp_576", "seconds": 10, "target": 576},
+        {"name": "hold_576", "seconds": 60, "target": 576},
+        {"name": "ramp_640", "seconds": 10, "target": 640},
+        {"name": "hold_640", "seconds": 60, "target": 640}
+    ],
+    "minCompleted": 0
+}

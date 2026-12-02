@@ -1,0 +1,12 @@
+{
+    "name": "stable-0-errors-256-5min",
+    "stages": [
+        {
+            "name": "hold_stable",
+            "seconds": 300,
+            "target": 256
+        }
+    ],
+    "minCompleted": 0,
+    "errorPercent": 0
+}

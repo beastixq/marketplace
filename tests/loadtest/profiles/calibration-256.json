@@ -1,0 +1,8 @@
+{
+    "name": "calibration-256",
+    "stages": [
+        {"name": "hold_128", "seconds": 60, "target": 128},
+        {"name": "ramp_256", "seconds": 10, "target": 256},
+        {"name": "hold_256", "seconds": 60, "target": 256}
+    ]
+}

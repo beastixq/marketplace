@@ -1,0 +1,13 @@
+{
+    "name": "calibration-768",
+    "stages": [
+        {"name": "hold_512", "seconds": 60, "target": 512},
+        {"name": "ramp_640", "seconds": 10, "target": 640},
+        {"name": "hold_640", "seconds": 60, "target": 640},
+        {"name": "ramp_704", "seconds": 10, "target": 704},
+        {"name": "hold_704", "seconds": 60, "target": 704},
+        {"name": "ramp_768", "seconds": 10, "target": 768},
+        {"name": "hold_768", "seconds": 60, "target": 768}
+    ],
+    "minCompleted": 0
+}

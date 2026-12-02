@@ -1,0 +1,32 @@
+{
+    "name": "stress-recovery",
+    "stages": [
+        {
+            "name": "hold_normal_before",
+            "seconds": 120,
+            "target": 128
+        },
+        {
+            "name": "ramp_overload",
+            "seconds": 10,
+            "target": 512
+        },
+        {
+            "name": "hold_overload",
+            "seconds": 120,
+            "target": 512
+        },
+        {
+            "name": "ramp_normal",
+            "seconds": 10,
+            "target": 128
+        },
+        {
+            "name": "hold_normal_after",
+            "seconds": 180,
+            "target": 128
+        }
+    ],
+    "minCompleted": 0,
+    "errorPercent": 0
+}
