@@ -1,7 +1,7 @@
 # Project Codex CLI defaults. AGENTS.md separates Testing coursework from
 # WebLabs context; these settings and specialist agents do not define completion.
 
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 project_doc_max_bytes = 65536
 

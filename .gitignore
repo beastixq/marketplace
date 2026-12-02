@@ -1,15 +1,15 @@
 PPO_labs
 scripts/sql
-plantuml.jar
 .env
-creds.env
-requests.http
-.playwright-mcp
 .vscode
-problems.md
+utils/
+
+# ai
+.playwright-mcp
 prompts/
 reviews/
 caveman/
+.agents/
 
 # Generated test reports.
 artifacts/

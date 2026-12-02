@@ -2,9 +2,9 @@
 
 Current API: `/api/v2` only; `api/openapi.yaml` is authoritative. Go monolith,
 PostgreSQL, Redis, server-rendered MPA and TUI over the same typed HTTP client.
-WebLab#1–#3 and TAD coursework are distinct; preserve `ppo-final` and historical
-lab branches. WebLab#4 begins from the integrated main. Do not implement future
-labs incidentally.
+WebLabs and TAD coursework are distinct. WebLab#3 is complete. WebLab#4 is the
+current web lab and starts from the integrated main. Preserve `ppo-final` and
+historical lab branches. Keep implementation within the active lab's scope.
 
 ## Skills and working rules
 
@@ -15,7 +15,14 @@ labs incidentally.
   or tool, read and apply `caveman:lean-build`. Tie the new code to a current
   acceptance criterion or a reproduced limitation, and check whether an existing
   tool already meets the need.
-
+- Before designing, editing or reviewing a visible web interface, read the local
+  [antislop core](.agents/skills/antislop/SKILL.md) and
+  [antislop-ui](.agents/skills/antislop-ui/SKILL.md). Apply both only to the
+  affected screens, including their visible copy. Use the approved design or
+  [existing UI style](docs/style-guide.md#web-ui-style) for direction.
+  Project default: apply checks during implementation and use them as criteria
+  for review-only tasks. Verify the affected screens in a browser when runnable.
+  Summarize the relevant checks and findings in the normal task summary.
 - Use the rules in [development](docs/agent-development.md#go-and-clean-code)
   and the [architecture](docs/architecture.md) before implementation. For a new
   cross-layer pattern, apply [review gates](docs/agent-development.md#implementation-and-review-gates).
@@ -23,8 +30,12 @@ labs incidentally.
   `superpowers:subagent-driven-development` only by explicit user request.
 - Preserve user changes. Commit verified, logically complete checkpoints during
   authorized tasks. Russian past-tense subjects; inspect diff and index.
-- Ask before consequential changes to contracts, schema, ADR or shared data;
-  handle routine implementation choices and continue independent work.
+- Get user approval before implementing consequential choices about which module
+  owns behavior, or changes to contracts, schema, accepted ADRs or shared data.
+  Also get approval before adding a dependency or tool. Briefly present the
+  viable options, your recommendation and why it fits the task. Approval to
+  proceed covers the agreed scope and approach. Handle routine implementation
+  choices and continue independent work while approval is pending.
 - Model policy: gpt-6.1-sol/high by default; independent review xhigh; an explicit
   user model choice overrides defaults. Keep `.codex/config.toml` and 6 specialist
   profiles aligned with this file.
@@ -48,7 +59,7 @@ labs incidentally.
 | Database | [database](docs/database.md), [schema](docs/db-schema.md) |
 | Startup and test infrastructure | [setup](docs/setup.md), [testing](docs/testing.md) |
 | Coursework requirements and decisions | [assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf), [ADR](docs/ADR.md), [coursework context](docs/agent-coursework.md) |
-| WebLab#3 after compaction | [plan and current ledger](weblab3plan.md), [AI review](AI_REVIEW.md) |
+| Start or resume WebLab#4 | [current stage and routing proposal](docs/agent-coursework.md#weblab4), [AI review](AI_REVIEW.md) |
 | Open issues | [known issues](docs/known-issues.md), [ideas](docs/ideas.md) |
 
 Prefer targeted reads and avoid generated mocks, large reports, unrelated lab
