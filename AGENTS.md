@@ -2,11 +2,16 @@
 
 Current API: `/api/v2` only; `api/openapi.yaml` is authoritative. Go monolith,
 PostgreSQL, Redis, server-rendered MPA and TUI over the same typed HTTP client.
-WebLabs and TAD coursework are distinct. WebLab#3 is complete. WebLab#4 is the
-current web lab and starts from the integrated main. Preserve `ppo-final` and
+WebLabs and TAD coursework are distinct. WebLab#4 is complete; WebLab#5
+is the current web lab and starts from `lab4`. Preserve `ppo-final` and
 historical lab branches. Keep implementation within the active lab's scope.
 
 ## Skills and working rules
+
+- Deliver the smallest sufficient solution for agreed requirements. Avoid
+  speculative abstractions, duplicate behavior, and unnecessary infrastructure.
+  Prefer clear, idiomatic, maintainable code even when it is longer than a
+  compressed alternative; preserve Clean Architecture and project style.
 
 - Before choosing a module boundary or interface, or adding a wrapper, read
   `mattpocock-skills:codebase-design` and apply its deletion test. Check whether
@@ -59,7 +64,7 @@ historical lab branches. Keep implementation within the active lab's scope.
 | Database | [database](docs/database.md), [schema](docs/db-schema.md) |
 | Startup and test infrastructure | [setup](docs/setup.md), [testing](docs/testing.md) |
 | Coursework requirements and decisions | [assignment](WEB_labs/WebLabs_2026_AI_transformation.docx.pdf), [ADR](docs/ADR.md), [coursework context](docs/agent-coursework.md) |
-| Start or resume WebLab#4 | [current stage and routing proposal](docs/agent-coursework.md#weblab4), [AI review](AI_REVIEW.md) |
+| Start or resume WebLab#5 | [agreed experiment](docs/weblab5-experiment.md), [coursework context](docs/agent-coursework.md#weblab5), [AI review](AI_REVIEW.md) |
 | Open issues | [known issues](docs/known-issues.md), [ideas](docs/ideas.md) |
 
 Prefer targeted reads and avoid generated mocks, large reports, unrelated lab
