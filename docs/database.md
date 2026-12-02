@@ -172,3 +172,51 @@ The unreleased combined migrations 013/014 were split by the student's request
 on 2026-11-11. Databases with the previous Goose numbering must be recreated;
 their version records cannot be treated as the new migration sequence. Migrations
 001–012 are unchanged. This project uses fresh seed data for this transition.
+
+
+## Физическая репликация WebLab#5
+
+Студент согласовал PostgreSQL primary-replica с асинхронной потоковой
+репликацией. Текущая версия PostgreSQL — 16.11, оба узла используют один
+образ. В [Compose-дополнении](../docker-compose.replication.yml):
+
+- `db` (primary) принимает запись; `wal_level=replica`,
+  `max_wal_senders=4`, `wal_keep_size=64MB`,
+  `synchronous_standby_names` пуст.
+- `db-replica` (hot standby) хранит отдельный том; первичная копия создаётся
+  через `pg_basebackup -R -X stream`, WAL затем передаётся от primary.
+  Пароль задаётся в `.env` и используется через файл passfile с правами
+  0600 внутри тома. Файл не хранится в репозитории.
+- `make configure-replication` на primary создаёт отдельного
+  пользователя `marketplace_replicator` с LOGIN и REPLICATION,
+  без суперпользовательских прав. Это инфраструктурная настройка, а не
+  миграция прикладной схемы. HBA primary разрешает парольное подключение
+  репликации этому пользователю; остальные подключения сохраняют
+  парольную аутентификацию по сети.
+- Повторный старт не выполняет новый base backup при наличии PG_VERSION
+  и standby.signal. Незавершённый целевой каталог не перезаписывается.
+  Здоровье standby проверяется по recovery и состоянию WAL receiver.
+
+Primary подтверждает запись без ожидания применения WAL на standby;
+поэтому чтение из реплики может отставать. `pg_stat_replication` на primary
+показывает `state=streaming`, `sync_state=async`; на standby
+`pg_is_in_recovery()` возвращает true, `transaction_read_only` — on.
+Разницу между полученным и воспроизведённым WAL можно измерять через
+`pg_wal_lsn_diff(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn())`.
+Документация PostgreSQL:
+[pg_basebackup](https://www.postgresql.org/docs/16/app-pgbasebackup.html),
+[streaming replication](https://www.postgresql.org/docs/16/warm-standby.html).
+
+Постоянный replication slot не вводится: для начального локального
+эксперимента задано 64 МБ удерживаемого WAL. Достаточность при длительной
+недоступности standby не проверена. Если standby отстал за доступный WAL,
+потребуется согласованная повторная инициализация его тома; автоматически
+данные не удаляются. Автоматическое продвижение standby и переключение
+primary не предусмотрены. Остановить реплику можно командой
+`docker compose ... stop db-replica`, не удаляя её том и не останавливая
+primary. Команды запуска приведены в [README](../README.md#репликация-postgresql).
+
+Проверка в изолированном проекте подтвердила initial copy, применение
+последующих изменений, задержку при паузе replay, запрет записи и
+догоняющую репликацию после перезапуска. Это не измерение задержки под
+нагрузкой. Подключение зеркала приложения — отдельный этап.

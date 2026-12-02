@@ -1,0 +1,38 @@
+services:
+  db:
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=4
+      - -c
+      - wal_keep_size=64MB
+      - -c
+      - synchronous_standby_names=
+      - -c
+      - hba_file=/etc/postgresql/replication-hba.conf
+    volumes:
+      - ./config/postgres/replication-hba.conf:/etc/postgresql/replication-hba.conf:ro
+
+  db-replica:
+    image: postgres:16.11-alpine
+    entrypoint: ["/bin/sh", "/etc/postgresql/replica-entrypoint.sh"]
+    environment:
+      PGDATA: /var/lib/postgresql/data/pgdata
+      REPLICATION_PASSWORD: "${REPLICATION_PASSWORD:?Set REPLICATION_PASSWORD in .env}"
+    volumes:
+      - replica-data:/var/lib/postgresql/data
+      - ./config/postgres/replica-entrypoint.sh:/etc/postgresql/replica-entrypoint.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "psql -U postgres -d marketplace -Atqc \"SELECT pg_is_in_recovery() AND EXISTS (SELECT 1 FROM pg_stat_wal_receiver WHERE status = 'streaming')\" | grep -qx t"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  replica-data:

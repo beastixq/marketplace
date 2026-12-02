@@ -155,6 +155,44 @@ NGINX, прямые отказы записи, SQL-права и запуск о
 заказов. Не запускайте её на рабочей БД. Для остановки только стенда ЛР5
 используйте `"${compose[@]}" down`.
 
+### Репликация PostgreSQL
+
+Дополнение [docker-compose.replication.yml](docker-compose.replication.yml)
+добавляет асинхронную физическую реплику PostgreSQL. Настройте
+`REPLICATION_PASSWORD` в локальном `.env`. Используйте переменные и массив
+`compose` из предыдущего примера для **отдельного проекта ЛР5**:
+
+```bash
+set -a
+. .env
+set +a
+compose+=(-f docker-compose.replication.yml)
+"${compose[@]}" up -d --wait db
+make migrate configure-reader configure-replication
+"${compose[@]}" up -d --wait db-replica
+```
+
+Если primary уже был запущен без дополнения, первый `up` применит настройки
+репликации с пересозданием его контейнера, но сохранит том БД.
+Standby получает отдельный том `replica-data`. При первом запуске
+`pg_basebackup` копирует primary, последующие запуски продолжают репликацию
+из сохранённого состояния.
+
+Проверить подключение и режим реплики:
+
+```bash
+"${compose[@]}" exec -T db psql -U postgres -d marketplace -c \
+  "SELECT application_name, state, sync_state FROM pg_stat_replication"
+"${compose[@]}" exec -T db-replica psql -U postgres -d marketplace -c \
+  "SELECT pg_is_in_recovery(); SHOW transaction_read_only;"
+```
+
+На отдельном стенде **со свежей тестовой БД** можно выполнить
+`python3 scripts/testing/check_replication.py --project marketplace-lab5`.
+Проверка создаёт две категории, временно приостанавливает и возобновляет
+воспроизведение WAL и подтверждает запрет записи в standby.
+Пока backend-экземпляры работают с primary; маршруты `/mirror` будут
+согласованы отдельно. Подробности: [репликация](docs/database.md#физическая-репликация-weblab5).
 
 Диагностика доступна на том же локальном адресе. `/status` показывает счётчики
 NGINX с графиком текущих соединений и кнопкой обновления; исходные счётчики
