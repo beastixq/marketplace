@@ -111,10 +111,14 @@ def check_natural_lag(project, writer_client):
         SELECT count(*) FROM pg_stat_replication
         WHERE application_name='marketplace-replica' AND state='streaming' AND sync_state='async'
     """) == "1", "standby is not asynchronously streaming")
+    next_number = int(sql(primary, """
+        SELECT greatest(1099, coalesce(max(substring(name from 2)::numeric), 0)) + 1
+        FROM categories WHERE name ~ '^c[0-9]+$'
+    """))
     expect(reader_client.request("/api/v2/categories"), 200)  # Warm the TCP connection.
     first_statuses = Counter()
     try:
-        for number in range(1100, 1200):
+        for number in range(next_number, next_number + 100):
             category = expect(writer_client.request("/mirror/api/v2/categories", "POST",
                                                     {"name": f"c{number}", "description": ""}, token), 201)
             written = time.monotonic_ns()
