@@ -178,7 +178,10 @@ their version records cannot be treated as the new migration sequence. Migration
 
 Студент согласовал PostgreSQL primary-replica с асинхронной потоковой
 репликацией. Текущая версия PostgreSQL — 16.11, оба узла используют один
-образ. В [Compose-дополнении](../docker-compose.replication.yml):
+образ. [Compose-дополнение](../docker-compose.replication.yml) монтирует
+[primary.conf](../config/postgres/primary.conf), который подключает базовую
+конфигурацию PostgreSQL из PGDATA и переопределяет параметры репликации.
+Docker Compose отвечает только за запуск и монтирование файлов.
 
 - `db` (primary) принимает запись; `wal_level=replica`,
   `max_wal_senders=4`, `wal_keep_size=64MB`,

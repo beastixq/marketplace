@@ -515,3 +515,12 @@
 - **Границы.** Нагрузку пока не измеряли. Сырые результаты и журналы
   в `artifacts/weblab5/marketplace-lab5-mirror-proof-1796800319/`.
   Оба временных проекта удалены; пользовательские контейнеры и тома не менялись.
+
+- **Уточнение конфигурации PostgreSQL, 2026-12-09.** По замечанию
+  студента параметры primary вынесены из Compose в
+  [primary.conf](config/postgres/primary.conf). Сохранено включение
+  базового postgresql.conf из PGDATA, в том числе listen_addresses=*.
+  В отдельном проекте `marketplace-lab5-pg-config-proof-1796802494`
+  pg_settings подтвердил источник параметров primary.conf и прежние
+  значения. Повторный check_replication.py прошёл; после restart primary
+  standby снова healthy, обе тестовые категории сохранены. Проект удалён.

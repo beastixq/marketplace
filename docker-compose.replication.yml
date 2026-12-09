@@ -1,18 +1,8 @@
 services:
   db:
-    command:
-      - postgres
-      - -c
-      - wal_level=replica
-      - -c
-      - max_wal_senders=4
-      - -c
-      - wal_keep_size=64MB
-      - -c
-      - synchronous_standby_names=
-      - -c
-      - hba_file=/etc/postgresql/replication-hba.conf
+    command: ["postgres", "-c", "config_file=/etc/postgresql/primary.conf"]
     volumes:
+      - ./config/postgres/primary.conf:/etc/postgresql/primary.conf:ro
       - ./config/postgres/replication-hba.conf:/etc/postgresql/replication-hba.conf:ro
 
   db-replica:
