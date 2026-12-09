@@ -144,12 +144,14 @@ def check_natural_lag(project, writer_client):
         reader_client.close()
 
 
-def main(project):
+def main(project, scenario="all"):
     proxy = container(project, "nginx")
     client = Client(origin(proxy, 80))
     try:
-        check_writer_outage(project, client)
-        check_natural_lag(project, client)
+        if scenario in ("all", "outage"):
+            check_writer_outage(project, client)
+        if scenario in ("all", "lag"):
+            check_natural_lag(project, client)
     finally:
         client.close()
 
@@ -157,4 +159,7 @@ def main(project):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, help="Disposable full mirror Compose project with fresh data.")
-    main(parser.parse_args().project)
+    parser.add_argument("--scenario", choices=("all", "outage", "lag"), default="all",
+                        help="Run both checks or only the selected one.")
+    args = parser.parse_args()
+    main(args.project, args.scenario)
