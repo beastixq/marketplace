@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -70,6 +71,11 @@ class HostReadinessTests(unittest.TestCase):
         after["cpu_ticks"]["1"] = [1100, 989]
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["cpu_ticks"]["1"] = [1100, 991]
+        allowed_pages = 1024**2 // os.sysconf("SC_PAGE_SIZE")
+        after["swap"] = [10 + allowed_pages, 20]
+        self.assertTrue(run.host_readiness(before, after)["passed"])
+        after["swap"] = [11 + allowed_pages, 20]
+        self.assertFalse(run.host_readiness(before, after)["passed"])
         after["swap"] = [10, 21]
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["swap"] = before["swap"]

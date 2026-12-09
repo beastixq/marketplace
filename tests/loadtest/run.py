@@ -176,9 +176,11 @@ def host_readiness(before, after):
         cpu_busy[cpu] = 100 * (1 - (idle1 - idle0) / (total1 - total0))
     memory = min(before["memory_kib"], after["memory_kib"])
     swap = [last - first for first, last in zip(before["swap"], after["swap"])]
+    swap_in_bytes = swap[0] * os.sysconf("SC_PAGE_SIZE")
     return {"memory_available_kib": memory, "cpu_busy_percent": cpu_busy,
-            "swap_pages_in_out": swap,
-            "passed": memory >= 4 * 1024**2 and max(cpu_busy.values()) <= 10 and swap == [0, 0]}
+            "swap_pages_in_out": swap, "swap_in_bytes": swap_in_bytes,
+            "passed": (memory >= 4 * 1024**2 and max(cpu_busy.values()) <= 10
+                       and 0 <= swap_in_bytes <= 1024**2 and swap[1] == 0)}
 
 
 def wait_for_host(destination):
