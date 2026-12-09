@@ -76,7 +76,7 @@ def compose_files(topology: str) -> list[str]:
 
 
 @contextmanager
-def project(topology: str = "direct"):
+def project(topology: str = "direct", *, db_cpus: str = "9"):
     name = "marketplace-loadtest-" + uuid4().hex[:12]
     image = "marketplace-api:" + name
     with tempfile.TemporaryDirectory(prefix="marketplace-loadtest-") as temp:
@@ -86,6 +86,7 @@ def project(topology: str = "direct"):
             f"CACHE_CONTAINER_NAME={name}-cache\nAPI_IMAGE={image}\n"
             "DB_PORT=0\nUI_PORT=0\nCACHE_PORT=0\nPROMETHEUS_PORT=0\n"
             "READER1_PORT=0\nREADER2_PORT=0\n"
+            f"LOAD_DB_CPUSET={db_cpus}\n"
             "PGADMIN_DEFAULT_EMAIL=admin@example.com\nPGADMIN_DEFAULT_PASSWORD=synthetic-loadtest-pgadmin\n"
             f"READER_DB_PASSWORD={READER_PASSWORD}\n"
             f"TEST_COMMIT_SHA={output(['git', 'rev-parse', 'HEAD'])}\n",

@@ -20,7 +20,7 @@ K6_IMAGE = "grafana/k6:2.2.0"
 K6_CPU = "11"
 PROXY_K6_CPU = "0,2"
 # The two P-core sibling threads share physical execution resources with k6.
-PROXY_HOST_CPUS = (0, 1, 2, 3, 8, 9, 10, 12, 13, 14, 15)
+PROXY_HOST_CPUS = (0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15)
 MEMORY_LIMIT_BYTES = 1024 ** 3
 CATALOG_CART_MODES = ("catalog-read", "cart-write", "mixed")
 MODE_SCRIPTS = {"web-html": "buyer.js", "json-api": "buyer-api.js",
@@ -177,9 +177,10 @@ def host_readiness(before, after):
     memory = min(before["memory_kib"], after["memory_kib"])
     swap = [last - first for first, last in zip(before["swap"], after["swap"])]
     swap_in_bytes = swap[0] * os.sysconf("SC_PAGE_SIZE")
+    cpu_ready = all(busy <= (15 if int(cpu) < 4 else 10) for cpu, busy in cpu_busy.items())
     return {"memory_available_kib": memory, "cpu_busy_percent": cpu_busy,
             "swap_pages_in_out": swap, "swap_in_bytes": swap_in_bytes,
-            "passed": (memory >= 4 * 1024**2 and max(cpu_busy.values()) <= 10
+            "passed": (memory >= 4 * 1024**2 and cpu_ready
                        and 0 <= swap_in_bytes <= 1024**2 and swap[1] == 0)}
 
 
@@ -309,6 +310,8 @@ def main():
     run.add_argument("--profile", type=Path)
     run.add_argument("--mode", choices=MODE_SCRIPTS, default="web-html", help="Workload (default: web-html).")
     run.add_argument("--topology", choices=stand.TOPOLOGIES, default="direct")
+    run.add_argument("--db-cpus", choices=("9", "9,11"), default="9",
+                     help="PostgreSQL CPU budget (default: 9)")
     args = parser.parse_args()
     profile = None
     if args.profile or args.command == "run":
@@ -334,6 +337,8 @@ def main():
         if (args.mode in CATALOG_CART_MODES) != (args.topology != "direct"):
             parser.error("catalog-read, cart-write and mixed require single or balanced topology; "
                          "the buyer workflows use direct topology")
+        if args.db_cpus != "9" and args.topology != "balanced":
+            parser.error("The expanded PostgreSQL CPU budget requires balanced topology.")
         if args.mode in CATALOG_CART_MODES:
             validate_catalog_cart_profile(profile, args.mode)
         archive = snapshot_path(parser, args.snapshot)
@@ -344,7 +349,7 @@ def main():
         if args.topology != "direct":
             (destination / "command.txt").write_text(
                 shlex.join(["python3", "-B", *sys.argv]) + "\n", encoding="utf-8")
-        with stand.rootful_docker(), stand.project(args.topology) as (name, compose):
+        with stand.rootful_docker(), stand.project(args.topology, db_cpus=args.db_cpus) as (name, compose):
             print(f"Project {name} ({args.mode}); results in {destination}", flush=True)
             run_profile(name, compose, archive, profile, destination, mode=args.mode, topology=args.topology)
     print(f"Results: {destination}")

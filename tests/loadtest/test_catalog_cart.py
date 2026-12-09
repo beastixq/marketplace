@@ -69,6 +69,8 @@ class HostReadinessTests(unittest.TestCase):
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["cpu_ticks"]["15"] = [1100, 991]
         after["cpu_ticks"]["1"] = [1100, 989]
+        self.assertTrue(run.host_readiness(before, after)["passed"])
+        after["cpu_ticks"]["1"] = [1100, 984]
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["cpu_ticks"]["1"] = [1100, 991]
         allowed_pages = 1024**2 // os.sysconf("SC_PAGE_SIZE")

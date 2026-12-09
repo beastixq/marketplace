@@ -3,7 +3,7 @@ services:
     cpuset: "8"
     mem_limit: 1g
   db:
-    cpuset: "9"
+    cpuset: "${LOAD_DB_CPUSET:-9}"
     mem_limit: 1g
   cache:
     cpuset: "10"
