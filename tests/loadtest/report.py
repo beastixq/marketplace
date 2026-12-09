@@ -285,7 +285,9 @@ def plot_resources(label, phases, points, recovered, output):
             ax.plot(t, v, color=color, label=name, lw=1.5)
         ax.set_ylabel(title)
         decorate(ax, phases, duration, recovered)
-    axes[0].set_ylim(0, 100)
+    cpu_values = [float(value) for _, values in points["cpu_pct"].values()
+                  for value in values if np.isfinite(value)]
+    axes[0].set_ylim(0, max(100, 100 * math.ceil(max(cpu_values, default=0) / 100)))
     axes[0].legend(loc="upper left", ncol=3, fontsize=8)
     axes[-1].set_xlabel("Время от начала, с")
     save(figure, output, "resources")

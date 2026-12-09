@@ -12,6 +12,13 @@ const target = profile.stages[0].target;
 const writers = workload === "catalog-read" ? 0 : workload === "mixed" ? target / 5 : target;
 const completed = new Counter("load_iterations_completed");
 const failed = new Rate("load_iteration_failed");
+const catalogLoadParams = {
+    headers: { Accept: "application/json" },
+    redirects: 0,
+    tags: { name: "catalog" },
+    responseCallback: http.expectedStatuses(200),
+    responseType: "none",
+};
 let needsRecovery = false;
 
 export const options = {
@@ -59,9 +66,21 @@ function catalog() {
     return result.items;
 }
 
+function readCatalog() {
+    if (profile.minCompleted > 0) {
+        catalog();
+        return;
+    }
+    // The full catalog contract is checked in setup and smoke. During
+    // measurement the response is received, but its body is not needed.
+    const response = http.get(baseURL + catalogPath, catalogLoadParams);
+    requireCheck("catalog status", response.status === 200);
+}
+
 export function setup() {
+    const items = catalog();
     if (writers === 0) return [];
-    const products = catalog().filter(p => p.available_quantity >= 2);
+    const products = items.filter(p => p.available_quantity >= 2);
     if (products.length < writers) throw new Error("Not enough eligible products on first page.");
     const accounts = [];
     for (let i = 0; i < writers; i++) {
@@ -98,7 +117,7 @@ export default function (accounts) {
     const writing = writers > 0 && index < writers;
     try {
         if (writing) writeCart(accounts[index]);
-        else catalog();
+        else readCatalog();
         completed.add(1);
         failed.add(false);
     } catch (error) {

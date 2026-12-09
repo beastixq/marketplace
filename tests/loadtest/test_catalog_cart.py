@@ -60,13 +60,16 @@ class RoutingTests(unittest.TestCase):
 class HostReadinessTests(unittest.TestCase):
     def test_readiness_checks_each_cpu_memory_and_swap(self):
         before = {"memory_kib": 5 * 1024**2, "swap": [10, 20],
-                  "cpu_ticks": {str(i): [1000, 900] for i in range(8, 16)}}
+                  "cpu_ticks": {str(i): [1000, 900] for i in run.PROXY_HOST_CPUS}}
         after = {"memory_kib": 4 * 1024**2, "swap": [10, 20],
-                 "cpu_ticks": {str(i): [1100, 991] for i in range(8, 16)}}
+                 "cpu_ticks": {str(i): [1100, 991] for i in run.PROXY_HOST_CPUS}}
         self.assertTrue(run.host_readiness(before, after)["passed"])
         after["cpu_ticks"]["15"] = [1100, 989]
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["cpu_ticks"]["15"] = [1100, 991]
+        after["cpu_ticks"]["1"] = [1100, 989]
+        self.assertFalse(run.host_readiness(before, after)["passed"])
+        after["cpu_ticks"]["1"] = [1100, 991]
         after["swap"] = [10, 21]
         self.assertFalse(run.host_readiness(before, after)["passed"])
         after["swap"] = before["swap"]

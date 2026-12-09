@@ -18,6 +18,9 @@ HERE = stand.HERE
 ARTIFACTS = stand.ROOT / "artifacts/lab4"
 K6_IMAGE = "grafana/k6:2.2.0"
 K6_CPU = "11"
+PROXY_K6_CPU = "0,2"
+# The two P-core sibling threads share physical execution resources with k6.
+PROXY_HOST_CPUS = (0, 1, 2, 3, 8, 9, 10, 12, 13, 14, 15)
 MEMORY_LIMIT_BYTES = 1024 ** 3
 CATALOG_CART_MODES = ("catalog-read", "cart-write", "mixed")
 MODE_SCRIPTS = {"web-html": "buyer.js", "json-api": "buyer-api.js",
@@ -33,9 +36,9 @@ def prom_query(url: str, query: str):
     return body
 
 
-def verify_resources(compose, k6: str, destination: Path):
+def verify_resources(compose, k6: str, destination: Path, k6_cpu: str = K6_CPU):
     config = json.loads(stand.output([*compose, "config", "--format", "json"]))
-    resources = [(k6, K6_CPU, [*stand.DOCKER, "exec"])]
+    resources = [(k6, k6_cpu, [*stand.DOCKER, "exec"])]
     resources += [(service, settings["cpuset"], [*compose, "exec", "-T"])
                   for service, settings in config["services"].items()]
     with (destination / "cpu.txt").open("w", encoding="utf-8") as file, \
@@ -57,8 +60,9 @@ def verify_resources(compose, k6: str, destination: Path):
 @contextmanager
 def run_k6(name: str, compose, fixtures: snapshot.Snapshot, destination: Path, *, mode: str):
     k6 = name + "-k6"
+    k6_cpu = PROXY_K6_CPU if mode in CATALOG_CART_MODES else K6_CPU
     args = [
-        *stand.DOCKER, "run", "-d", "--name", k6, "--cpuset-cpus", K6_CPU,
+        *stand.DOCKER, "run", "-d", "--name", k6, "--cpuset-cpus", k6_cpu,
         "--memory", str(MEMORY_LIMIT_BYTES),
         "--network", name + "_default", "--label", "com.docker.compose.project=" + name,
         "--label", "com.docker.compose.service=k6", "--user", f"{os.getuid()}:{os.getgid()}",
@@ -76,7 +80,7 @@ def run_k6(name: str, compose, fixtures: snapshot.Snapshot, destination: Path, *
     started = time.monotonic()
     try:
         stand.command(args)
-        verify_resources(compose, k6, destination)
+        verify_resources(compose, k6, destination, k6_cpu)
         follow = [*stand.DOCKER, "logs", "-f", k6]
         with log_path.open("w", encoding="utf-8") as log:
             with subprocess.Popen(follow, cwd=stand.ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -157,7 +161,7 @@ def host_state():
     cpu_ticks = {}
     for line in Path("/proc/stat").read_text().splitlines():
         fields = line.split()
-        if fields[0] in {f"cpu{i}" for i in range(8, 16)}:
+        if fields[0] in {f"cpu{i}" for i in PROXY_HOST_CPUS}:
             ticks = [int(value) for value in fields[1:9]]
             cpu_ticks[fields[0][3:]] = [sum(ticks), ticks[3]]
     return {"memory_kib": memory, "swap": [int(vmstat["pswpin"]), int(vmstat["pswpout"])],
@@ -166,7 +170,7 @@ def host_state():
 
 def host_readiness(before, after):
     cpu_busy = {}
-    for cpu in map(str, range(8, 16)):
+    for cpu in map(str, PROXY_HOST_CPUS):
         total0, idle0 = before["cpu_ticks"][cpu]
         total1, idle1 = after["cpu_ticks"][cpu]
         cpu_busy[cpu] = 100 * (1 - (idle1 - idle0) / (total1 - total0))
