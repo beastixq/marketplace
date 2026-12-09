@@ -445,7 +445,7 @@ HTTP-обмен и не является точным временем прим�
 останавливает его writer и изменяет тестовые данные):
 
 ```bash
-python3 -B scripts/testing/check_outage_and_lag.py --project <одноразовый-проект>
+python3 -B tests/stand/check_outage_and_lag.py --project <одноразовый-проект>
 ```
 
 При отсутствии 404 за 100 немедленных попыток сценарий сообщит, что

@@ -79,7 +79,7 @@ README, а `/status` показывает показатели `/status/raw` с 
 
 Итоговый запуск проверен на чистой копии с пустыми томами. Для следующих
 лабораторных доступны [команды запуска](../README.md#запуск-с-nginx),
-[таблица маршрутов](routing.md) и [HTTP-проверки](../scripts/testing/check_proxy_routes.py).
+[таблица маршрутов](routing.md) и [HTTP-проверки](../tests/stand/check_proxy_routes.py).
 
 ## Active Coursework Context
 

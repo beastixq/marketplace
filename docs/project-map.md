@@ -25,9 +25,11 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `docker-compose.mirror.yml`, `config/nginx/mirror-*.conf` | Separate mirror application pool, public prefix and primary/standby routing |
 | `docker-compose.metrics.yml`, `docker-compose.monitoring.yml`, `config/monitoring` | Shared container metrics and WebLab observability, Grafana dashboards and log collection |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
-| `scripts/testing/check_proxy_routes.py`, `scripts/testing/check_balance.py` | Proxy route checks and isolated balancing/role verification |
-| `scripts/testing/check_replication.py` | Isolated verification of physical replication, lag and read-only standby |
-| `scripts/testing/check_mirror.py` | Mirror routes, distribution, lag and payment checks |
+| `tests/stand/check_proxy_routes.py`, `tests/stand/check_balance.py` | Proxy route checks and isolated balancing/role verification |
+| `tests/stand/check_replication.py` | Isolated verification of physical replication, lag and read-only standby |
+| `tests/stand/check_mirror.py` | Mirror routes, distribution, lag and payment checks |
+| `tests/stand/check_cache_headers.py`, `tests/stand/check_monitoring.py` | HTTP cache headers, gzip and monitoring checks |
+| `tests/stand/check_outage_and_lag.py` | Writer outage, recovery and natural replica lag |
 | `tests/loadtest/` | Shared TAD/WebLab load-test runner, fixtures, scenarios, profiles and metrics |
 | `internal/mocks/service` | Generated mocks for service tests |
 | `migrations` | Goose SQL migrations |

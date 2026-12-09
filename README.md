@@ -147,7 +147,7 @@ make migrate configure-reader
 
 ```bash
 PROXY_URL=http://127.0.0.1:$UI_PORT make test-proxy-routes
-python3 scripts/testing/check_balance.py --project marketplace-lab5
+python3 tests/stand/check_balance.py --project marketplace-lab5
 ```
 
 Проверка создаёт покупателя `p1` в тестовой БД, сверяет 40 GET по журналу
@@ -188,7 +188,7 @@ Standby получает отдельный том `replica-data`. При пер
 ```
 
 На отдельном стенде **со свежей тестовой БД** можно выполнить
-`python3 scripts/testing/check_replication.py --project marketplace-lab5`.
+`python3 tests/stand/check_replication.py --project marketplace-lab5`.
 Проверка создаёт две категории, временно приостанавливает и возобновляет
 воспроизведение WAL и подтверждает запрет записи в standby.
 Без дополнения зеркала backend-экземпляры работают с primary. Подробности: [репликация](docs/database.md#физическая-репликация-weblab5).
@@ -217,7 +217,7 @@ compose+=(-f docker-compose.mirror.yml)
 Функциональная проверка на **свежем одноразовом стенде**:
 
 ```bash
-python3 scripts/testing/check_mirror.py --project marketplace-lab5
+python3 tests/stand/check_mirror.py --project marketplace-lab5
 ```
 
 Сценарий проверяет префиксы страниц, Swagger, API и оплаты, распределение
@@ -229,7 +229,7 @@ python3 scripts/testing/check_mirror.py --project marketplace-lab5
 отказа writer, восстановления и естественного отставания standby:
 
 ```bash
-python3 scripts/testing/check_outage_and_lag.py --project <одноразовый-проект>
+python3 tests/stand/check_outage_and_lag.py --project <одноразовый-проект>
 ```
 
 Сценарий временно останавливает writer указанного проекта и создаёт
@@ -239,7 +239,7 @@ python3 scripts/testing/check_outage_and_lag.py --project <одноразовы�
 [HTTP-кэширование и gzip](docs/routing.md#weblab5-http-кэширование-и-gzip):
 
 ```bash
-PROXY_URL=http://127.0.0.1:8080 python3 scripts/testing/check_cache_headers.py
+PROXY_URL=http://127.0.0.1:8080 python3 tests/stand/check_cache_headers.py
 ```
 
 Укажите фактический внешний адрес NGINX. Проверка включает вход под
@@ -265,7 +265,7 @@ compose+=(-f docker-compose.metrics.yml -f docker-compose.monitoring.yml)
 
 ```bash
 export PROXY_URL="http://127.0.0.1:$UI_PORT" MONITORING_PROJECT=marketplace-lab5
-python3 scripts/testing/check_monitoring.py
+python3 tests/stand/check_monitoring.py
 ```
 
 Для проверки `GRAFANA_ADMIN_PASSWORD` должен быть в окружении.

@@ -187,8 +187,8 @@ not duplicate coverage of the same boundary.
 
 ## Python Infrastructure Tests
 
-`scripts/testing/` contains tests for the host controller, container runner and
-result processing. Extend the tests next to the code you change. Match the
+`scripts/testing/` contains the host controller, container runner, result
+processing and their unit tests. Extend the tests next to the code you change. Match the
 existing `unittest.TestCase` and `unittest.mock` conventions where they are used.
 The unit stage collects these tests with pytest. With the project's test
 dependencies available, run a focused check such as
@@ -199,6 +199,15 @@ Use an owned isolated stand when the change needs to prove Docker lifecycle,
 PostgreSQL recovery or cleanup after interruption. Read
 [Data Ownership And Recovery](#data-ownership-and-recovery) before changing those
 paths. The product E2E tests live in `tests/e2e/`.
+
+## Deployed Stand Checks
+
+`tests/stand/` contains independently runnable checks of a deployed stand:
+proxy routes, read balancing and roles, physical replication, mirror routing,
+cache headers, monitoring, writer outage and replication lag. Run these
+against an explicitly selected disposable Compose project as described in
+[README](../README.md). They are not part of the standard unit/E2E suite.
+Load-test scenarios and their runner live in `tests/loadtest/`.
 
 ## Go Test Processes And Ordering
 
