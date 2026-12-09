@@ -22,13 +22,13 @@ func main() {
 
 func run() error {
 	configPath := flag.String("config", "config/config.yaml", "path to YAML config file")
-	profile := flag.String("profile", "demo", "seed profile: demo or bulk")
+	profile := flag.String("profile", "demo", "seed profile: demo, bulk or large-catalog")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", flag.Args())
 	}
-	if *profile != "demo" && *profile != "bulk" {
-		return fmt.Errorf("unknown seed profile %q: use demo or bulk", *profile)
+	if *profile != "demo" && *profile != "bulk" && *profile != "large-catalog" {
+		return fmt.Errorf("unknown seed profile %q: use demo, bulk or large-catalog", *profile)
 	}
 	cfg, err := config.Load(*configPath)
 	if err != nil {

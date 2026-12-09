@@ -1,0 +1,15 @@
+{
+    "name": "catalog-cart-stable",
+    "stages": [
+        {
+            "name": "warmup",
+            "seconds": 60,
+            "target": 20
+        },
+        {
+            "name": "hold_measure",
+            "seconds": 240,
+            "target": 20
+        }
+    ]
+}

@@ -1,0 +1,11 @@
+{
+    "name": "catalog-cart-smoke",
+    "minCompleted": 1,
+    "stages": [
+        {
+            "name": "hold_smoke",
+            "seconds": 5,
+            "target": 5
+        }
+    ]
+}

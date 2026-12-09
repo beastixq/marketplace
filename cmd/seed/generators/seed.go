@@ -19,7 +19,7 @@ var psql = sq.StatementBuilder.PlaceholderFormat(sq.Dollar)
 
 // Seed populates only a fresh migrated database. All data becomes visible together.
 func Seed(ctx context.Context, pool *pgxpool.Pool, profile string, bcryptCost int, paymentTTL time.Duration) (Counts, error) {
-	if profile != "demo" && profile != "bulk" {
+	if profile != "demo" && profile != "bulk" && profile != "large-catalog" {
 		return Counts{}, fmt.Errorf("unknown profile %q", profile)
 	}
 	if paymentTTL <= 0 {

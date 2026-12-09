@@ -5,6 +5,7 @@ import gzip
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 
 import matplotlib
@@ -16,10 +17,13 @@ COMPONENTS = {
     "api": ("Приложение", "#176a9e"), "db": ("PostgreSQL", "#ca6728"),
     "cache": ("Redis", "#25805c"), "k6": ("k6", "#8055a6"),
     "cadvisor": ("cAdvisor", "#777777"), "prometheus": ("Prometheus", "#b89510"),
+    "api-read-1": ("Reader 1", "#2f90a1"), "api-read-2": ("Reader 2", "#0e676b"),
+    "nginx": ("NGINX", "#6055a0"), "pgadmin": ("pgAdmin", "#999999"),
 }
 METRICS = {"http_reqs", "http_req_duration", "http_req_failed",
            "buyer_journeys_completed", "buyer_journey_failed", "vus",
-           "buyer_operations", "buyer_error_operations", "buyer_error_operations_rejected"}
+           "buyer_operations", "buyer_error_operations", "buyer_error_operations_rejected",
+           "load_iterations_completed", "load_iteration_failed"}
 PERCENTILES = (50, 75, 90, 95, 99)
 RESOURCE_METRICS = {
     "cpu_pct": ("container_cpu_usage_seconds_total", None, 100, True),
@@ -52,6 +56,8 @@ def read_run(directory):
             phase[key] = ts(phase[key]) - origin
     metrics = defaultdict(list)
     statuses = []
+    operations = defaultdict(lambda: (defaultdict(list), []))
+    collect_operations = (directory / "topology.txt").exists()
     duration = phases[-1]["end"]
     with gzip.open(directory / "http.json.gz", "rt") as file:
         for line in file:
@@ -64,7 +70,13 @@ def read_run(directory):
                 metrics[name].append((elapsed, data["value"]))
                 if name == "http_reqs":
                     statuses.append((elapsed, data["tags"]["status"]))
-    return phases, origin, metrics, statuses
+                if collect_operations and name in ("http_req_duration", "http_reqs", "http_req_failed"):
+                    operation = data["tags"].get("name", "unknown")
+                    grouped_metrics, grouped_statuses = operations[operation]
+                    grouped_metrics[name].append((elapsed, data["value"]))
+                    if name == "http_reqs":
+                        grouped_statuses.append((elapsed, data["tags"]["status"]))
+    return phases, origin, metrics, statuses, operations
 
 
 def stats(metrics, statuses, begin, end):
@@ -75,21 +87,25 @@ def stats(metrics, statuses, begin, end):
         if begin <= t < end:
             requests_by_second[int(t - begin)] += value
     requests = sum(requests_by_second)
-    success = sum(vals("buyer_journeys_completed"))
-    failed = sum(vals("buyer_journey_failed"))
+    success = sum(vals("buyer_journeys_completed")) + sum(vals("load_iterations_completed"))
+    failed = sum(vals("buyer_journey_failed")) + sum(vals("load_iteration_failed"))
     latencies = distribution(vals("http_req_duration"))
     operations = sum(vals("buyer_operations"))
     error_attempts = sum(vals("buyer_error_operations"))
     rejected = sum(vals("buyer_error_operations_rejected"))
     status_counts = Counter(status for t, status in statuses if begin <= t < end)
+    http_failed = sum(vals("http_req_failed"))
+    http_5xx = sum(count for status, count in status_counts.items() if status.startswith("5"))
     result = {
         "start_s": begin, "end_s": end, "requests": requests,
         "rps": requests / (end - begin),
         "success": success, "failed": failed,
         "goodput": success / (end - begin),
-        "http_failed": sum(vals("http_req_failed")),
+        "http_failed": http_failed,
+        "http_failed_percent": 100 * http_failed / requests if requests else None,
         "http_statuses": dict(status_counts),
-        "http_5xx": sum(count for status, count in status_counts.items() if status.startswith("5")),
+        "http_5xx": http_5xx,
+        "http_5xx_percent": 100 * http_5xx / requests if requests else None,
         "latency_ms": latencies, "rps_per_second": distribution(requests_by_second),
         **{f"p{p}_ms": latencies[f"p{p}"] for p in PERCENTILES},
         "operations": operations, "error_attempts": error_attempts, "expected_rejections": rejected,
@@ -97,6 +113,40 @@ def stats(metrics, statuses, begin, end):
         "vu_min": min(vals("vus"), default=None), "vu_max": max(vals("vus"), default=None),
     }
     return result
+
+
+# The timestamps come from docker compose logs --timestamps, not NGINX's
+# second-resolution local time. A retry has multiple upstream addresses.
+NGINX_REQUEST = re.compile(
+    r'^(\S+) .*? "\s*(\S+) (/api/v2/[^"]*)" (\d+) upstream=(.*?) upstream_status='
+)
+
+
+def routing_stats(directory, origin, begin, end):
+    upstreams = json.loads((directory / "upstreams.json").read_text())
+    reads, writes, read_attempts, write_attempts = (Counter() for _ in range(4))
+    retries = 0
+    with (directory / "nginx.log").open() as file:
+        for line in file:
+            match = NGINX_REQUEST.match(line)
+            if not match:
+                continue
+            timestamp, method, path, _, addresses = match.groups()
+            if not begin <= ts(timestamp) - origin < end:
+                continue
+            targets = [upstreams.get(address.strip(), "unknown")
+                       for address in addresses.split(",") if address.strip() not in ("", "-")]
+            is_read = method == "GET"
+            final = reads if is_read else writes
+            attempts = read_attempts if is_read else write_attempts
+            final[targets[-1] if targets else "unrouted"] += 1
+            attempts.update(targets)
+            retries += len(targets) > 1
+    return {"reads": dict(reads), "writes": dict(writes),
+            "read_attempts": dict(read_attempts), "write_attempts": dict(write_attempts),
+            "read_share_percent": {name: 100 * count / sum(reads.values()) for name, count in reads.items()},
+            "write_share_percent": {name: 100 * count / sum(writes.values()) for name, count in writes.items()},
+            "retried_requests": retries}
 
 
 def resources(directory, origin, duration):
@@ -171,7 +221,7 @@ def recovery(phases, metrics, windows):
 
 def decorate(ax, phases, duration, recovered=None):
     for phase in phases:
-        if phase["name"].startswith("ramp_"):
+        if phase["name"] == "warmup" or phase["name"].startswith("ramp_"):
             ax.axvspan(phase["start"], phase["end"], color="#a8a8a8", alpha=.20)
         elif phase["name"] == "hold_overload":
             ax.axvspan(phase["start"], phase["end"], color="#ca6728", alpha=.06)
@@ -231,7 +281,7 @@ def plot_resources(label, phases, points, recovered, output):
     for ax, key, title in zip(axes, RESOURCE_METRICS,
                              ("CPU, % ядра", "RAM, МиБ", "Чтение, МиБ/с", "Запись, МиБ/с")):
         for component, (t, v) in points[key].items():
-            name, color = COMPONENTS[component]
+            name, color = COMPONENTS.get(component, (component, "#555555"))
             ax.plot(t, v, color=color, label=name, lw=1.5)
         ax.set_ylabel(title)
         decorate(ax, phases, duration, recovered)
@@ -292,7 +342,7 @@ def plot_capacity(holds, stages, output):
 
 
 def main(directory, output):
-    phases, origin, metrics, statuses = read_run(directory)
+    phases, origin, metrics, statuses, operations = read_run(directory)
     duration = phases[-1]["end"]
     profile = json.loads((directory / "profile.json").read_text())
     holds = [p for p in phases if p["name"].startswith("hold_")] or phases
@@ -313,6 +363,16 @@ def main(directory, output):
                   p["name"]: resource_stats(points, p["start"], p["end"])
                   for p in holds
               }}
+    if (directory / "topology.txt").exists():
+        result["topology"] = (directory / "topology.txt").read_text().strip()
+        result["http_by_operation"] = {
+            p["name"]: {name: stats(data[0], data[1], p["start"], p["end"])
+                        for name, data in operations.items()}
+            for p in holds
+        }
+        result["routing_by_stage"] = {
+            p["name"]: routing_stats(directory, origin, p["start"], p["end"]) for p in holds
+        }
     recovered = None
     if kind == "stress":
         recovered = recovery(phases, metrics, windows)
@@ -336,7 +396,7 @@ def main(directory, output):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Build plots and statistics from a completed Lab 4 run.")
+    parser = argparse.ArgumentParser(description="Build plots and statistics from a completed load test.")
     parser.add_argument("run_directory", type=Path)
     parser.add_argument("--output", type=Path, help="Output directory (default: report inside the run directory)")
     args = parser.parse_args()

@@ -12,6 +12,9 @@ historical lab branches. Keep implementation within the active lab's scope.
   speculative abstractions, duplicate behavior, and unnecessary infrastructure.
   Prefer clear, idiomatic, maintainable code even when it is longer than a
   compressed alternative; preserve Clean Architecture and project style.
+- Name code, files, configuration, profiles and runtime resources by their
+  purpose, not coursework lab numbers. Keep lab identifiers in coursework
+  documentation and historical compatibility surfaces.
 
 - Before choosing a module boundary or interface, or adding a wrapper, read
   `mattpocock-skills:codebase-design` and apply its deletion test. Check whether

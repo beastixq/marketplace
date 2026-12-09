@@ -1,0 +1,7 @@
+services:
+  api-read-1:
+    cpuset: "13"
+    mem_limit: 1g
+  api-read-2:
+    cpuset: "14"
+    mem_limit: 1g

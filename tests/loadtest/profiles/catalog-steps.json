@@ -1,0 +1,50 @@
+{
+    "name": "catalog-steps",
+    "stages": [
+        {
+            "name": "hold_5",
+            "seconds": 60,
+            "target": 5
+        },
+        {
+            "name": "ramp_10",
+            "seconds": 1,
+            "target": 10
+        },
+        {
+            "name": "hold_10",
+            "seconds": 59,
+            "target": 10
+        },
+        {
+            "name": "ramp_20",
+            "seconds": 1,
+            "target": 20
+        },
+        {
+            "name": "hold_20",
+            "seconds": 59,
+            "target": 20
+        },
+        {
+            "name": "ramp_40",
+            "seconds": 1,
+            "target": 40
+        },
+        {
+            "name": "hold_40",
+            "seconds": 59,
+            "target": 40
+        },
+        {
+            "name": "ramp_80",
+            "seconds": 1,
+            "target": 80
+        },
+        {
+            "name": "hold_80",
+            "seconds": 59,
+            "target": 80
+        }
+    ]
+}

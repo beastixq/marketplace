@@ -1,6 +1,9 @@
-import { check, sleep } from "k6";
+import { sleep } from "k6";
 import exec from "k6/execution";
 import { Counter, Rate } from "k6/metrics";
+import { logStages, ScenarioError } from "./scenario-utils.js";
+
+export { requireCheck } from "./scenario-utils.js";
 
 export const baseURL = (__ENV.BASE_URL || "http://api:8080").replace(/\/+$/, "");
 export const buyerPassword = __ENV.BUYER_PASSWORD;
@@ -60,33 +63,9 @@ export function setup() {
     }
 }
 
-function logStages(startTime) {
-    let phaseStart = startTime;
-    const phases = profile.stages.map(({ name, seconds, target }) => {
-        const phaseEnd = phaseStart + seconds * 1000;
-        const phase = {
-            name,
-            start: new Date(phaseStart).toISOString(),
-            end: new Date(phaseEnd).toISOString(),
-            target,
-        };
-        phaseStart = phaseEnd;
-        return phase;
-    });
-    console.log(JSON.stringify({ profile: profile.name, phases }));
-}
-
-class JourneyError extends Error {}
-
-export function requireCheck(name, passed, detail = "") {
-    if (!check(passed, { [name]: (value) => value })) {
-        throw new JourneyError(detail ? name + " (" + detail + ")" : name);
-    }
-}
-
 export function runBuyer(buy) {
     if (exec.scenario.iterationInTest === 0) {
-        logStages(exec.scenario.startTime);
+        logStages(profile, exec.scenario.startTime);
     }
     const index = exec.vu.idInTest;
     const buyer = { email: `p${index}@lab4.test`, catalogPage: 1 + ((index - 1) * catalogStride) % catalogPages };
@@ -96,7 +75,7 @@ export function runBuyer(buy) {
         failedJourneys.add(false);
         completedJourneys.add(1);
     } catch (error) {
-        if (!(error instanceof JourneyError)) {
+        if (!(error instanceof ScenarioError)) {
             throw error;
         }
         failedJourneys.add(true);

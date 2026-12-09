@@ -38,7 +38,7 @@ func newDataset(profile string) *dataset {
 		{buyer: 1, status: "delivered", items: []item{{4, 1}}, legacy: true},
 		{buyer: 0, status: "delivered", items: []item{{3, 1}}},
 	}
-	if profile == "bulk" {
+	if profile == "bulk" || profile == "large-catalog" {
 		s.admins, s.analysts, s.buyers, s.sellers, s.historyPerProduct = 100, 100, 1000, 1000, 5
 		s.counts = Counts{Users: 2200, Sellers: 1000, Categories: 1000, Products: 2000, Addresses: 2000, Reviews: 2800, PriceHistory: 10000}
 		s.orders = make([]order, 0, 15000)
@@ -46,6 +46,13 @@ func newDataset(profile string) *dataset {
 			s.orders = append(s.orders, order{buyer: i, status: "draft", items: []item{{i * 2, 1}, {((i + 1) % s.sellers) * 2, 2}}})
 		}
 		states := []string{"pending", "paid", "shipped", "delivered", "cancelled"}
+		if profile == "large-catalog" {
+			s.counts.Products = 10000
+			s.counts.PriceHistory = s.counts.Products * s.historyPerProduct
+			// Historical pending orders would expire during the benchmark and
+			// introduce background writes unrelated to the measured workload.
+			states[0] = "cancelled"
+		}
 		for i := 0; i < 14000; i++ {
 			seller := (i/s.buyers + i%s.buyers) % s.sellers
 			s.orders = append(s.orders, order{buyer: i % s.buyers, status: states[i%len(states)], items: []item{{seller * 2, 1 + i%3}, {seller*2 + 1, 1 + (i+1)%3}}})
@@ -218,5 +225,5 @@ func (s *dataset) productSeller(product int) int {
 	if s.sellers == 2 {
 		return product % 2
 	}
-	return product / 2
+	return (product / 2) % s.sellers
 }

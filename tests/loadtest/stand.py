@@ -13,6 +13,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 DOCKER = ["sudo", "-n", "docker", "--host", "unix:///run/docker.sock"]
 DAEMON_FORMAT = "{{.DockerRootDir}} {{json .SecurityOptions}}"
+READER_PASSWORD = "synthetic-loadtest-reader"
+TOPOLOGIES = ("direct", "single", "balanced")
 
 
 def command(args, **kwargs):
@@ -64,22 +66,34 @@ def rootful_docker():
                 raise
 
 
+def compose_files(topology: str) -> list[str]:
+    files = ["docker-compose.yml", "docker-compose.metrics.yml", "tests/loadtest/compose.yml"]
+    if topology != "direct":
+        files += ["docker-compose.proxy.yml", "tests/loadtest/compose.proxy.yml"]
+    if topology == "balanced":
+        files += ["docker-compose.balance.yml", "tests/loadtest/compose.read-replicas.yml"]
+    return files
+
+
 @contextmanager
-def project():
-    name = "marketplace-lab4-" + uuid4().hex[:12]
+def project(topology: str = "direct"):
+    name = "marketplace-loadtest-" + uuid4().hex[:12]
     image = "marketplace-api:" + name
-    with tempfile.TemporaryDirectory(prefix="marketplace-lab4-") as temp:
+    with tempfile.TemporaryDirectory(prefix="marketplace-loadtest-") as temp:
         env_path = Path(temp) / "compose.env"
         env_path.write_text(
             f"API_CONTAINER_NAME={name}-api\nDB_CONTAINER_NAME={name}-db\n"
             f"CACHE_CONTAINER_NAME={name}-cache\nAPI_IMAGE={image}\n"
             "DB_PORT=0\nUI_PORT=0\nCACHE_PORT=0\nPROMETHEUS_PORT=0\n"
+            "READER1_PORT=0\nREADER2_PORT=0\n"
+            "PGADMIN_DEFAULT_EMAIL=admin@example.com\nPGADMIN_DEFAULT_PASSWORD=synthetic-loadtest-pgadmin\n"
+            f"READER_DB_PASSWORD={READER_PASSWORD}\n"
             f"TEST_COMMIT_SHA={output(['git', 'rev-parse', 'HEAD'])}\n",
             encoding="utf-8",
         )
-        compose = [*DOCKER, "compose", "--env-file", str(env_path), "-p", name,
-                   "-f", "docker-compose.yml", "-f", "docker-compose.metrics.yml",
-                   "-f", "tests/loadtest/compose.yml"]
+        compose = [*DOCKER, "compose", "--env-file", str(env_path), "-p", name]
+        for path in compose_files(topology):
+            compose += ["-f", path]
         built = False
         try:
             command([*compose, "build", "api"])
@@ -107,7 +121,13 @@ def http_get(url: str) -> bytes:
         return response.read()
 
 
-def start_api(compose, *other_services) -> str:
+def start_api(compose, *other_services, topology: str = "direct") -> str:
+    if topology != "direct":
+        command([*compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "120",
+                 "nginx", *other_services])
+        url = port_url(compose, "nginx", 80)
+        poll(lambda: http_get(url + "/ready"), 20, "NGINX API readiness")
+        return url
     command([*compose, "up", "-d", "--no-deps", "--no-build", "api", *other_services])
     url = port_url(compose, "api", 8080)
     poll(lambda: http_get(url + "/login"), 20, "the buyer login page")

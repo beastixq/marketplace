@@ -1,0 +1,8 @@
+# JSON API load tests through the same NGINX in both configurations.
+services:
+  nginx:
+    cpuset: "15"
+    mem_limit: 1g
+  pgadmin:
+    cpuset: "12"
+    mem_limit: 1g

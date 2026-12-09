@@ -3,7 +3,9 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import urlencode
@@ -17,8 +19,11 @@ ARTIFACTS = stand.ROOT / "artifacts/lab4"
 K6_IMAGE = "grafana/k6:2.2.0"
 K6_CPU = "11"
 MEMORY_LIMIT_BYTES = 1024 ** 3
-MODE_SCRIPTS = {"web-html": "buyer.js", "json-api": "buyer-api.js"}
+CATALOG_CART_MODES = ("catalog-read", "cart-write", "mixed")
+MODE_SCRIPTS = {"web-html": "buyer.js", "json-api": "buyer-api.js",
+                **dict.fromkeys(CATALOG_CART_MODES, "catalog-cart.js")}
 SMOKE_PROFILE = HERE / "profiles/monitor-smoke.json"
+PROXY_SMOKE_PROFILE = HERE / "profiles/catalog-cart-smoke.json"
 
 
 def prom_query(url: str, query: str):
@@ -30,9 +35,9 @@ def prom_query(url: str, query: str):
 
 def verify_resources(compose, k6: str, destination: Path):
     config = json.loads(stand.output([*compose, "config", "--format", "json"]))
-    resources = [(service, config["services"][service]["cpuset"], [*compose, "exec", "-T"])
-                 for service in ("api", "db", "cache", "cadvisor", "prometheus")]
-    resources.append((k6, K6_CPU, [*stand.DOCKER, "exec"]))
+    resources = [(k6, K6_CPU, [*stand.DOCKER, "exec"])]
+    resources += [(service, settings["cpuset"], [*compose, "exec", "-T"])
+                  for service, settings in config["services"].items()]
     with (destination / "cpu.txt").open("w", encoding="utf-8") as file, \
             (destination / "memory.txt").open("w", encoding="utf-8") as memory_file:
         for service, expected, prefix in resources:
@@ -62,9 +67,11 @@ def run_k6(name: str, compose, fixtures: snapshot.Snapshot, destination: Path, *
         "--env", "PROFILE_FILE=/results/profile.json",
         "--mount", f"type=bind,src={HERE},dst=/tests,readonly",
         "--mount", f"type=bind,src={destination},dst=/results",
-        K6_IMAGE, "run", "--log-format=json", "--out", "json=/results/http.json.gz",
-        "/tests/" + MODE_SCRIPTS[mode],
     ]
+    if mode in CATALOG_CART_MODES:
+        args += ["--env", "BASE_URL=http://nginx", "--env", f"LOAD_WORKLOAD={mode}"]
+    args += [K6_IMAGE, "run", "--log-format=json", "--out", "json=/results/http.json.gz",
+             "/tests/" + MODE_SCRIPTS[mode]]
     log_path = destination / "k6.log"
     started = time.monotonic()
     try:
@@ -103,14 +110,66 @@ def save_schedule(destination: Path):
     raise RuntimeError("The k6 log does not contain a phase schedule.")
 
 
-def run_profile(name: str, compose, archive: Path, profile: dict, destination: Path, *, mode: str):
+def required_buyers(profile: dict, mode: str) -> int:
+    target = max(stage["target"] for stage in profile["stages"])
+    if mode == "catalog-read":
+        return 0
+    if mode == "mixed":
+        return target // 5
+    return target
+
+
+def validate_catalog_cart_profile(profile: dict, mode: str):
+    stages = profile["stages"]
+    if sum(stage["seconds"] for stage in stages) > 300:
+        raise ValueError("Catalog/cart load duration must not exceed 300 seconds.")
+    if mode != "catalog-read":
+        targets = {stage["target"] for stage in stages}
+        if len(targets) != 1 or required_buyers(profile, mode) > 20:
+            raise ValueError("Cart workloads require a constant target and at most 20 writers.")
+        if mode == "mixed" and stages[0]["target"] % 5:
+            raise ValueError("Mixed target must be divisible by five for the 80/20 split.")
+
+
+def save_upstreams(name, compose, destination):
+    addresses = {}
+    services = stand.output([*compose, "config", "--services"]).splitlines()
+    for service in ("api", "api-read-1", "api-read-2"):
+        if service not in services:
+            continue
+        container = stand.output([*compose, "ps", "-q", service])
+        networks = json.loads(stand.output([*stand.DOCKER, "inspect", "--format",
+                                            "{{json .NetworkSettings.Networks}}", container]))
+        addresses[networks[name + "_default"]["IPAddress"] + ":8080"] = service
+    (destination / "upstreams.json").write_text(json.dumps(addresses, indent=2) + "\n")
+
+
+def save_host(destination, label):
+    with (destination / f"host-{label}.txt").open("w") as file:
+        for path in ("/proc/meminfo", "/proc/stat", "/proc/vmstat"):
+            print(path, "\n", Path(path).read_text(), file=file)
+
+
+def run_profile(name: str, compose, archive: Path, profile: dict, destination: Path, *,
+                mode: str, topology: str = "direct"):
     (destination / "profile.json").write_text(json.dumps(profile, indent=4) + "\n", encoding="utf-8")
     fixtures = snapshot.restore(compose, archive)
     (destination / "snapshot.sha256").write_text(fixtures.sha256 + "\n", encoding="utf-8")
-    required = max(stage["target"] for stage in profile["stages"])
+    if topology != "direct":
+        (destination / "fixtures.json").write_text(json.dumps({
+            "buyers": fixtures.buyers, "products": fixtures.products,
+        }, indent=2) + "\n", encoding="utf-8")
+    required = required_buyers(profile, mode)
     if fixtures.buyers < required:
         raise ValueError(f"The profile requires {required} buyers, but the snapshot contains {fixtures.buyers}.")
-    api_url = stand.start_api(compose, "cadvisor", "prometheus")
+    if mode in CATALOG_CART_MODES:
+        if fixtures.products != 10000 or fixtures.buyers != 20:
+            raise ValueError("Catalog/cart tests require a snapshot with 10,000 products and 20 load buyers.")
+        if snapshot.query(compose, "SELECT count(*) FROM orders WHERE status='pending'") != ["0"]:
+            raise ValueError("The comparison snapshot must not contain expiring pending orders.")
+    if topology == "balanced":
+        snapshot.configure_reader(compose)
+    api_url = stand.start_api(compose, "cadvisor", "prometheus", topology=topology)
     snapshot.verify_login(api_url)
     prom_url = stand.port_url(compose, "prometheus", 9090)
     stand.poll(lambda: stand.http_get(prom_url + "/-/ready"), 20, "Prometheus")
@@ -119,6 +178,14 @@ def run_profile(name: str, compose, archive: Path, profile: dict, destination: P
         f'container_memory_usage_bytes{{{project_label},container_label_com_docker_compose_service="db"}}'
     )
     stand.poll(lambda: prom_query(prom_url, postgres_memory)["data"]["result"], 20, "PostgreSQL metrics")
+    if topology != "direct":
+        save_upstreams(name, compose, destination)
+        (destination / "topology.txt").write_text(topology + "\n")
+        (destination / "commit.txt").write_text(stand.output(["git", "rev-parse", "HEAD"]) + "\n")
+        (destination / "tracked-changes.txt").write_text(
+            stand.output(["git", "status", "--porcelain", "--untracked-files=no"]) + "\n")
+        (destination / "compose-files.txt").write_text("\n".join(stand.compose_files(topology)) + "\n")
+        save_host(destination, "before")
     print(f"Running k6, logs in {destination}", flush=True)
 
     with run_k6(name, compose, fixtures, destination, mode=mode) as started:
@@ -133,6 +200,10 @@ def run_profile(name: str, compose, archive: Path, profile: dict, destination: P
         seconds = int(time.monotonic() - started) + 5
         series = prom_query(prom_url, f"{{{project_label}}}[{seconds}s]")
         (destination / "prometheus.json").write_text(json.dumps(series) + "\n")
+        if topology != "direct":
+            (destination / "nginx.log").write_text(stand.output(
+                [*compose, "logs", "--no-color", "--no-log-prefix", "--timestamps", "nginx"]) + "\n")
+            save_host(destination, "after")
 
 
 def read_profile(path: Path) -> dict:
@@ -171,22 +242,25 @@ def snapshot_path(parser, path: Path) -> Path:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the local Marketplace Lab 4 stand.")
+    parser = argparse.ArgumentParser(description="Run isolated Marketplace load tests.")
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Create a populated reusable PostgreSQL snapshot.")
     population = prepare.add_mutually_exclusive_group(required=True)
     population.add_argument("--profile", type=Path)
     population.add_argument("--count", type=int)
     prepare.add_argument("--from-snapshot", type=Path)
+    prepare.add_argument("--seed-profile", choices=("bulk", "large-catalog"), default="bulk")
     prepare.add_argument("--output", required=True, type=Path, help="Path of the new .dump file.")
     run = commands.add_parser("run", help="Restore a snapshot and run a profile; omit profile for smoke.")
     run.add_argument("--snapshot", required=True, type=Path)
     run.add_argument("--profile", type=Path)
-    run.add_argument("--mode", choices=MODE_SCRIPTS, default="web-html", help="Buyer workflow (default: web-html).")
+    run.add_argument("--mode", choices=MODE_SCRIPTS, default="web-html", help="Workload (default: web-html).")
+    run.add_argument("--topology", choices=stand.TOPOLOGIES, default="direct")
     args = parser.parse_args()
     profile = None
     if args.profile or args.command == "run":
-        profile_path = args.profile or SMOKE_PROFILE
+        profile_path = args.profile or (PROXY_SMOKE_PROFILE if args.command == "run"
+                                        and args.mode in CATALOG_CART_MODES else SMOKE_PROFILE)
         try:
             profile = read_profile(profile_path)
         except (OSError, ValueError) as error:
@@ -200,17 +274,26 @@ def main():
         if destination.suffix != ".dump" or destination.exists():
             parser.error(f"expected a new .dump file: {destination}")
         with stand.rootful_docker(), stand.project() as (_, compose):
-            snapshot.prepare(compose, destination, buyer_count, baseline)
+            snapshot.prepare(compose, destination, buyer_count, baseline, seed_profile=args.seed_profile)
     else:
         if profile["errorPercent"] and args.mode != "web-html":
             parser.error("errorPercent is supported by the web-html scenario")
+        if (args.mode in CATALOG_CART_MODES) != (args.topology != "direct"):
+            parser.error("catalog-read, cart-write and mixed require single or balanced topology; "
+                         "the buyer workflows use direct topology")
+        if args.mode in CATALOG_CART_MODES:
+            validate_catalog_cart_profile(profile, args.mode)
         archive = snapshot_path(parser, args.snapshot)
-        ARTIFACTS.mkdir(parents=True, exist_ok=True)
-        destination = Path(tempfile.mkdtemp(prefix="run.", dir=ARTIFACTS))
+        artifacts = ARTIFACTS if args.topology == "direct" else stand.ROOT / "artifacts/loadtest"
+        artifacts.mkdir(parents=True, exist_ok=True)
+        destination = Path(tempfile.mkdtemp(prefix="run.", dir=artifacts))
         (destination / "mode.txt").write_text(args.mode + "\n", encoding="utf-8")
-        with stand.rootful_docker(), stand.project() as (name, compose):
+        if args.topology != "direct":
+            (destination / "command.txt").write_text(
+                shlex.join(["python3", "-B", *sys.argv]) + "\n", encoding="utf-8")
+        with stand.rootful_docker(), stand.project(args.topology) as (name, compose):
             print(f"Project {name} ({args.mode}); results in {destination}", flush=True)
-            run_profile(name, compose, archive, profile, destination, mode=args.mode)
+            run_profile(name, compose, archive, profile, destination, mode=args.mode, topology=args.topology)
     print(f"Results: {destination}")
 
 
