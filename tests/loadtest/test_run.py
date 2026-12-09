@@ -69,6 +69,51 @@ class ProfileTests(unittest.TestCase):
                 run.read_profile(path)
 
 
+class LiveRunTests(unittest.TestCase):
+    def test_catalog_runs_in_existing_network_without_database_access(self):
+        with patch.object(run.stand, "command") as command, \
+                patch.object(snapshot, "fixture_sizes") as fixtures:
+            run.run_live("example", "catalog-read", run.HERE / "profiles/catalog-steps.json", "http://nginx/mirror")
+
+        fixtures.assert_not_called()
+        args = command.call_args.args[0]
+        self.assertEqual(args[:5], ["docker", "run", "--rm", "--network", "example_default"])
+        self.assertIn("BASE_URL=http://nginx/mirror", args)
+        self.assertIn("LOAD_WORKLOAD=catalog-read", args)
+        self.assertEqual(args[-3:], [run.K6_IMAGE, "run", "/tests/catalog-cart.js"])
+
+    def test_write_modes_require_only_their_own_buyer_count(self):
+        profile = run.HERE / "profiles/catalog-cart-stable.json"
+        with patch.object(run.stand, "command") as command, \
+                patch.object(snapshot, "fixture_sizes", return_value=(4, 2000)):
+            run.run_live("example", "mixed", profile, "http://nginx")
+            self.assertIn("LOAD_WORKLOAD=mixed", command.call_args.args[0])
+            with self.assertRaisesRegex(ValueError, "Need 20 load buyers; found 4"):
+                run.run_live("example", "cart-write", profile, "http://nginx")
+        self.assertEqual(command.call_count, 1)
+
+    def test_buyer_api_uses_catalog_size_from_existing_database(self):
+        with patch.object(run.stand, "command") as command, \
+                patch.object(snapshot, "fixture_sizes", return_value=(20, 2000)):
+            run.run_live("example", "json-api", run.HERE / "profiles/catalog-cart-stable.json", "http://nginx")
+
+        args = command.call_args.args[0]
+        self.assertIn("CATALOG_PRODUCTS=2000", args)
+        self.assertEqual(args[-1], "/tests/buyer-api.js")
+
+    def test_buyer_preparation_only_creates_missing_accounts(self):
+        with patch.object(snapshot, "fixture_sizes", side_effect=[(2, 2000), (4, 2000)]), \
+                patch.object(run, "live_origin", return_value="http://127.0.0.1:18080"), \
+                patch.object(snapshot, "verify_login") as login, \
+                patch.object(snapshot, "prepare_buyer") as prepare:
+            run.prepare_live_buyers("example", 4)
+
+        login.assert_called_once_with("http://127.0.0.1:18080")
+        self.assertEqual(prepare.call_args_list, [
+            call("http://127.0.0.1:18080", index, snapshot.BUYER_PASSWORD) for index in (3, 4)
+        ])
+
+
 class SnapshotTests(unittest.TestCase):
     def test_restore_applies_pending_migrations_after_restoring_dump(self):
         compose = ["docker", "compose"]

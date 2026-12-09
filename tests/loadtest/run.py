@@ -25,6 +25,7 @@ MEMORY_LIMIT_BYTES = 1024 ** 3
 CATALOG_CART_MODES = ("catalog-read", "cart-write", "mixed")
 MODE_SCRIPTS = {"web-html": "buyer.js", "json-api": "buyer-api.js",
                 **dict.fromkeys(CATALOG_CART_MODES, "catalog-cart.js")}
+LIVE_MODES = (*CATALOG_CART_MODES, "json-api")
 SMOKE_PROFILE = HERE / "profiles/monitor-smoke.json"
 PROXY_SMOKE_PROFILE = HERE / "profiles/catalog-cart-smoke.json"
 
@@ -295,8 +296,65 @@ def snapshot_path(parser, path: Path) -> Path:
     return archive
 
 
+def live_compose(project: str) -> list[str]:
+    return ["docker", "compose", "-p", project, "-f", "docker-compose.yml"]
+
+
+def live_origin(project: str) -> str:
+    # Resolve the published port of the selected project's proxy (or direct API).
+    for service, port in (("nginx", 80), ("api", 8080)):
+        containers = stand.output(["docker", "ps", "-q", "--filter",
+                                   f"label=com.docker.compose.project={project}", "--filter",
+                                   f"label=com.docker.compose.service={service}"]).splitlines()
+        if len(containers) == 1:
+            return "http://" + stand.output(["docker", "port", containers[0], f"{port}/tcp"])
+    raise ValueError(f"No running proxy or API in project {project}.")
+
+
+def prepare_live_buyers(project: str, count: int):
+    if count < 1:
+        raise ValueError("Buyer count must be positive.")
+    compose = live_compose(project)
+    buyers, _ = snapshot.fixture_sizes(compose)
+    origin = live_origin(project)
+    if buyers:
+        snapshot.verify_login(origin)
+    for index in range(buyers + 1, count + 1):
+        snapshot.prepare_buyer(origin, index, snapshot.BUYER_PASSWORD)
+    if snapshot.fixture_sizes(compose)[0] < count:
+        raise RuntimeError("The live stand does not contain the requested buyer pool.")
+    print(f"Project {project}: at least {count} load buyers ready.")
+
+
+def run_live(project: str, mode: str, profile_path: Path, base_url: str):
+    profile_path = profile_path.resolve()
+    profile = read_profile(profile_path)
+    if profile["errorPercent"]:
+        raise ValueError("errorPercent is supported by the web-html scenario.")
+    if mode in CATALOG_CART_MODES:
+        validate_catalog_cart_profile(profile, mode)
+
+    required = required_buyers(profile, mode)
+    args = ["docker", "run", "--rm", "--network", project + "_default",
+            "--mount", f"type=bind,src={HERE},dst=/tests,readonly",
+            "--mount", f"type=bind,src={profile_path},dst=/profile.json,readonly",
+            "--env", "PROFILE_FILE=/profile.json", "--env", f"BASE_URL={base_url}"]
+    if required:
+        buyers, products = snapshot.fixture_sizes(live_compose(project))
+        if buyers < required:
+            raise ValueError(f"Need {required} load buyers; found {buyers}. "
+                             f"Run make prepare-buyers COUNT={required} PROJECT={project}.")
+        args += ["--env", f"BUYER_PASSWORD={snapshot.BUYER_PASSWORD}"]
+        if mode == "json-api":
+            args += ["--env", f"CATALOG_PRODUCTS={products}"]
+    if mode in CATALOG_CART_MODES:
+        args += ["--env", f"LOAD_WORKLOAD={mode}"]
+
+    stand.command([*args, K6_IMAGE, "run", "/tests/" + MODE_SCRIPTS[mode]])
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Run isolated Marketplace load tests.")
+    parser = argparse.ArgumentParser(description="Run Marketplace load tests.")
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="Create a populated reusable PostgreSQL snapshot.")
     population = prepare.add_mutually_exclusive_group(required=True)
@@ -312,7 +370,21 @@ def main():
     run.add_argument("--topology", choices=stand.TOPOLOGIES, default="direct")
     run.add_argument("--db-cpus", choices=("9", "9,11"), default="9",
                      help="PostgreSQL CPU budget (default: 9)")
+    live = commands.add_parser("live", help="Run a JSON workload on an existing Compose project.")
+    live.add_argument("--project", required=True)
+    live.add_argument("--mode", choices=LIVE_MODES, required=True)
+    live.add_argument("--profile", type=Path, default=HERE / "profiles/catalog-cart-stable.json")
+    live.add_argument("--base-url", default="http://nginx")
+    prepare_live = commands.add_parser("prepare-live", help="Create missing load buyers in an existing project.")
+    prepare_live.add_argument("--project", required=True)
+    prepare_live.add_argument("--count", type=int, required=True)
     args = parser.parse_args()
+    if args.command == "live":
+        run_live(args.project, args.mode, args.profile, args.base_url)
+        return
+    if args.command == "prepare-live":
+        prepare_live_buyers(args.project, args.count)
+        return
     profile = None
     if args.profile or args.command == "run":
         profile_path = args.profile or (PROXY_SMOKE_PROFILE if args.command == "run"
