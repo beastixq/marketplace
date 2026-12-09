@@ -25,7 +25,7 @@ services:
     command:
       - |
         sed "s/@PROJECT@/$${MONITORING_PROJECT}/g" /etc/prometheus/project.yml > /tmp/prometheus.yml
-        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus --web.enable-remote-write-receiver
     volumes:
       - ./config/monitoring/prometheus.yml:/etc/prometheus/project.yml:ro
       - prometheus-data:/prometheus

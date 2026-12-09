@@ -260,8 +260,10 @@ compose+=(-f docker-compose.metrics.yml -f docker-compose.monitoring.yml)
 ```
 
 Откройте `http://127.0.0.1:$UI_PORT/monitoring/` (логин `admin`, заданный
-пароль). Дашборд Marketplace и источники данных Prometheus/Loki
-создаются автоматически. Функциональная проверка полного стенда:
+пароль). Дашборды «Marketplace — наблюдаемость» и «Marketplace — нагрузочное
+тестирование», источники данных Prometheus/Loki создаются автоматически.
+Нагрузочный дашборд доступен по `/monitoring/d/marketplace-loadtest/marketplace-loadtest`.
+Функциональная проверка полного стенда:
 
 ```bash
 export PROXY_URL="http://127.0.0.1:$UI_PORT" MONITORING_PROJECT=marketplace-lab5

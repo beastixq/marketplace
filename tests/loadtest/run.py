@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import snapshot
 import stand
@@ -300,14 +301,20 @@ def live_compose(project: str) -> list[str]:
     return ["docker", "compose", "-p", project, "-f", "docker-compose.yml"]
 
 
+def live_container(project: str, service: str) -> str | None:
+    containers = stand.output(["docker", "ps", "-q", "--filter",
+                               f"label=com.docker.compose.project={project}", "--filter",
+                               f"label=com.docker.compose.service={service}"]).splitlines()
+    if len(containers) > 1:
+        raise ValueError(f"Expected one {service} container in project {project}.")
+    return containers[0] if containers else None
+
+
 def live_origin(project: str) -> str:
     # Resolve the published port of the selected project's proxy (or direct API).
     for service, port in (("nginx", 80), ("api", 8080)):
-        containers = stand.output(["docker", "ps", "-q", "--filter",
-                                   f"label=com.docker.compose.project={project}", "--filter",
-                                   f"label=com.docker.compose.service={service}"]).splitlines()
-        if len(containers) == 1:
-            return "http://" + stand.output(["docker", "port", containers[0], f"{port}/tcp"])
+        if container := live_container(project, service):
+            return "http://" + stand.output(["docker", "port", container, f"{port}/tcp"])
     raise ValueError(f"No running proxy or API in project {project}.")
 
 
@@ -336,6 +343,8 @@ def run_live(project: str, mode: str, profile_path: Path, base_url: str):
 
     required = required_buyers(profile, mode)
     args = ["docker", "run", "--rm", "--network", project + "_default",
+            "--label", f"com.docker.compose.project={project}",
+            "--label", "com.docker.compose.service=k6",
             "--mount", f"type=bind,src={HERE},dst=/tests,readonly",
             "--mount", f"type=bind,src={profile_path},dst=/profile.json,readonly",
             "--env", "PROFILE_FILE=/profile.json", "--env", f"BASE_URL={base_url}"]
@@ -350,7 +359,16 @@ def run_live(project: str, mode: str, profile_path: Path, base_url: str):
     if mode in CATALOG_CART_MODES:
         args += ["--env", f"LOAD_WORKLOAD={mode}"]
 
-    stand.command([*args, K6_IMAGE, "run", "/tests/" + MODE_SCRIPTS[mode]])
+    output = []
+    if live_container(project, "prometheus"):
+        args += ["--env", "K6_PROMETHEUS_RW_SERVER_URL=http://prometheus:9090/api/v1/write",
+                 "--env", "K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true",
+                 "--env", "K6_PROMETHEUS_RW_STALE_MARKERS=true"]
+        # Fixed operation names avoid a time series for each product or order ID.
+        output = ["--out", "experimental-prometheus-rw", "--tag", f"workload={mode}",
+                  "--tag", f"run_id={uuid4().hex[:8]}",
+                  "--system-tags", "name,method,status,scenario,expected_response,check"]
+    stand.command([*args, K6_IMAGE, "run", *output, "/tests/" + MODE_SCRIPTS[mode]])
 
 
 def main():

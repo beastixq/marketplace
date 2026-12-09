@@ -1,0 +1,181 @@
+{
+  "uid": "marketplace-loadtest",
+  "title": "Marketplace — нагрузочное тестирование",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-5m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP RPS",
+      "description": "HTTP-запросы генератора в секунду, окно 30 с.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (workload, run_id) (rate(k6_http_reqs_total[30s]))",
+          "legendFormat": "{{workload}} ({{run_id}})"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "p95 задержки HTTP (k6)",
+      "description": "Клиентское время отправки, ожидания и получения ответа, по операциям. Без DNS, установления TCP и TLS; оценка по гистограмме за 30 с.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (workload, run_id, name) (rate(k6_http_req_duration_seconds[30s])))",
+          "legendFormat": "{{workload}} · {{name}} ({{run_id}})"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Виртуальные пользователи",
+      "description": "Число активных виртуальных пользователей k6.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (workload, run_id) (k6_vus)",
+          "legendFormat": "{{workload}} ({{run_id}})"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Ошибки HTTP (%)",
+      "description": "Доля запросов, получивших неожиданный HTTP-результат по критериям k6, за 30 с.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (sum by (workload, run_id) (rate(k6_http_reqs_total{expected_response=\"false\"}[30s])) or on (workload, run_id) (0 * sum by (workload, run_id) (rate(k6_http_reqs_total[30s])))) / sum by (workload, run_id) (rate(k6_http_reqs_total[30s]))",
+          "legendFormat": "{{workload}} ({{run_id}})"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "CPU (ядра)",
+      "description": "Одно полностью занятое логическое ядро = 1; возможны значения больше 1. Включены все сервисы проекта и k6.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service!=\"\"}[30s]))",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Память",
+      "description": "Используемая память контейнеров, включая файловый кэш.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_usage_bytes{container_label_com_docker_compose_service!=\"\"})",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ]
+    }
+  ]
+}

@@ -70,6 +70,11 @@ class ProfileTests(unittest.TestCase):
 
 
 class LiveRunTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.object(run, "live_container", return_value=None)
+        self.container = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_catalog_runs_in_existing_network_without_database_access(self):
         with patch.object(run.stand, "command") as command, \
                 patch.object(snapshot, "fixture_sizes") as fixtures:
@@ -81,6 +86,21 @@ class LiveRunTests(unittest.TestCase):
         self.assertIn("BASE_URL=http://nginx/mirror", args)
         self.assertIn("LOAD_WORKLOAD=catalog-read", args)
         self.assertEqual(args[-3:], [run.K6_IMAGE, "run", "/tests/catalog-cart.js"])
+
+    def test_live_metrics_use_existing_prometheus_and_project_labels(self):
+        self.container.return_value = "prometheus-container"
+        with patch.object(run.stand, "command") as command:
+            run.run_live("example", "catalog-read", run.HERE / "profiles/catalog-cart-smoke.json", "http://nginx")
+
+        args = command.call_args.args[0]
+        self.container.assert_called_once_with("example", "prometheus")
+        self.assertIn("com.docker.compose.project=example", args)
+        self.assertIn("com.docker.compose.service=k6", args)
+        self.assertIn("K6_PROMETHEUS_RW_SERVER_URL=http://prometheus:9090/api/v1/write", args)
+        self.assertIn("K6_PROMETHEUS_RW_TREND_AS_NATIVE_HISTOGRAM=true", args)
+        self.assertIn("experimental-prometheus-rw", args)
+        self.assertIn("workload=catalog-read", args)
+        self.assertEqual(args[-1], "/tests/catalog-cart.js")
 
     def test_write_modes_require_only_their_own_buyer_count(self):
         profile = run.HERE / "profiles/catalog-cart-stable.json"
