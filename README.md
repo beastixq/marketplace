@@ -235,6 +235,33 @@ PROXY_URL=http://127.0.0.1:8080 python3 scripts/testing/check_cache_headers.py
 Укажите фактический внешний адрес NGINX. Проверка включает вход под
 учебным покупателем.
 
+### Наблюдаемость WebLab#5
+
+Задайте `GRAFANA_ADMIN_PASSWORD` в локальном `.env`. Для Docker с Unix-сокетом
+укажите его путь и каталог данных используемого демона, затем добавьте
+оба Compose-файла к массиву `compose` полного стенда:
+
+```bash
+export DOCKER_SOCKET_PATH="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
+export DOCKER_SOCKET_PATH="${DOCKER_SOCKET_PATH#unix://}"
+export DOCKER_DATA_ROOT="$(docker info --format '{{.DockerRootDir}}')"
+compose+=(-f docker-compose.metrics.yml -f docker-compose.monitoring.yml)
+"${compose[@]}" up -d --wait
+```
+
+Откройте `http://127.0.0.1:$UI_PORT/monitoring/` (логин `admin`, заданный
+пароль). Дашборд Marketplace и источники данных Prometheus/Loki
+создаются автоматически. Функциональная проверка полного стенда:
+
+```bash
+export PROXY_URL="http://127.0.0.1:$UI_PORT" MONITORING_PROJECT=marketplace-lab5
+python3 scripts/testing/check_monitoring.py
+```
+
+Для проверки `GRAFANA_ADMIN_PASSWORD` должен быть в окружении.
+Используется фактическое имя Compose-проекта. Подробнее:
+[наблюдаемость и источники данных](docs/monitoring.md).
+
 Диагностика доступна на том же локальном адресе. `/status` показывает счётчики
 NGINX с графиком текущих соединений и кнопкой обновления; исходные счётчики
 доступны на `/status/raw`. `/health` проверяет, что Go отвечает, а `/ready`

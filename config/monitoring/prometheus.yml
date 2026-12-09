@@ -8,7 +8,7 @@ scrape_configs:
       - targets: ["cadvisor:8080"]
     metric_relabel_configs:
       - source_labels: [container_label_com_docker_compose_project]
-        regex: marketplace-lab4-.+
+        regex: "@PROJECT@"
         action: keep
       - source_labels: [__name__]
         regex: container_cpu_usage_seconds_total|container_memory_usage_bytes|container_blkio_device_usage_total

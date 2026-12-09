@@ -1,0 +1,46 @@
+services:
+  grafana:
+    image: grafana/grafana:12.3.1
+    environment:
+      GF_SERVER_ROOT_URL: http://127.0.0.1:${UI_PORT:-8080}/monitoring/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./config/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./config/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - loki
+
+  loki:
+    image: grafana/loki:3.6.3
+    command: ["-config.file=/etc/loki/marketplace.yml"]
+    volumes:
+      - ./config/monitoring/loki.yml:/etc/loki/marketplace.yml:ro
+      - loki-data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.12.0
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    environment:
+      MONITORING_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ${DOCKER_SOCKET_PATH:-/run/docker.sock}:/var/run/docker.sock:ro
+      - ./config/monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+
+  nginx:
+    volumes:
+      - ./config/nginx/monitoring-locations.conf:/etc/nginx/monitoring-locations.d/default.conf:ro
+    depends_on:
+      - grafana
+
+volumes:
+  grafana-data:
+  loki-data:
+  alloy-data:

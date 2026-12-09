@@ -10,33 +10,11 @@ services:
     mem_limit: 1g
 
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.61.1
     cpuset: "12"
     mem_limit: 1g
-    cgroup: host
-    command:
-      - --docker_only=true
-      - --disable_root_cgroup_stats=true
-      - --store_container_labels=false
-      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
-      - --enable_metrics=cpu,memory,diskIO
-      - --housekeeping_interval=1s
-      - --allow_dynamic_housekeeping=false
-    volumes:
-      - /:/rootfs:ro
-      - /run/docker.sock:/var/run/docker.sock:ro
-      - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
 
   prometheus:
-    image: prom/prometheus:v3.16.0
     cpuset: "12"
     mem_limit: 1g
     ports:
       - "127.0.0.1:${PROMETHEUS_PORT:-0}:9090"
-    volumes:
-      - ./tests/loadtest/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
-
-volumes:
-  prometheus-data:

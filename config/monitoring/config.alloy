@@ -1,0 +1,41 @@
+discovery.docker "marketplace" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("MONITORING_PROJECT")]
+  }
+}
+
+discovery.relabel "marketplace" {
+  targets = discovery.docker.marketplace.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "api|api-read-1|api-read-2|mirror-api|mirror-read-1|mirror-read-2|nginx|db|db-replica|cache"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+}
+
+loki.source.docker "marketplace" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.marketplace.output
+  forward_to = [loki.write.marketplace.receiver]
+}
+
+loki.write "marketplace" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

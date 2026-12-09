@@ -78,7 +78,8 @@ def project():
             encoding="utf-8",
         )
         compose = [*DOCKER, "compose", "--env-file", str(env_path), "-p", name,
-                   "-f", "docker-compose.yml", "-f", "tests/loadtest/compose.yml"]
+                   "-f", "docker-compose.yml", "-f", "docker-compose.metrics.yml",
+                   "-f", "tests/loadtest/compose.yml"]
         built = False
         try:
             command([*compose, "build", "api"])

@@ -1,0 +1,207 @@
+{
+  "uid": "marketplace",
+  "title": "Marketplace — наблюдаемость",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "CPU (ядра)",
+      "description": "1 = одно полностью занятое логическое ядро.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{container_label_com_docker_compose_service=~\"api|api-read-1|api-read-2|mirror-api|mirror-read-1|mirror-read-2|db|db-replica|cache|nginx\"}[30s]))",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Память",
+      "description": "Использование памяти контейнера, включая файловый кэш.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_usage_bytes{container_label_com_docker_compose_service=~\"api|api-read-1|api-read-2|mirror-api|mirror-read-1|mirror-read-2|db|db-replica|cache|nginx\"})",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Дисковые операции",
+      "description": "Суммарный объём блочного ввода-вывода за секунду.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "marketplace-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_blkio_device_usage_total{container_label_com_docker_compose_service=~\"api|api-read-1|api-read-2|mirror-api|mirror-read-1|mirror-read-2|db|db-replica|cache|nginx\",operation=~\"Read|Write\"}[30s]))",
+          "legendFormat": "{{container_label_com_docker_compose_service}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Чтения JSON API",
+      "description": "Число GET-запросов на каждый экземпляр в секунду; источник — журнал приложения.",
+      "datasource": {
+        "type": "loki",
+        "uid": "marketplace-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate({service=~\"api|api-read-[12]|mirror-api|mirror-read-[12]\"} | json | msg=\"http request\" | path=~\"/api/v2/.*\" | method=\"GET\" [1m]))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "p95 времени обработки JSON API",
+      "description": "Время внутри приложения из slog (наносекунды); не клиентская задержка k6.",
+      "datasource": {
+        "type": "loki",
+        "uid": "marketplace-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "quantile_over_time(0.95, {service=~\"api|api-read-[12]|mirror-api|mirror-read-[12]\"} | json | msg=\"http request\" | path=~\"/api/v2/.*\" | unwrap duration | __error__=\"\" [1m]) by (service) / 1000000",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Ошибки JSON API (5xx)",
+      "description": "Частота серверных ошибок приложения; отсутствие ошибок может означать отсутствие серии.",
+      "datasource": {
+        "type": "loki",
+        "uid": "marketplace-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service) (rate({service=~\"api|api-read-[12]|mirror-api|mirror-read-[12]\"} | json | msg=\"http request\" | path=~\"/api/v2/.*\" | status >= 500 | __error__=\"\" [1m]))",
+          "legendFormat": "{{service}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Журналы стенда",
+      "datasource": {
+        "type": "loki",
+        "uid": "marketplace-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service=~\".+\"}"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

@@ -23,6 +23,7 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `docker-compose.proxy.yml`, `docker-compose.balance.yml`, `config/nginx`, `config/pgadmin` | Local proxy, weighted read balancing and pgAdmin |
 | `docker-compose.replication.yml`, `config/postgres` | PostgreSQL asynchronous physical standby and database-role provisioning |
 | `docker-compose.mirror.yml`, `config/nginx/mirror-*.conf` | Separate mirror application pool, public prefix and primary/standby routing |
+| `docker-compose.metrics.yml`, `docker-compose.monitoring.yml`, `config/monitoring` | Shared container metrics and WebLab observability, Grafana dashboards and log collection |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
 | `scripts/testing/check_proxy_routes.py`, `scripts/testing/check_balance.py` | Proxy route checks and isolated balancing/role verification |
 | `scripts/testing/check_replication.py` | Isolated verification of physical replication, lag and read-only standby |

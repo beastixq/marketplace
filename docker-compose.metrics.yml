@@ -1,0 +1,36 @@
+# Shared metrics infrastructure for TAD and WebLab load experiments.
+services:
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    cgroup: host
+    command:
+      - --docker_only=true
+      - --disable_root_cgroup_stats=true
+      - --store_container_labels=false
+      - --whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service
+      - --enable_metrics=cpu,memory,diskIO
+      - --housekeeping_interval=1s
+      - --allow_dynamic_housekeeping=false
+    volumes:
+      - /:/rootfs:ro
+      - ${DOCKER_SOCKET_PATH:-/run/docker.sock}:/var/run/docker.sock:ro
+      - /sys:/sys:ro
+      - ${DOCKER_DATA_ROOT:-/var/lib/docker}:${DOCKER_DATA_ROOT:-/var/lib/docker}:ro
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    environment:
+      MONITORING_PROJECT: ${COMPOSE_PROJECT_NAME}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        sed "s/@PROJECT@/$${MONITORING_PROJECT}/g" /etc/prometheus/project.yml > /tmp/prometheus.yml
+        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus
+    volumes:
+      - ./config/monitoring/prometheus.yml:/etc/prometheus/project.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - cadvisor
+
+volumes:
+  prometheus-data:
