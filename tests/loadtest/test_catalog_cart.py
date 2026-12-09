@@ -56,3 +56,19 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(result["writes"], {"api": 1, "unrouted": 1})
         self.assertEqual(result["read_attempts"], {"api": 2, "api-read-1": 1})
         self.assertEqual(result["retried_requests"], 1)
+
+class HostReadinessTests(unittest.TestCase):
+    def test_readiness_checks_each_cpu_memory_and_swap(self):
+        before = {"memory_kib": 5 * 1024**2, "swap": [10, 20],
+                  "cpu_ticks": {str(i): [1000, 900] for i in range(8, 16)}}
+        after = {"memory_kib": 4 * 1024**2, "swap": [10, 20],
+                 "cpu_ticks": {str(i): [1100, 991] for i in range(8, 16)}}
+        self.assertTrue(run.host_readiness(before, after)["passed"])
+        after["cpu_ticks"]["15"] = [1100, 989]
+        self.assertFalse(run.host_readiness(before, after)["passed"])
+        after["cpu_ticks"]["15"] = [1100, 991]
+        after["swap"] = [10, 21]
+        self.assertFalse(run.host_readiness(before, after)["passed"])
+        after["swap"] = before["swap"]
+        after["memory_kib"] -= 1
+        self.assertFalse(run.host_readiness(before, after)["passed"])

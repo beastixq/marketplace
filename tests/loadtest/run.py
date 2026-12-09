@@ -150,6 +150,48 @@ def save_host(destination, label):
             print(path, "\n", Path(path).read_text(), file=file)
 
 
+def host_state():
+    memory = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+                  if line.startswith("MemAvailable:"))
+    vmstat = dict(line.split() for line in Path("/proc/vmstat").read_text().splitlines())
+    cpu_ticks = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        fields = line.split()
+        if fields[0] in {f"cpu{i}" for i in range(8, 16)}:
+            ticks = [int(value) for value in fields[1:9]]
+            cpu_ticks[fields[0][3:]] = [sum(ticks), ticks[3]]
+    return {"memory_kib": memory, "swap": [int(vmstat["pswpin"]), int(vmstat["pswpout"])],
+            "cpu_ticks": cpu_ticks}
+
+
+def host_readiness(before, after):
+    cpu_busy = {}
+    for cpu in map(str, range(8, 16)):
+        total0, idle0 = before["cpu_ticks"][cpu]
+        total1, idle1 = after["cpu_ticks"][cpu]
+        cpu_busy[cpu] = 100 * (1 - (idle1 - idle0) / (total1 - total0))
+    memory = min(before["memory_kib"], after["memory_kib"])
+    swap = [last - first for first, last in zip(before["swap"], after["swap"])]
+    return {"memory_available_kib": memory, "cpu_busy_percent": cpu_busy,
+            "swap_pages_in_out": swap,
+            "passed": memory >= 4 * 1024**2 and max(cpu_busy.values()) <= 10 and swap == [0, 0]}
+
+
+def wait_for_host(destination):
+    attempts = []
+    for _ in range(3):
+        before = host_state()
+        time.sleep(30)
+        after = host_state()
+        result = host_readiness(before, after)
+        attempts.append({"seconds": 30, "before": before, "after": after, **result})
+        (destination / "host-readiness.json").write_text(json.dumps(attempts, indent=2) + "\n")
+        print("Host readiness:", json.dumps(result), flush=True)
+        if result["passed"]:
+            return
+    raise RuntimeError("Host did not meet the agreed readiness criteria in three 30-second windows.")
+
+
 def run_profile(name: str, compose, archive: Path, profile: dict, destination: Path, *,
                 mode: str, topology: str = "direct"):
     (destination / "profile.json").write_text(json.dumps(profile, indent=4) + "\n", encoding="utf-8")
@@ -185,6 +227,11 @@ def run_profile(name: str, compose, archive: Path, profile: dict, destination: P
         (destination / "tracked-changes.txt").write_text(
             stand.output(["git", "status", "--porcelain", "--untracked-files=no"]) + "\n")
         (destination / "compose-files.txt").write_text("\n".join(stand.compose_files(topology)) + "\n")
+        if sum(stage["seconds"] for stage in profile["stages"]) > 5:
+            stand.poll(lambda: prom_query(
+                prom_url, f'container_blkio_device_usage_total{{{project_label},container_label_com_docker_compose_service="db"}}'
+            )["data"]["result"], 20, "PostgreSQL disk metrics")
+            wait_for_host(destination)
         save_host(destination, "before")
     print(f"Running k6, logs in {destination}", flush=True)
 
