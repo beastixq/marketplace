@@ -44,6 +44,8 @@ def main(project):
         with response:
             body = response.read()
             assert response.status == status, (method, path, response.status, body[:500])
+            if target == base:
+                assert response.headers.get_all("Server") == ["Marketplace"], (method, path)
             return response.headers, body
 
     def api(path, status=200, **kwargs):

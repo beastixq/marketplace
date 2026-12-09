@@ -49,6 +49,7 @@ class ProxyRoutes(unittest.TestCase):
             self.fail(f"GET {route}: {error.reason}")
         with response:
             self.assertEqual(response.code, status, f"GET {route}")
+            self.assertEqual(response.headers.get_all("Server"), ["Marketplace"], route)
             if content_type:
                 self.assertEqual(response.headers.get_content_type(), content_type, route)
             return response.headers, response.read()
