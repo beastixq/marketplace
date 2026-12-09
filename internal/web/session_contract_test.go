@@ -193,7 +193,7 @@ func TestWebSession_AuthFailureRemainsFailureAndRetainsCookie(t *testing.T) {
 }
 
 func TestWebSession_DoesNotChangeV2InvalidBearerBehavior(t *testing.T) {
-	router, err := backend.NewRouter(service.New(nil, nil, nil, service.Config{}), nil, false)
+	router, err := backend.NewRouter(service.New(nil, nil, nil, service.Config{}), nil, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}

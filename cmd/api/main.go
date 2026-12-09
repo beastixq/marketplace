@@ -92,12 +92,16 @@ func run() (int, error) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", http.NotFoundHandler())
-	v2Router, err := handlerv2.NewRouter(v2Service, logger.With("component", "http-v2"), cfg.Server.ReadOnly)
+	v2Router, err := handlerv2.NewRouter(v2Service, logger.With("component", "http-v2"), cfg.Server.ReadOnly, cfg.Server.PublicAPIPrefix)
 	if err != nil {
 		return 1, fmt.Errorf("create v2 router: %w", err)
 	}
 	mux.Handle("/api/v2/", v2Router)
-	mux.Handle("/swagger/", handlerv2.Swagger())
+	swagger, err := handlerv2.Swagger(cfg.Server.PublicAPIPrefix)
+	if err != nil {
+		return 1, fmt.Errorf("create swagger handler: %w", err)
+	}
+	mux.Handle("/swagger/", swagger)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = fmt.Fprintln(w, "ok")
@@ -115,7 +119,7 @@ func run() (int, error) {
 	})
 	mux.Handle("/", webHandlerWithLogs)
 
-	if !cfg.Server.ReadOnly {
+	if !cfg.Server.ReadOnly && !cfg.Orders.DisableExpirationWorker {
 		logger.Info("order expiration worker started")
 		workerCtx, cancelWorker := context.WithCancel(context.Background())
 		workerDone := make(chan struct{})

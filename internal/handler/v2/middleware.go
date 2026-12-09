@@ -81,8 +81,18 @@ func (h *Handler) validateRequest(next http.Handler) http.Handler {
 	})
 }
 
-func (h *Handler) transport(next http.Handler) http.Handler {
+type publicPrefixKey struct{}
+
+func publicPath(r *http.Request, path string) string {
+	prefix, _ := r.Context().Value(publicPrefixKey{}).(string)
+	return prefix + path
+}
+
+func (h *Handler) transport(next http.Handler, publicPrefix string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if publicPrefix != "" {
+			r = r.WithContext(context.WithValue(r.Context(), publicPrefixKey{}, publicPrefix))
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		defer func() {
 			if recovered := recover(); recovered != nil {

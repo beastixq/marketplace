@@ -24,7 +24,7 @@ func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, deta
 		w.Header().Set("WWW-Authenticate", "Bearer")
 	}
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(dto.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: detail, Instance: r.URL.Path, Code: code, Errors: violations})
+	_ = json.NewEncoder(w).Encode(dto.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: detail, Instance: publicPath(r, r.URL.Path), Code: code, Errors: violations})
 }
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status, code := http.StatusInternalServerError, "internal_error"

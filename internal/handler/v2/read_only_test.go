@@ -15,7 +15,7 @@ import (
 func TestReadOnly(t *testing.T) {
 	var logs bytes.Buffer
 	service := svc.New(nil, nil, nil, svc.Config{})
-	router, err := handler.NewRouter(service, slog.New(slog.NewJSONHandler(&logs, nil)), true)
+	router, err := handler.NewRouter(service, slog.New(slog.NewJSONHandler(&logs, nil)), true, "")
 	if err != nil {
 		t.Fatal(err)
 	}

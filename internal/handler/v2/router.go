@@ -11,7 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func NewRouter(service *svc.Service, logger *slog.Logger, readOnly bool) (http.Handler, error) {
+func NewRouter(service *svc.Service, logger *slog.Logger, readOnly bool, publicPrefix string) (http.Handler, error) {
 	if service == nil {
 		return nil, fmt.Errorf("v2 router requires a service")
 	}
@@ -167,7 +167,7 @@ func NewRouter(service *svc.Service, logger *slog.Logger, readOnly bool) (http.H
 	if readOnly {
 		routes = readOnlyRequests(routes)
 	}
-	return middleware.ActorHolder()(middleware.RequestLogger(logger)(h.transport(routes))), nil
+	return middleware.ActorHolder()(middleware.RequestLogger(logger)(h.transport(routes, publicPrefix))), nil
 }
 
 func methodNotAllowed(allow string) http.HandlerFunc {

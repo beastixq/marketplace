@@ -30,7 +30,7 @@ func (h *Handler) CreateCartItem(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/api/v2/users/me/cart/items/"+strconv.FormatInt(result.ProductID, 10))
+	w.Header().Set("Location", publicPath(r, "/api/v2/users/me/cart/items/"+strconv.FormatInt(result.ProductID, 10)))
 	writeJSON(w, http.StatusCreated, mapCartItem(result))
 }
 

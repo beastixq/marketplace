@@ -17,7 +17,7 @@ func (h *Handler) IssueToken(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/api/v2/tokens/current")
+	w.Header().Set("Location", publicPath(r, "/api/v2/tokens/current"))
 	writeJSON(w, http.StatusCreated, dto.Token{AccessToken: result.AccessToken, TokenType: "Bearer", ExpiresAt: result.ExpiresAt})
 }
 

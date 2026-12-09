@@ -630,7 +630,7 @@ func TestPersistence_PaymentHTTPDeadline_Integration(t *testing.T) {
 	t.Cleanup(func() { rc.Close() })
 	cfg := f.cfg
 	s := v2.New(f.repository, cache.NewV2TokenBlocklist(rc, time.Second), payment.NewMockBankGateway("http://127.0.0.1"), cfg)
-	router, routerErr := httpv2.NewRouter(s, nil, false)
+	router, routerErr := httpv2.NewRouter(s, nil, false, "")
 	if routerErr != nil {
 		t.Fatal(routerErr)
 	}

@@ -1,0 +1,53 @@
+x-mirror: &mirror
+  image: ${API_IMAGE:-marketplace-api:local}
+  environment: &mirror-environment
+    PUBLIC_API_PREFIX: /mirror
+    WEB_BASE_PATH: /mirror/legacy
+    PAYMENT_GATEWAY_URL: http://127.0.0.1:${UI_PORT:-8080}/mirror/legacy
+    DISABLE_EXPIRATION_WORKER: "true"
+  volumes:
+    - ./config/docker.yaml:/etc/marketplace/config.yaml:ro
+  depends_on:
+    db:
+      condition: service_healthy
+    cache:
+      condition: service_healthy
+
+x-mirror-reader: &mirror-reader
+  <<: *mirror
+  environment:
+    <<: *mirror-environment
+    DATABASE_URL: postgres://marketplace_reader@db-replica:5432/marketplace?sslmode=disable
+    PGPASSWORD: "${READER_DB_PASSWORD:?Set READER_DB_PASSWORD in .env}"
+    SERVER_READ_ONLY: "true"
+  depends_on:
+    db-replica:
+      condition: service_healthy
+    cache:
+      condition: service_healthy
+
+services:
+  mirror-api:
+    <<: *mirror
+    environment:
+      <<: *mirror-environment
+      DATABASE_URL: postgres://postgres:postgres@db:5432/marketplace?sslmode=disable
+
+  mirror-read-1:
+    <<: *mirror-reader
+    ports:
+      - "127.0.0.1:${MIRROR_READER1_PORT:-8083}:8080"
+
+  mirror-read-2:
+    <<: *mirror-reader
+    ports:
+      - "127.0.0.1:${MIRROR_READER2_PORT:-8084}:8080"
+
+  nginx:
+    volumes:
+      - ./config/nginx/mirror-upstreams.conf:/etc/nginx/mirror-upstreams.d/default.conf:ro
+      - ./config/nginx/mirror-locations.conf:/etc/nginx/mirror-locations.d/default.conf:ro
+    depends_on:
+      - mirror-api
+      - mirror-read-1
+      - mirror-read-2

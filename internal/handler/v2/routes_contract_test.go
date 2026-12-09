@@ -134,7 +134,7 @@ func TestRoutes_LiteralPriorityAndMissing(t *testing.T) {
 }
 
 func TestRoutes_RejectNilService(t *testing.T) {
-	h, err := handler.NewRouter(nil, nil, false)
+	h, err := handler.NewRouter(nil, nil, false, "")
 	if err == nil || h != nil {
 		t.Fatalf("handler=%v err=%v; want startup error and no handler", h, err)
 	}

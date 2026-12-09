@@ -17,11 +17,13 @@ import (
 )
 
 const (
-	envDatabaseURL       = "DATABASE_URL"
-	envJWTSecret         = "JWT_SECRET"
-	envWebBasePath       = "WEB_BASE_PATH"
-	envServerReadOnly    = "SERVER_READ_ONLY"
-	envPaymentGatewayURL = "PAYMENT_GATEWAY_URL"
+	envDatabaseURL             = "DATABASE_URL"
+	envJWTSecret               = "JWT_SECRET"
+	envWebBasePath             = "WEB_BASE_PATH"
+	envServerReadOnly          = "SERVER_READ_ONLY"
+	envPublicAPIPrefix         = "PUBLIC_API_PREFIX"
+	envDisableExpirationWorker = "DISABLE_EXPIRATION_WORKER"
+	envPaymentGatewayURL       = "PAYMENT_GATEWAY_URL"
 )
 
 type Config struct {
@@ -35,10 +37,11 @@ type Config struct {
 }
 
 type ServerConfig struct {
-	Addr        string `yaml:"addr"`
-	InternalURL string `yaml:"internal_url"`
-	WebBasePath string `yaml:"web_base_path"`
-	ReadOnly    bool   `yaml:"read_only"`
+	Addr            string `yaml:"addr"`
+	InternalURL     string `yaml:"internal_url"`
+	WebBasePath     string `yaml:"web_base_path"`
+	ReadOnly        bool   `yaml:"read_only"`
+	PublicAPIPrefix string `yaml:"public_api_prefix"`
 }
 
 type DatabaseConfig struct {
@@ -66,6 +69,7 @@ type PaymentConfig struct {
 
 type OrdersConfig struct {
 	ExpirationCheckInterval Duration `yaml:"expiration_check_interval"`
+	DisableExpirationWorker bool     `yaml:"disable_expiration_worker"`
 }
 
 type LoggingConfig struct {
@@ -113,6 +117,16 @@ func Load(path string) (*Config, error) {
 	if v, ok := os.LookupEnv(envWebBasePath); ok {
 		cfg.Server.WebBasePath = v
 	}
+	if v, ok := os.LookupEnv(envPublicAPIPrefix); ok {
+		cfg.Server.PublicAPIPrefix = v
+	}
+	if v, ok := os.LookupEnv(envDisableExpirationWorker); ok {
+		disabled, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", envDisableExpirationWorker, err)
+		}
+		cfg.Orders.DisableExpirationWorker = disabled
+	}
 	if v, ok := os.LookupEnv(envServerReadOnly); ok {
 		readOnly, err := strconv.ParseBool(v)
 		if err != nil {
@@ -153,11 +167,16 @@ func (c *Config) Validate() error {
 	if c.Server.Addr == "" {
 		return errors.New("server.addr must be set")
 	}
-	if base := c.Server.WebBasePath; base != "" {
-		u, err := url.ParseRequestURI(base)
-		if err != nil || base[0] != '/' || base == "/" || path.Clean(base) != base ||
-			u.Path != base || u.EscapedPath() != base || strings.ContainsRune(base, ';') {
-			return errors.New("server.web_base_path must be empty or a clean absolute path without a trailing slash")
+	for _, field := range []struct{ name, value string }{
+		{"server.web_base_path", c.Server.WebBasePath},
+		{"server.public_api_prefix", c.Server.PublicAPIPrefix},
+	} {
+		if base := field.value; base != "" {
+			u, err := url.ParseRequestURI(base)
+			if err != nil || base[0] != '/' || base == "/" || path.Clean(base) != base ||
+				u.Path != base || u.EscapedPath() != base || strings.ContainsRune(base, ';') {
+				return fmt.Errorf("%s must be empty or a clean absolute path without a trailing slash", field.name)
+			}
 		}
 	}
 	if c.Payment.TTL <= 0 {

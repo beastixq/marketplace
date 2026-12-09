@@ -22,9 +22,11 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `internal/web` | MPA controllers, templates and CSS |
 | `docker-compose.proxy.yml`, `docker-compose.balance.yml`, `config/nginx`, `config/pgadmin` | Local proxy, weighted read balancing and pgAdmin |
 | `docker-compose.replication.yml`, `config/postgres` | PostgreSQL asynchronous physical standby and database-role provisioning |
+| `docker-compose.mirror.yml`, `config/nginx/mirror-*.conf` | Separate mirror application pool, public prefix and primary/standby routing |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
 | `scripts/testing/check_proxy_routes.py`, `scripts/testing/check_balance.py` | Proxy route checks and isolated balancing/role verification |
 | `scripts/testing/check_replication.py` | Isolated verification of physical replication, lag and read-only standby |
+| `scripts/testing/check_mirror.py` | Mirror routes, distribution, lag and payment checks |
 | `tests/loadtest/` | Shared TAD/WebLab load-test runner, fixtures, scenarios, profiles and metrics |
 | `internal/mocks/service` | Generated mocks for service tests |
 | `migrations` | Goose SQL migrations |

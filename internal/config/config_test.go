@@ -226,3 +226,19 @@ func TestLoad_RejectsInvalidReadOnly(t *testing.T) {
 		t.Fatalf("expected invalid SERVER_READ_ONLY, got %v", err)
 	}
 }
+
+func TestLoad_MirrorSettings(t *testing.T) {
+	t.Setenv("PUBLIC_API_PREFIX", "/mirror")
+	t.Setenv("DISABLE_EXPIRATION_WORKER", "true")
+	cfg, err := config.Load(writeConfig(t, validYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Server.PublicAPIPrefix != "/mirror" || !cfg.Orders.DisableExpirationWorker {
+		t.Fatalf("mirror configuration not applied: server=%v orders=%v", cfg.Server, cfg.Orders)
+	}
+	t.Setenv("PUBLIC_API_PREFIX", "/mirror/")
+	if _, err = config.Load(writeConfig(t, validYAML)); err == nil {
+		t.Fatal("expected invalid prefix")
+	}
+}

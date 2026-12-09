@@ -86,7 +86,7 @@ func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/api/v2/products/"+strconv.FormatInt(result.Product.ID, 10))
+	w.Header().Set("Location", publicPath(r, "/api/v2/products/"+strconv.FormatInt(result.Product.ID, 10)))
 	writeJSON(w, http.StatusCreated, mapProduct(result))
 }
 

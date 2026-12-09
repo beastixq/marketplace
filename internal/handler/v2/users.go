@@ -20,7 +20,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	w.Header().Set("Location", "/api/v2/users/"+strconv.FormatInt(result.ID, 10))
+	w.Header().Set("Location", publicPath(r, "/api/v2/users/"+strconv.FormatInt(result.ID, 10)))
 	writeJSON(w, http.StatusCreated, mapUser(result))
 }
 
