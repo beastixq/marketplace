@@ -14,7 +14,10 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-SECRET_KEYS = {"password", "password_hash", "token", "access_token", "authorization", "jwt_secret"}
+SECRET_KEYS = {
+    "password", "password_hash", "current_password", "new_password", "old_password",
+    "token", "access_token", "authorization", "jwt_secret",
+}
 
 
 def collect_ci_results(inputs: Path, output: Path, jobs: dict, environment: dict) -> dict[str, str]:

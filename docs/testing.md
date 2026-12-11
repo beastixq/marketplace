@@ -254,7 +254,7 @@ runner. Deployment works without the controller, `TEST_RUNTIME_ROOT` or `stand.j
 configuration, ports and volume retention. Prepare or update the shared stand
 explicitly. Test commands that use it attach to the running services.
 
-The runner image contains Go, pytest/requests, Allure and capture tools; Python
+The runner image contains Go, pytest/pytest-bdd/requests, Allure and capture tools; Python
 versions are pinned in `tests/requirements.txt`. Test commands additionally need
 host Python 3 and make. Isolated provisioning needs host Goose CLI (verified
 3.26.0; CI installs the official binary with checksum verification). Migrations
@@ -370,8 +370,10 @@ snapshots of unfinished runs. Existing diagnostic directories are not auto-delet
 
 ### Data Ownership And Recovery
 
-`shared`: fixtures register unique buyer and seller emails through `POST /api/v2/users`,
-then obtain tokens through `POST /api/v2/tokens`. They create a seller profile,
+`shared`: fixtures register unique synthetic accounts through `POST /api/v2/users`
+with passwords generated in memory for each scenario, not read from the repository.
+The purchase fixture registers a buyer and seller, then obtains their tokens
+through `POST /api/v2/tokens`. It creates a seller profile,
 product and address; the scenario creates the cart, checkout and review. V2
 requires a product category. Managed E2E stands create `c1` before the snapshot
 only when the catalog has no categories; shared fixtures select an existing
@@ -451,6 +453,21 @@ Allure distinguishes fixture setup from assertion failures and attaches
 redacted HTTP exchanges. `purchase.py --curl` invokes the same pytest scenario
 with curl, including fixtures and finalization. Crash checkpoints live in
 `tests/e2e/faults.py` and `internal/service/v2/stand_recovery_integration_test.go`.
+
+`tests/e2e/features/authentication.feature` defines Gherkin scenarios for
+registration and sign-in, incorrect credentials, protected profile access,
+session-specific logout, scheduled password change, rejected password changes,
+and deletion of an account. The pytest-bdd steps in
+`tests/e2e/test_authentication.py` drive the real v2 HTTP API. Each scenario
+owns its account and uses the same manifest-based cleanup as purchase E2E.
+All test account passwords in these E2E scenarios are generated at runtime; HTTP
+attachments redact password fields and bearer credentials. The scenario names
+and example tables contain only non-secret labels.
+
+The authentication scenarios are automatically collected by the existing
+`e2e` job together with the purchase scenario. To run both suites locally
+with a private Compose environment and an Allure report, use
+`make test-e2e-isolated-report`.
 
 Runs retain their stages' Go JSONL/JUnit, Python infrastructure JUnit, native pytest
 Allure results, stage statuses, server logs, revision metadata and fixture manifests.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import hashlib
 import os
+import secrets
 import subprocess
 import socket
 import sys
@@ -13,8 +14,6 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from tests.e2e.client import API
-
-PASSWORD = "Synthetic-password-42"
 
 
 class Manifest(TypedDict):
@@ -34,20 +33,18 @@ def save_manifest(path: str | Path, manifest: Manifest) -> None:
     temporary.replace(path)
 
 
-class PurchaseData:
-    # Created only by prepare(); cleanup relies on the persisted manifest after partial failures.
-    seller_id: int
-    product_id: int
-    address_id: int
+class AccountData:
+    """Own the registered accounts and issued tokens for a single scenario."""
 
-    def __init__(self, api: API) -> None:
+    def __init__(self, api: API, roles: tuple[str, ...] = ("buyer",)) -> None:
         self.api: API = api
         self.marker: str = "e2e-" + os.environ["RUN_ID"] + "-" + uuid.uuid4().hex[:8]
         self.path: Path = Path(os.getenv("TEST_OUTPUT", "/run")) / "fixtures" / (self.marker + ".json")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.manifest: Manifest = {"run_id": os.environ["RUN_ID"], "marker": self.marker, "emails": {
-            role: f"{self.marker}-{role}@example.test" for role in ["buyer", "seller"]},
+            role: f"{self.marker}-{role}@example.test" for role in roles},
             "ids": {}, "cleaned": False}
+        self.passwords = {role: secrets.token_urlsafe(32) for role in roles}
         self.tokens: dict[str, str] = {}
         self.issued_tokens: list[str] = []
         self.save()
@@ -60,12 +57,21 @@ class PurchaseData:
         self.save()
         return value
 
-    def issue_token(self, role: str) -> str:
-        result = self.api.call("POST", "/tokens", 201, body={
-            "email": self.manifest["emails"][role], "password": PASSWORD,
+    def credentials(self, role: str, password: str | None = None) -> dict[str, str]:
+        return {"email": self.manifest["emails"][role],
+                "password": self.passwords[role] if password is None else password}
+
+    def register(self, role: str) -> dict:
+        user = self.api.call("POST", "/users", 201, body={
+            **self.credentials(role), "full_name": {"buyer": "u1", "seller": "s1"}[role], "role": role,
         })
-        assert result["token_type"] == "Bearer"
+        self.remember(role + "_id", user["id"])
+        return user
+
+    def issue_token(self, role: str, password: str | None = None) -> str:
+        result = self.api.call("POST", "/tokens", 201, body=self.credentials(role, password))
         token = result["access_token"]
+        assert isinstance(token, str) and token, "login did not return an access token"
         self.tokens[role] = token
         self.issued_tokens.append(token)
         credential_path = self.path.with_suffix(".credentials")
@@ -73,7 +79,21 @@ class PurchaseData:
         temporary.touch(mode=0o600, exist_ok=True)
         temporary.write_text(json.dumps(self.issued_tokens))
         temporary.replace(credential_path)
+        assert result["token_type"] == "Bearer"
         return token
+
+    def cleanup(self) -> None:
+        cleanup_manifest(self.path, self.api)
+
+
+class PurchaseData(AccountData):
+    # Created only by prepare(); cleanup relies on the persisted manifest after partial failures.
+    seller_id: int
+    product_id: int
+    address_id: int
+
+    def __init__(self, api: API) -> None:
+        super().__init__(api, ("buyer", "seller"))
 
     def checkout_key(self) -> str:
         if "checkout_key" not in self.manifest:
@@ -84,11 +104,8 @@ class PurchaseData:
     def prepare(self) -> PurchaseData:
         categories = self.api.call("GET", "/categories")["items"]
         assert categories, "v2 fixture requires an existing catalog category; prepare the TAD stand"
-        for role, full_name in (("buyer", "u1"), ("seller", "s1")):
-            user = self.api.call("POST", "/users", 201, body={
-                "email": self.manifest["emails"][role], "password": PASSWORD, "full_name": full_name, "role": role,
-            })
-            self.remember(role + "_id", user["id"])
+        for role in ("buyer", "seller"):
+            user = self.register(role)
             current = self.api.call("GET", "/users/me", token=self.issue_token(role))
             assert current == user
             assert current["email"] == self.manifest["emails"][role] and current["role"] == role
@@ -103,9 +120,6 @@ class PurchaseData:
             token=self.tokens["buyer"], body={"city": "c1", "street": "s1", "house": "1",
                                             "zip_code": "123456", "is_default": True})["id"])
         return self
-
-    def cleanup(self) -> None:
-        cleanup_manifest(self.path, self.api)
 
 
 def cleanup_manifest(path: str | Path, api: API | None = None) -> None:

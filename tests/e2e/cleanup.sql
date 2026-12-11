@@ -12,7 +12,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM run_manifest m
                WHERE m.value->>'run_id' IS NULL OR (m.value->>'run_id') !~ '^[a-z0-9][a-z0-9_-]{0,80}$'
                   OR m.value->>'marker' IS NULL)
-       OR (SELECT count(*) FROM run_emails) <> 2
+       OR (SELECT count(*) FROM run_emails) NOT IN (1, 2)
+       OR NOT EXISTS (SELECT 1 FROM run_emails WHERE role = 'buyer')
        OR EXISTS (SELECT 1 FROM run_emails e, run_manifest m
                   WHERE e.role NOT IN ('buyer', 'seller')
                      OR m.value->>'marker' !~ ('^e2e-' || (m.value->>'run_id') || '-[0-9a-f]{8}$')

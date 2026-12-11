@@ -122,6 +122,8 @@ class ResultTests(unittest.TestCase):
 
     def test_secrets_are_removed_without_hiding_business_values(self):
         value = {"password": "private", "headers": {"Authorization": "Bearer private"},
+                 "current_password": "private-current", "new_password": "private-new",
+                 "old_password": "private-old",
                  "url": "http://api/mock?token=private&order_id=9", "amount": "249.00"}
         cleaned = results.redact(value)
         self.assertNotIn("private", json.dumps(cleaned))
