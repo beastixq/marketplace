@@ -23,10 +23,31 @@ func (c *Client) RegisterUser(ctx context.Context, body api.UserRegistration) (*
 	_, err := c.do(ctx, http.MethodPost, "/api/v2/users", nil, body, nil, &v)
 	return &v, err
 }
-func (c *Client) IssueToken(ctx context.Context, body api.Credentials) (*api.Token, error) {
-	var v api.Token
+
+// LoginResult describes the two successful responses of POST /tokens:
+// either a bearer token or an outstanding email confirmation.
+type LoginResult struct {
+	api.Token
+	ChallengeID string `json:"challenge_id"`
+}
+
+func (c *Client) IssueToken(ctx context.Context, body api.Credentials) (*LoginResult, error) {
+	var v LoginResult
 	_, err := c.do(ctx, http.MethodPost, "/api/v2/tokens", nil, body, nil, &v)
 	return &v, err
+}
+func (c *Client) ConfirmToken(ctx context.Context, body api.ChallengeConfirmation) (*api.Token, error) {
+	var v api.Token
+	_, err := c.do(ctx, http.MethodPost, "/api/v2/tokens/confirmations", nil, body, nil, &v)
+	return &v, err
+}
+func (c *Client) RequestAccountRecovery(ctx context.Context, body api.AccountRecoveryRequest) error {
+	_, err := c.do(ctx, http.MethodPost, "/api/v2/account-recoveries", nil, body, nil, nil)
+	return err
+}
+func (c *Client) ConfirmAccountRecovery(ctx context.Context, body api.AccountRecoveryConfirmation) error {
+	_, err := c.do(ctx, http.MethodPost, "/api/v2/account-recoveries/confirmations", nil, body, nil, nil)
+	return err
 }
 func (c *Client) RevokeCurrentToken(ctx context.Context) error {
 	_, err := c.do(ctx, http.MethodDelete, "/api/v2/tokens/current", nil, nil, nil, nil)

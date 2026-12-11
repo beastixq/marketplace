@@ -52,7 +52,7 @@ func (a *App) Run(ctx context.Context) error {
 			return err
 		}
 		if a.user == nil {
-			err := a.menu(ctx, "Guest", []action{{"Register", a.register}, {"Login", a.login}, {"Products catalog", a.listProducts}, {"Product details", a.showProduct}, {"Categories", a.listCategories}}, true)
+			err := a.menu(ctx, "Guest", []action{{"Register", a.register}, {"Login", a.login}, {"Products catalog", a.listProducts}, {"Product details", a.showProduct}, {"Categories", a.listCategories}, {"Recover access", a.recoverAccess}}, true)
 			if err != nil {
 				return err
 			}
@@ -132,7 +132,22 @@ func (a *App) authenticate(ctx context.Context, credentials api.Credentials) err
 	if err != nil {
 		return err
 	}
-	session := a.client.WithToken(token.AccessToken)
+	accessToken := token.AccessToken
+	if token.ChallengeID != "" {
+		code, err := a.readLine("Email confirmation code")
+		if err != nil {
+			return err
+		}
+		confirmed, err := a.client.ConfirmToken(ctx, api.ChallengeConfirmation{ChallengeID: token.ChallengeID, Code: code})
+		if err != nil {
+			return err
+		}
+		accessToken = confirmed.AccessToken
+	}
+	if accessToken == "" {
+		return fmt.Errorf("sign-in did not return a token")
+	}
+	session := a.client.WithToken(accessToken)
 	user, err := session.GetCurrentUser(ctx)
 	if err != nil {
 		return err
@@ -159,6 +174,25 @@ func (a *App) login(ctx context.Context) error {
 		return err
 	}
 	return a.authenticate(ctx, body)
+}
+func (a *App) recoverAccess(ctx context.Context) error {
+	body, err := form[api.AccountRecoveryRequest](a, "Recover access")
+	if err != nil {
+		return err
+	}
+	if err := a.client.RequestAccountRecovery(ctx, body); err != nil {
+		return err
+	}
+	a.println("If recovery is available, a code has been sent to your email.")
+	code, err := a.readLine("Confirmation code")
+	if err != nil {
+		return err
+	}
+	if err := a.client.ConfirmAccountRecovery(ctx, api.AccountRecoveryConfirmation{Email: body.Email, Code: code}); err != nil {
+		return err
+	}
+	a.println("Access restored. Sign in with your password.")
+	return nil
 }
 func (a *App) logout(ctx context.Context) error {
 	if err := a.session.RevokeCurrentToken(ctx); err != nil {

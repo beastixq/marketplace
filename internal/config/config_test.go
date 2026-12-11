@@ -153,6 +153,12 @@ func TestValidate(t *testing.T) {
 		{"zero JWT TTL", func(c *config.Config) { c.Auth.JWTTTL = 0 }, "auth.jwt_ttl"},
 		{"bcrypt below min", func(c *config.Config) { c.Auth.BcryptCost = 1 }, "auth.bcrypt_cost"},
 		{"bcrypt above max", func(c *config.Config) { c.Auth.BcryptCost = 99 }, "auth.bcrypt_cost"},
+		{"email required without relay", func(c *config.Config) { c.Auth.EmailRequired = true }, "auth.email_required"},
+		{"invalid relay address", func(c *config.Config) { c.Auth.SMTPAddr = "mailpit" }, "auth.smtp_addr"},
+		{"missing relay sender", func(c *config.Config) { c.Auth.SMTPAddr = "mailpit:1025" }, "auth.smtp_from"},
+		{"valid email configuration", func(c *config.Config) {
+			c.Auth.EmailRequired, c.Auth.SMTPAddr, c.Auth.SMTPFrom = true, "mailpit:1025", "marketplace@example.test"
+		}, ""},
 		{"empty addr", func(c *config.Config) { c.Server.Addr = "" }, "server.addr"},
 		{"web prefix with trailing slash", func(c *config.Config) { c.Server.WebBasePath = "/legacy/" }, "server.web_base_path"},
 		{"web prefix with hostname", func(c *config.Config) { c.Server.WebBasePath = "//host" }, "server.web_base_path"},

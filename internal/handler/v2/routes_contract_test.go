@@ -100,8 +100,8 @@ func TestRoutes_OpenAPIInventory(t *testing.T) {
 			}
 		})
 	}
-	if len(ids) != 51 {
-		t.Fatalf("operation count=%d, want 51", len(ids))
+	if len(ids) != 54 {
+		t.Fatalf("operation count=%d, want 54", len(ids))
 	}
 }
 

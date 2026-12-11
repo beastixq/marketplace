@@ -194,6 +194,12 @@ test('204 response has no body and Problem.status agrees with HTTP', async () =>
   }), /204/);
 });
 
+test('account recovery acceptance has no body regardless of account eligibility', async () => {
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  assert.equal(await checkResponse(spec, 'requestAccountRecovery', 202, new Response(null, { status: 202, headers })), undefined);
+  await assert.rejects(checkResponse(spec, 'requestAccountRecovery', 202, new Response('{}', { status: 202, headers })), /202 must have no body/);
+});
+
 test('general Order remains valid for every readable status', async () => {
   const order = {
     id: 9001, buyer_id: 1, seller_id: 10,

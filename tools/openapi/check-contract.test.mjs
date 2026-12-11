@@ -174,11 +174,11 @@ test('PATCH response examples reflect edits and canonical null clearing', async 
   }
 });
 
-test('Lab 3 contract exposes 51 unique operations and current-origin Swagger', async () => {
+test('Lab 3 contract exposes 54 unique operations and current-origin Swagger', async () => {
   const { spec } = await loadContract();
   const ids = operations(spec).map(({ operation }) => operation.operationId);
-  assert.equal(ids.length, 51);
-  assert.equal(new Set(ids).size, 51);
+  assert.equal(ids.length, 54);
+  assert.equal(new Set(ids).size, 54);
   assert.equal(spec.servers[0].url, '/');
   const eligibility = spec.paths['/api/v2/products/{product_id}/review-eligibility'].get;
   assert.equal(eligibility.operationId, 'getProductReviewEligibility');

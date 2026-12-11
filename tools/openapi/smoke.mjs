@@ -38,8 +38,8 @@ export async function checkResponse(spec, id, status, response) {
     valid(spec, header.schema, value, `${id}/${name}`);
   }
   const text = await response.text();
-  if (status === 204) {
-    if (text !== '') throw new Error(`${id}: 204 must have no body`);
+  if (status === 204 || !definition.content) {
+    if (text !== '') throw new Error(`${id}: ${status} must have no body`);
     return undefined;
   }
   const media = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();

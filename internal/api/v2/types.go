@@ -63,6 +63,21 @@ type Token struct {
 	TokenType   string    `json:"token_type"`
 	ExpiresAt   time.Time `json:"expires_at"`
 }
+type AuthChallenge struct {
+	ChallengeID string    `json:"challenge_id"`
+	ExpiresAt   time.Time `json:"expires_at"`
+}
+type ChallengeConfirmation struct {
+	ChallengeID string `json:"challenge_id"`
+	Code        string `json:"code"`
+}
+type AccountRecoveryRequest struct {
+	Email string `json:"email"`
+}
+type AccountRecoveryConfirmation struct {
+	Email string `json:"email"`
+	Code  string `json:"code"`
+}
 type User struct {
 	ID        ID        `json:"id"`
 	Email     string    `json:"email"`

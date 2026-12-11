@@ -41,6 +41,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		{svc.ErrCartItemExists, http.StatusConflict, "cart_item_exists"},
 		{svc.ErrCartEmpty, http.StatusConflict, "cart_empty"},
 		{svc.ErrUnauthorized, http.StatusUnauthorized, "unauthorized"},
+		{svc.ErrAuthMailUnavailable, http.StatusServiceUnavailable, "auth_mail_unavailable"},
 		{svc.ErrForbidden, http.StatusForbidden, "forbidden"},
 		{svc.ErrNotFound, http.StatusNotFound, "resource_not_found"},
 		{svc.ErrValidation, http.StatusUnprocessableEntity, "validation_failed"},

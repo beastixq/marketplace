@@ -631,8 +631,11 @@ Legacy migration 003 creates cluster-wide roles: when several test databases
 share one cluster, clone a fully migrated template instead of rerunning 003 in
 each database. A separate Docker cluster is another valid isolation boundary.
 
-`tools/openapi/runtime.mjs` validates all 51 operations against actual HTTP
-responses and the canonical YAML, including required headers. It is independent
+`tools/openapi/runtime.mjs` validates the 54 operations against actual HTTP
+responses and the canonical YAML, including required headers: 51 successful
+operations on the password-only stand and rejection of the three new
+email-confirmation operations there. The positive email flows are covered
+by the isolated BDD E2E suite. It is independent
 of the stateless Prism runner. The deliberate missing-currency build uses
 `go build -overlay`; the same runtime check goes RED, then GREEN on the ordinary
 binary. Original source hashes remain unchanged.

@@ -6,6 +6,9 @@
     {{if .Error}}
     <div class="alert alert--error">{{.Error}}</div>
     {{end}}
+    {{if .Recovered}}
+    <div class="alert alert--success">Access restored. Sign in with your password.</div>
+    {{end}}
     <form method="POST" action="{{webPath "/login"}}">
         <div class="form-group">
             <label for="email">Email</label>
@@ -20,5 +23,6 @@
     <div class="auth-link">
         Don't have an account? <a href="{{webPath "/register"}}">Register</a>
     </div>
+    <div class="auth-link"><a href="{{webPath "/recover"}}">Recover access</a></div>
 </div>
 {{end}}

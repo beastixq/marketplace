@@ -85,7 +85,9 @@ RBAC, stock atomicity, отзыв JWT, replay или платёжную policy.
 | Ресурс / пути без префикса | Операции | Данные / доступ / основание |
 | --- | --- | --- |
 | `GET /users`, `POST /users` | `listUsers`, `registerUser` | Список только admin; саморегистрация buyer/seller с email, паролем, именем и необязательным телефоном, без назначения admin/analyst. |
-| `POST /tokens`, `DELETE /tokens/current` | `issueToken`, `revokeCurrentToken` | JWT, срок действия; выход отзывает именно текущий JWT. Любой действующий пользователь. |
+| `POST /tokens`, `DELETE /tokens/current` | `issueToken`, `revokeCurrentToken` | JWT либо запрос email-кода; выход отзывает именно текущий JWT. Любой действующий пользователь. |
+| `POST /tokens/confirmations` | `confirmToken` | Подтверждение второго фактора, выдача JWT только после действующего одноразового кода. |
+| `POST /account-recoveries`, `POST /account-recoveries/confirmations` | `requestAccountRecovery`, `confirmAccountRecovery` | Восстановление после блокировки через email; не выдаёт JWT и не меняет пароль. |
 | `GET/PATCH/DELETE /users/{user_id}` | `getUser`, `patchUser`, `deleteUser` | Owner/admin; password_hash не возвращается. Только admin меняет role; смена роли действует на следующем запросе, удалённый пользователь не авторизуется. |
 | `GET /users/me`, `PATCH /users/me/password` | `getCurrentUser`, `changeCurrentPassword` | GET — удобный alias личного профиля; пароль меняется отдельно текущим пользователем. |
 | `/categories`, `/categories/{category_id}` | `listCategories`, `getCategory`, `createCategory`, `patchCategory`, `deleteCategory` | Публичное чтение, запись admin. Справочник для каталога и публикации товара. |
@@ -390,7 +392,7 @@ dedup/cache/failure behavior. Всё перечисленное проверяе
 `openapi-coverage` — статическая проверка связности таблицы с OpenAPI,
 не покрытие кода, не процент HTTP-проверок и не доказательство достаточности API.
 `37 checked` означает 31 основной шаг и 6 альтернатив из таблицы;
-Текущий контракт содержит `51 operations`; это число операций в YAML,
+Текущий контракт содержит `54 operations`; это число операций в YAML,
 а не число операций, вызванных через mock. Историческое `50 operations`
 в отчётах ЛР2 относится к принятой тогда версии до поправок ЛР3.
 `sha256` связывает отчёт с конкретным содержимым YAML.

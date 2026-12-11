@@ -20,6 +20,7 @@ import (
 
 	dto "github.com/beastixq/marketplace/internal/api/v2"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
 
@@ -211,6 +212,11 @@ func (validator *validator) schemaError(schema map[string]any, v any, path strin
 		case "date-time":
 			if _, e := time.Parse(time.RFC3339, value); e != nil {
 				return fmt.Errorf("%s: invalid timestamp", path)
+			}
+		case "uuid":
+			id, err := uuid.Parse(value)
+			if err != nil || id.String() != strings.ToLower(value) {
+				return fmt.Errorf("%s: invalid UUID", path)
 			}
 		}
 	case json.Number:

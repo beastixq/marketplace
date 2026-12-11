@@ -1,6 +1,10 @@
 # Architecture
 
-This project is an online marketplace backend and server-rendered web app written in Go. PostgreSQL is the source of truth. Redis stores v2 token revocations and caches checkout receipts and product aggregates.
+This project is an online marketplace backend and server-rendered web app written in Go.
+PostgreSQL is the source of truth, including failed authentication attempts and
+pending confirmation digests. Redis stores v2 token revocations and caches
+checkout receipts and product aggregates. The service owns the authentication
+policy; the SMTP adapter delivers codes without deciding how to authenticate.
 
 ## Runtime Flow Vs Source Dependencies
 

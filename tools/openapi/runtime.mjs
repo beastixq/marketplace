@@ -84,6 +84,12 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
     await request('changeCurrentPassword', 204, { token: buyer.token, body: { current_password: password, new_password: 'password2' } });
     await request('issueToken', 401, { body: { email: buyer.email, password } });
     await request('issueToken', 201, { body: { email: buyer.email, password: 'password2' } });
+    // This historical runtime stand deliberately has email delivery disabled.
+    // The positive email-confirmation and recovery flows run on the isolated BDD E2E stand.
+    const unusedChallenge = randomUUID();
+    await request('confirmToken', 401, { body: { challenge_id: unusedChallenge, code: '111111' } });
+    await request('requestAccountRecovery', 503, { body: { email: buyer.email } });
+    await request('confirmAccountRecovery', 401, { body: { email: buyer.email, code: '111111' } });
 
     const categoryName = `c${Number(execFileSync('psql', [databaseURL, '-X', '-At', '-c', 'SELECT COALESCE(MAX(id),0)+1 FROM categories'], { encoding: 'utf8' }).trim())}`;
     const category = fixtures.c1 = (await request('createCategory', 201, { token: admin.token, body: { name: categoryName, description: '' } })).body;
@@ -236,7 +242,8 @@ export async function runtime({ origin = process.env.V2_RUNTIME_URL ?? 'http://1
     await request('revokeCurrentToken', 204, { token: other.token });
     await request('getCurrentUser', 401, { token: other.token });
     await request('deleteUser', 204, { token: admin.token, path: p('user_id', other.id) });
-    const expected = operations(spec).map(v => v.operation.operationId).sort();
+    const emailOperations = new Set(['confirmToken', 'requestAccountRecovery', 'confirmAccountRecovery']);
+    const expected = operations(spec).map(v => v.operation.operationId).filter(id => !emailOperations.has(id)).sort();
     const successes = new Set(steps.filter(v => v.passed && v.actualStatus < 300).map(v => v.operationId));
     assert.deepEqual(expected.filter(id => !successes.has(id)), [], 'Missing successful runtime operation coverage');
   } catch (error) { failure = error; }

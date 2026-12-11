@@ -41,7 +41,7 @@ type WebHandler struct {
 }
 
 func NewWebHandler(apiClient *client.Client, basePath string) *WebHandler {
-	pages := []string{"catalog", "product", "login", "register", "categories", "profile", "orders", "cart", "addresses", "seller", "product-edit", "seller-profile", "order-detail", "seller-orders", "seller-products", "admin-users", "admin-user-edit", "admin-categories", "admin-orders", "analyst", "payment"}
+	pages := []string{"catalog", "product", "login", "register", "auth-code", "recover", "categories", "profile", "orders", "cart", "addresses", "seller", "product-edit", "seller-profile", "order-detail", "seller-orders", "seller-products", "admin-users", "admin-user-edit", "admin-categories", "admin-orders", "analyst", "payment"}
 	wh := &WebHandler{
 		client:     apiClient,
 		templates:  make(map[string]*template.Template, len(pages)),

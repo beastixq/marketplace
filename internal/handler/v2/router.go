@@ -36,6 +36,9 @@ func NewRouter(service *svc.Service, logger *slog.Logger, readOnly bool, publicP
 	r.Handle("/api/v2/users/me/password", methodNotAllowed("PATCH"))
 	r.Handle("/api/v2/users/{user_id}", methodNotAllowed("DELETE, GET, PATCH"))
 	r.Handle("/api/v2/tokens", methodNotAllowed("POST"))
+	r.Handle("/api/v2/tokens/confirmations", methodNotAllowed("POST"))
+	r.Handle("/api/v2/account-recoveries", methodNotAllowed("POST"))
+	r.Handle("/api/v2/account-recoveries/confirmations", methodNotAllowed("POST"))
 	r.Handle("/api/v2/tokens/current", methodNotAllowed("DELETE"))
 	r.Handle("/api/v2/sellers", methodNotAllowed("POST"))
 	r.Handle("/api/v2/sellers/me", methodNotAllowed("GET"))
@@ -72,6 +75,9 @@ func NewRouter(service *svc.Service, logger *slog.Logger, readOnly bool, publicP
 
 		// Tokens
 		r.Post("/api/v2/tokens", h.IssueToken)
+		r.Post("/api/v2/tokens/confirmations", h.ConfirmToken)
+		r.Post("/api/v2/account-recoveries", h.RequestAccountRecovery)
+		r.Post("/api/v2/account-recoveries/confirmations", h.ConfirmAccountRecovery)
 
 		// Sellers
 		r.Get("/api/v2/sellers/{seller_id}", h.GetSeller)

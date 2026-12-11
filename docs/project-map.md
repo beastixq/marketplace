@@ -10,7 +10,7 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `cmd/api` | Server composition, HTTP and expiration worker lifecycle |
 | `cmd/seed` | Demo and bulk data generation |
 | `cmd/techui`, `internal/component/techui`, `internal/techui` | Console client |
-| `api/openapi.yaml` | Source of truth for the 51 API operations |
+| `api/openapi.yaml` | Source of truth for the 54 API operations |
 | `internal/handler/v2`, `internal/api/v2` | Explicit HTTP routes, handlers, request validation and DTOs |
 | `internal/apiclient/v2` | Typed shared HTTP client |
 | `internal/service/v2` | Use cases, service-owned persistence ports, policies and errors |

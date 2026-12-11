@@ -93,7 +93,11 @@ paths:
       operationId: issueToken
       tags: [Tokens]
       summary: Выдать текущему пользователю JWT
-      description: Проверяет email/пароль и активность учётной записи. JWT применяется как bearer token, не cookie-сессия.
+      description: |
+        Проверяет пароль и активность учётной записи. При включённом email-подтверждении
+        возвращает запрос второго фактора вместо JWT. До подтверждения защищённые
+        операции недоступны. После пяти неудачных попыток вход блокируется на 15 минут.
+        Неверные credentials и блокировка возвращают одинаковый ответ 401.
       security: []
       x-access: [guest]
       x-requirements: [F-2, F-5]
@@ -115,6 +119,100 @@ paths:
               schema: {$ref: '#/components/schemas/Token'}
               examples:
                 buyer: {value: {access_token: demo-token-not-a-real-jwt, token_type: Bearer, expires_at: '2026-10-13T13:00:00Z'}}
+        '202':
+          description: Требуется одноразовый код из письма; JWT ещё не выдан.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthChallenge'}
+              examples:
+                challenge: {value: {challenge_id: '26f15be8-7b87-4539-912c-7ebf133fbf13', expires_at: '2026-10-13T13:00:00Z'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/AuthMailUnavailable'}
+  /api/v2/tokens/confirmations:
+    post:
+      operationId: confirmToken
+      tags: [Tokens]
+      summary: Подтвердить вход кодом из письма
+      description: После успешного подтверждения выдаёт JWT и сбрасывает счётчик неудачных попыток. Код одноразовый, действует 5 минут.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChallengeConfirmation'}
+            examples:
+              confirm: {value: {challenge_id: '26f15be8-7b87-4539-912c-7ebf133fbf13', code: '111111'}}
+      responses:
+        '201':
+          description: JWT выдан.
+          headers:
+            Location: {$ref: '#/components/headers/CurrentTokenLocation'}
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Token'}
+              examples:
+                confirmed: {value: {access_token: demo-token-not-a-real-jwt, token_type: Bearer, expires_at: '2026-10-13T13:00:00Z'}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v2/account-recoveries:
+    post:
+      operationId: requestAccountRecovery
+      tags: [Users]
+      summary: Запросить восстановление доступа
+      description: |
+        Если вход заблокирован, отправляет одноразовый код на email аккаунта.
+        Ответ не раскрывает существование аккаунта или его блокировку. Пароль и
+        действующие JWT не меняются.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountRecoveryRequest'}
+            examples:
+              buyer: {value: {email: buyer@example.test}}
+      responses:
+        '202':
+          description: Запрос принят; если доступно восстановление, письмо будет отправлено. Ответ без тела.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableContent'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/AuthMailUnavailable'}
+  /api/v2/account-recoveries/confirmations:
+    post:
+      operationId: confirmAccountRecovery
+      tags: [Users]
+      summary: Снять блокировку кодом из письма
+      description: После подтверждения вход снова доступен; требуется войти обычным способом. JWT не выдаётся.
+      security: []
+      x-access: [guest]
+      x-requirements: [F-2, F-5]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountRecoveryConfirmation'}
+            examples:
+              recover: {value: {email: buyer@example.test, code: '111111'}}
+      responses:
+        '204': {$ref: '#/components/responses/NoContent'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '415': {$ref: '#/components/responses/UnsupportedMediaType'}
@@ -1511,6 +1609,33 @@ components:
         access_token: {type: string, minLength: 1, description: Bearer JWT}
         token_type: {type: string, const: Bearer}
         expires_at: {type: string, format: date-time}
+    AuthChallenge:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, expires_at]
+      properties:
+        challenge_id: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+    ChallengeConfirmation:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, code]
+      properties:
+        challenge_id: {type: string, format: uuid}
+        code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true}
+    AccountRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+    AccountRecoveryConfirmation:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email: {type: string, format: email, maxLength: 255}
+        code: {type: string, pattern: '^[0-9]{6}$', writeOnly: true}
     User:
       type: object
       additionalProperties: false
@@ -2449,6 +2574,15 @@ components:
           schema: {$ref: '#/components/schemas/Problem'}
           examples:
             duplicate: {value: {type: 'https://marketplace.example.test/problems/review-exists', title: Отзыв уже существует, status: 409, detail: Найдите собственный отзыв и отредактируйте его., code: review_exists}}
+    AuthMailUnavailable:
+      description: Почтовая доставка не настроена или временно недоступна.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/NoStore'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+          examples:
+            unavailable: {value: {type: 'about:blank', title: Service Unavailable, status: 503, detail: Почтовая доставка недоступна., code: auth_mail_unavailable}}
     InternalError:
       description: Внутренняя ошибка сервера
       headers:

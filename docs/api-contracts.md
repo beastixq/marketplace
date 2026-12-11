@@ -1,7 +1,7 @@
 # API contract
 
 The only supported JSON API is `/api/v2`. [OpenAPI 3.1](../api/openapi.yaml)
-is authoritative for all 51 operations, DTOs, errors and authorization. The server
+is authoritative for all 54 operations, DTOs, errors and authorization. The server
 serves the same YAML through `/swagger/openapi.yaml` and Swagger UI at `/swagger/`.
 See [scenario mapping and design](openapi-spec.md) for the WebLab#2 decisions.
 

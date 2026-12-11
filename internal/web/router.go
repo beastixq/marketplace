@@ -24,6 +24,10 @@ func NewWebRouter(wh *WebHandler) http.Handler {
 	// Auth
 	r.Get("/login", wh.LoginPage)
 	r.Post("/login", wh.LoginSubmit)
+	r.Post("/login/confirm", wh.LoginConfirm)
+	r.Get("/recover", wh.RecoveryPage)
+	r.Post("/recover", wh.RecoverySubmit)
+	r.Post("/recover/confirm", wh.RecoveryConfirm)
 	r.Get("/register", wh.RegisterPage)
 	r.Post("/register", wh.RegisterSubmit)
 	r.Post("/logout", wh.Logout)

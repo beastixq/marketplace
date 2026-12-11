@@ -84,7 +84,7 @@ func TestClient_AllCanonicalOperationRoutes(t *testing.T) {
 			})
 		}
 	}
-	if count != 51 {
-		t.Fatalf("operation count=%d, expected51", count)
+	if count != 54 {
+		t.Fatalf("operation count=%d, expected 54", count)
 	}
 }

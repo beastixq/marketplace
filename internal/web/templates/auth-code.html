@@ -1,0 +1,24 @@
+{{define "title"}}Email confirmation{{end}}
+
+{{define "content"}}
+<div class="auth-container">
+    <h1>{{if .Recovery}}Confirm recovery{{else}}Confirm sign-in{{end}}</h1>
+    <p>{{if .Recovery}}If recovery is available, a code has been sent to your email.{{else}}Enter the six-digit code sent to your email.{{end}} The code is valid for 5 minutes.</p>
+    {{if .Error}}
+    <div class="alert alert--error">{{.Error}}</div>
+    {{end}}
+    <form method="POST" action="{{if .Recovery}}{{webPath "/recover/confirm"}}{{else}}{{webPath "/login/confirm"}}{{end}}">
+        {{if .Recovery}}
+        <input type="hidden" name="email" value="{{.Email}}">
+        {{else}}
+        <input type="hidden" name="challenge_id" value="{{.ChallengeID}}">
+        {{end}}
+        <div class="form-group">
+            <label for="code">Confirmation code</label>
+            <input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+        </div>
+        <button type="submit" class="btn btn--primary">{{if .Recovery}}Restore access{{else}}Sign in{{end}}</button>
+    </form>
+    <div class="auth-link"><a href="{{if .Recovery}}{{webPath "/recover"}}{{else}}{{webPath "/login"}}{{end}}">Start again</a></div>
+</div>
+{{end}}

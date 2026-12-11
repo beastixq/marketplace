@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"path"
@@ -24,6 +25,9 @@ const (
 	envPublicAPIPrefix         = "PUBLIC_API_PREFIX"
 	envDisableExpirationWorker = "DISABLE_EXPIRATION_WORKER"
 	envPaymentGatewayURL       = "PAYMENT_GATEWAY_URL"
+	envEmailRequired           = "AUTH_EMAIL_REQUIRED"
+	envSMTPAddr                = "AUTH_SMTP_ADDR"
+	envSMTPFrom                = "AUTH_SMTP_FROM"
 )
 
 type Config struct {
@@ -57,9 +61,12 @@ type RedisConfig struct {
 }
 
 type AuthConfig struct {
-	JWTSecret  string   `yaml:"jwt_secret"`
-	JWTTTL     Duration `yaml:"jwt_ttl"`
-	BcryptCost int      `yaml:"bcrypt_cost"`
+	JWTSecret     string   `yaml:"jwt_secret"`
+	JWTTTL        Duration `yaml:"jwt_ttl"`
+	BcryptCost    int      `yaml:"bcrypt_cost"`
+	EmailRequired bool     `yaml:"email_required"`
+	SMTPAddr      string   `yaml:"smtp_addr"`
+	SMTPFrom      string   `yaml:"smtp_from"`
 }
 
 type PaymentConfig struct {
@@ -114,6 +121,19 @@ func Load(path string) (*Config, error) {
 	if v, ok := os.LookupEnv(envJWTSecret); ok {
 		cfg.Auth.JWTSecret = v
 	}
+	if v, ok := os.LookupEnv(envEmailRequired); ok {
+		required, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("invalid %s: %w", envEmailRequired, err)
+		}
+		cfg.Auth.EmailRequired = required
+	}
+	if v, ok := os.LookupEnv(envSMTPAddr); ok {
+		cfg.Auth.SMTPAddr = v
+	}
+	if v, ok := os.LookupEnv(envSMTPFrom); ok {
+		cfg.Auth.SMTPFrom = v
+	}
 	if v, ok := os.LookupEnv(envWebBasePath); ok {
 		cfg.Server.WebBasePath = v
 	}
@@ -157,6 +177,18 @@ func (c *Config) Validate() error {
 	if c.Auth.BcryptCost < bcrypt.MinCost || c.Auth.BcryptCost > bcrypt.MaxCost {
 		return fmt.Errorf("auth.bcrypt_cost must be in [%d, %d], got %d",
 			bcrypt.MinCost, bcrypt.MaxCost, c.Auth.BcryptCost)
+	}
+	if c.Auth.EmailRequired && c.Auth.SMTPAddr == "" {
+		return errors.New("auth.email_required requires auth.smtp_addr")
+	}
+	if c.Auth.SMTPAddr != "" {
+		if _, _, err := net.SplitHostPort(c.Auth.SMTPAddr); err != nil {
+			return errors.New("auth.smtp_addr must be host:port")
+		}
+		from, err := mail.ParseAddress(c.Auth.SMTPFrom)
+		if err != nil || from.Address != c.Auth.SMTPFrom {
+			return errors.New("auth.smtp_from must be a bare email address")
+		}
 	}
 	if c.Server.InternalURL != "" {
 		u, err := url.Parse(c.Server.InternalURL)

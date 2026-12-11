@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/beastixq/marketplace/internal/adapter/mail"
 	payment "github.com/beastixq/marketplace/internal/adapter/payment"
 	clientv2 "github.com/beastixq/marketplace/internal/apiclient/v2"
 	"github.com/beastixq/marketplace/internal/cache"
@@ -79,7 +80,11 @@ func run() (int, error) {
 	}
 
 	v2Repo := repo.NewV2Repository(pool, paymentTTL)
-	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout)})
+	var authMailer svcv2.AuthMailer
+	if cfg.Auth.SMTPAddr != "" {
+		authMailer = mail.NewSMTP(cfg.Auth.SMTPAddr, cfg.Auth.SMTPFrom)
+	}
+	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout), EmailRequired: cfg.Auth.EmailRequired, AuthMailer: authMailer})
 
 	webHandler := web.NewWebHandler(clientv2.New(cfg.Server.LoopbackURL(), &http.Client{Timeout: 10 * time.Second}), cfg.Server.WebBasePath)
 	webRouter := web.NewWebRouter(webHandler)

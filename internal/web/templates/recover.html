@@ -1,0 +1,19 @@
+{{define "title"}}Recover access{{end}}
+
+{{define "content"}}
+<div class="auth-container">
+    <h1>Recover access</h1>
+    <p>If your account is locked, request a confirmation code by email.</p>
+    {{if .Error}}
+    <div class="alert alert--error">{{.Error}}</div>
+    {{end}}
+    <form method="POST" action="{{webPath "/recover"}}">
+        <div class="form-group">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" value="{{.Email}}" autocomplete="email" required>
+        </div>
+        <button type="submit" class="btn btn--primary">Request code</button>
+    </form>
+    <div class="auth-link"><a href="{{webPath "/login"}}">Back to login</a></div>
+</div>
+{{end}}
