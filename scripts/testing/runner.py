@@ -1,6 +1,7 @@
 """Commands inside the test container; database lifecycle belongs to the host."""
 
 import os
+import argparse
 import csv
 import re
 import signal
@@ -57,7 +58,7 @@ def verify_capture(path):
             raise RuntimeError(f"capture misses paired HTTP {code}: {method} {uri}")
 
 
-def main(stage):
+def main(stage, suite="all"):
     if stage == "prepare":
         command(["go", "mod", "download"])
         import json
@@ -81,10 +82,19 @@ def main(stage):
     elif stage == "e2e":
         args = ["pytest", "-q", "tests/e2e", "--alluredir", "/run/allure-results",
                 "--junitxml", "/run/raw/e2e.xml"]
+        if suite not in {"all", "bdd"}:
+            raise ValueError("E2E suite must be all or bdd")
+        if os.getenv("CI") and suite != "all":
+            raise RuntimeError("CI E2E must exercise the full suite")
+        markers = ["bdd"] if suite == "bdd" else []
         if os.getenv("TEST_EMAIL_REQUIRED") != "true":
             if os.getenv("CI"):
                 raise RuntimeError("CI E2E must exercise email authentication")
-            args.extend(["-m", "not email_auth"])
+            if suite == "bdd":
+                raise RuntimeError("BDD E2E requires email authentication")
+            markers.append("not email_auth")
+        if markers:
+            args.extend(["-m", " and ".join(markers)])
         command(args)
     elif stage == "cleanup":
         command(["python3", "-m", "tests.e2e.data", "cleanup-all"])
@@ -141,4 +151,8 @@ def main(stage):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("stage")
+    parser.add_argument("--suite", choices=["all", "bdd"], default="all")
+    args = parser.parse_args()
+    main(args.stage, suite=args.suite)

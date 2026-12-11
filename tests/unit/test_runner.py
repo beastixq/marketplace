@@ -36,6 +36,23 @@ class PreparationTests(unittest.TestCase):
 
 
 class E2ETests(unittest.TestCase):
+    def test_bdd_selection_runs_only_bdd_scenarios(self):
+        with patch.dict(os.environ, CI="", TEST_EMAIL_REQUIRED="true"), patch.object(runner, "command") as run:
+            runner.main("e2e", suite="bdd")
+            self.assertEqual(run.call_args.args[0][-2:], ["-m", "bdd"])
+
+    def test_ci_refuses_a_subset_of_the_e2e_suite(self):
+        with patch.dict(os.environ, CI="true", TEST_EMAIL_REQUIRED="true"), patch.object(runner, "command") as run:
+            with self.assertRaisesRegex(RuntimeError, "CI E2E must exercise the full suite"):
+                runner.main("e2e", suite="bdd")
+            run.assert_not_called()
+
+    def test_bdd_selection_requires_email_instead_of_skipping_cases(self):
+        with patch.dict(os.environ, CI="", TEST_EMAIL_REQUIRED="false"), patch.object(runner, "command") as run:
+            with self.assertRaisesRegex(RuntimeError, "BDD E2E requires email authentication"):
+                runner.main("e2e", suite="bdd")
+            run.assert_not_called()
+
     def test_ci_requires_full_email_suite(self):
         with patch.dict(os.environ, CI="true", TEST_EMAIL_REQUIRED="false"), patch.object(runner, "command") as run:
             with self.assertRaisesRegex(RuntimeError, "CI E2E must exercise email authentication"):

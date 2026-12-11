@@ -14,8 +14,8 @@ services:
       TEST_REPOSITORY_URL: ${TEST_REPOSITORY_URL:-}
       TEST_FAULT: ${TEST_FAULT:-}
       TEST_FAULT_GATE: ${TEST_FAULT_GATE:-}
-      TEST_EMAIL_REQUIRED: ${AUTH_EMAIL_REQUIRED:-false}
-      TEST_MAIL_URL: ${TEST_MAIL_URL:-}
+      TEST_EMAIL_REQUIRED: ${TEST_EMAIL_REQUIRED:-false}
+      TEST_MAIL_URL: http://mailpit:8025
       CI: ${CI:-}
     volumes:
       - ${RUN_PATH:?RUN_PATH required}:/run

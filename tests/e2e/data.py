@@ -161,7 +161,7 @@ def cleanup_manifest(path: str | Path, api: API | None = None) -> None:
             connection.sendall(request)
             if not connection.recv(100).startswith(b":"):
                 raise RuntimeError("owned cache-key cleanup failed")
-    if os.getenv("TEST_MAIL_URL"):
+    if email_required():
         mailbox = Mailbox()
         for email in manifest["emails"].values():
             mailbox.cleanup(email)

@@ -106,6 +106,7 @@ class Stand:
         (cache / "build").mkdir(parents=True, exist_ok=True)
         self.env = dict(os.environ, STAND_PATH=str(self.directory), RUN_PATH=str(self.run), RUN_ID=self.run_id,
                         CACHE_PATH=str(cache))
+        self.env.setdefault("TEST_EMAIL_REQUIRED", self.env.get("AUTH_EMAIL_REQUIRED", "false"))
         source = self.run / "workspace" if self.env.get("TEST_REPOSITORY_URL") else ROOT
         self.env.update(TEST_SOURCE_DIR=str(source), API_SOURCE_DIR=str(source))
         if self.id != "local":
@@ -185,7 +186,7 @@ class Stand:
             "api_image": self.env["API_IMAGE"], "api_revision": self.env.get("API_REVISION", "unknown"),
             "docker": self.docker("version", "--format", "{{.Server.Version}}", capture_output=True, text=True).stdout.strip()})
 
-    def runner(self, stage):
+    def runner(self, stage, *args):
         self.active = f"{self.project}-{self.run_id}-{stage}"
         print(f"[{self.run_id}] {stage}", flush=True)
         with (self.run / f"{stage}.log").open("wb") as output:
@@ -194,7 +195,7 @@ class Stand:
                                          env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if present.returncode:
                     self.compose("build", "runner", log=output)
-                self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", self.active, "runner", stage,
+                self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", self.active, "runner", stage, *args,
                              log=output)
             finally:
                 subprocess.run(["docker", "rm", "-f", self.active], env=self.env,
@@ -208,7 +209,7 @@ class Stand:
 
     def email_environment(self):
         self.env.update(AUTH_EMAIL_REQUIRED="true", AUTH_SMTP_ADDR="mailpit:1025",
-                        AUTH_SMTP_FROM="marketplace@example.test", TEST_MAIL_URL="http://mailpit:8025",
+                        AUTH_SMTP_FROM="marketplace@example.test", TEST_EMAIL_REQUIRED="true",
                         MAIL_PORT="0", COMPOSE_PROFILES="mail")
 
     def ensure(self, *, integration_only=False, email_auth=False):
@@ -279,7 +280,7 @@ class Stand:
             save_json(self.metadata, metadata)
         self.ready()
         print(f"UI: http://127.0.0.1:{port}", flush=True)
-        if self.env.get("TEST_MAIL_URL") == "http://mailpit:8025":
+        if self.env.get("TEST_EMAIL_REQUIRED") == "true":
             mail_port = self.compose("port", "mailpit", "8025", capture_output=True, text=True).stdout.strip().rsplit(":", 1)[1]
             print(f"Mailpit: http://127.0.0.1:{mail_port}", flush=True)
 
@@ -324,6 +325,8 @@ class Stand:
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.active = None
         if shared:
+            if "email_auth" in record:
+                self.env["TEST_EMAIL_REQUIRED"] = str(record["email_auth"]).lower()
             self.runner("cleanup")
             record["restored"] = True
             save_json(self.run / "recovery.json", record)
@@ -384,11 +387,18 @@ class Stand:
                         ignore=shutil.ignore_patterns("workspace", "*.credentials"))
 
 
-def run_test_stage(stand: Stand, stage: str) -> bool:
+def run_test_stage(stand: Stand, stage: str, *, suite="all") -> bool:
     statuses = {stage: "running"}
     save_json(stand.run / "stages.json", statuses)
+    if stage == "e2e" and (stand.run / "environment.json").exists():
+        environment = json.loads((stand.run / "environment.json").read_text())
+        environment["e2e_suite"] = suite
+        save_json(stand.run / "environment.json", environment)
     try:
-        stand.runner(stage)
+        if suite == "bdd":
+            stand.runner(stage, "--suite", suite)
+        else:
+            stand.runner(stage)
         statuses[stage] = "passed"
         stage_result(stand.run / "allure-results", stage, "passed")
     except BaseException as error:
@@ -477,6 +487,7 @@ def run(args, *, owned_stand=None, exclusive=False):
             stand.publish()
         return 0
     command = args.command.removesuffix("-isolated")
+    suite = getattr(args, "suite", "all")
     integration = command == "integration"
     if integration and owned_stand is not None and (owned_stand == "local" or not exclusive):
         raise ValueError("integration cannot use the common stand; existing stands require exclusive TAD ownership")
@@ -485,6 +496,10 @@ def run(args, *, owned_stand=None, exclusive=False):
     exclusive = exclusive or isolated
     stand_id = owned_stand or ("isolated-" + uuid.uuid4().hex[:16] if isolated else "local")
     stand = Stand(stand_id, run_id)
+    if suite == "bdd":
+        # The BDD suite always requires the email-enabled application;
+        # an attached run changes only runner expectations, not API settings.
+        stand.env["TEST_EMAIL_REQUIRED"] = "true"
     if isolated:
         stand.env["UI_PORT"] = "0"
         stand.env["DB_PORT"] = "0"
@@ -531,10 +546,11 @@ def run(args, *, owned_stand=None, exclusive=False):
                         stand.start_api()
                     else:
                         save_json(stand.run / "recovery.json", {"run": run_id, "stand": stand_id, "project": stand.project,
-                                  "mode": "shared", "snapshot_ready": False, "restored": False, "stages": stages})
+                                  "mode": "shared", "snapshot_ready": False, "restored": False, "stages": stages,
+                                  "email_auth": stand.env.get("TEST_EMAIL_REQUIRED") == "true"})
                         shared_ready = True
                         stand.publish()
-                success = run_test_stage(stand, command)
+                success = run_test_stage(stand, command, suite=suite)
         except BaseException as error:
             print(f"preparation: {error}", flush=True)
             stage_result(stand.run / "allure-results", "preparation", "broken", str(error))
@@ -579,12 +595,15 @@ def main(*, owned_stand=None, exclusive=False):
                                             "ci-prepare", "ci-test", "ci-cleanup"])
     parser.add_argument("--run-id", default=os.getenv("RUN_ID"))
     parser.add_argument("--stage", choices=["unit", "integration", "e2e"])
+    parser.add_argument("--suite", choices=["all", "bdd"], default="all", help="select E2E scenarios")
     parser.add_argument("--report", action="store_true", help="generate Allure HTML after integration/E2E/traffic tests")
     def interrupted(signum, frame):
         raise KeyboardInterrupt(f"received signal {signum}")
     signal.signal(signal.SIGTERM, interrupted)
     try:
         args = parser.parse_args()
+        if args.suite != "all" and args.command not in {"e2e", "e2e-isolated"}:
+            parser.error("--suite is available only for E2E commands")
         if args.command.startswith("ci-"):
             if not args.stage or not args.run_id:
                 parser.error("CI phases require --stage and RUN_ID")

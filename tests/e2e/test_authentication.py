@@ -8,7 +8,7 @@ from tests.e2e.data import AccountData
 from tests.e2e.mailbox import Mailbox
 
 
-pytestmark = allure.parent_suite("E2E")
+pytestmark = [allure.parent_suite("E2E"), pytest.mark.bdd]
 scenarios("features/authentication.feature")
 
 

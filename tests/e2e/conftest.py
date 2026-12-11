@@ -8,6 +8,7 @@ from tests.e2e.data import AccountData, PurchaseData
 
 
 def pytest_configure(config):
+    config.addinivalue_line("markers", "bdd: Gherkin scenarios executed by pytest-bdd")
     config.addinivalue_line("markers", "email_auth: requires email authentication and Mailpit")
 
 

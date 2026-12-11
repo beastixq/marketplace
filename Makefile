@@ -111,6 +111,7 @@ lab1: test-artifacts
 
 .PHONY: test-stand-up test-unit-isolated test-integration test-integration-report test-integration-isolated test-integration-isolated-report \
 	test-e2e test-e2e-report test-e2e-isolated test-e2e-isolated-report \
+	test-bdd test-bdd-report test-bdd-isolated test-bdd-isolated-report \
 	test-all test-all-isolated test-infra-check test-traffic test-traffic-report test-traffic-isolated test-traffic-isolated-report test-restore
 
 test-stand-up:
@@ -140,6 +141,19 @@ test-e2e-isolated:
 
 test-e2e-isolated-report:
 	python3 -m scripts.testing.controller e2e-isolated --report
+
+# BDD is a selection of E2E scenarios, not a separate test stand.
+test-bdd:
+	python3 -m scripts.testing.controller e2e --suite bdd
+
+test-bdd-report:
+	python3 -m scripts.testing.controller e2e --suite bdd --report
+
+test-bdd-isolated:
+	python3 -m scripts.testing.controller e2e-isolated --suite bdd
+
+test-bdd-isolated-report:
+	python3 -m scripts.testing.controller e2e-isolated --suite bdd --report
 
 test-all:
 	$(MAKE) test-unit-isolated RUN_ID=

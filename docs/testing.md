@@ -279,6 +279,10 @@ make test-integration-isolated             # temporary stand → tests → remov
 make test-integration-isolated-report      # isolated integration plus Allure HTML/history
 make test-e2e-isolated                     # temporary stand → E2E → removal, no Allure HTML
 make test-e2e-isolated-report              # isolated E2E plus Allure HTML/history
+make test-bdd                             # only BDD scenarios on an existing email-enabled stand
+make test-bdd-report                      # same BDD scenarios plus Allure HTML/history
+make test-bdd-isolated                    # only BDD scenarios on a private email-enabled stand
+make test-bdd-isolated-report             # private BDD scenarios plus Allure HTML/history
 make test-all                             # isolated unit/integration → E2E on the common stand
 make test-all-isolated                    # separate temporary environments for the three stages
 make test-unit-isolated                   # unit/offline/vet/Lab1 coverage in a test container, no services
@@ -479,11 +483,15 @@ boundaries and concurrent single-use confirmation without sleeping for minutes.
 
 The shared E2E command still supports a password-only stand. Only scenarios
 tagged `@email_auth` require the mail configuration; CI fails if that mode
-is not enabled. To select the full suite on a manually prepared private
-email-enabled stand, supply `AUTH_EMAIL_REQUIRED=true` and
-`TEST_MAIL_URL=http://mailpit:8025`. The traffic runner and load-test stand
+is not enabled. To select the full E2E suite on a manually prepared private
+email-enabled stand, supply `AUTH_EMAIL_REQUIRED=true`. BDD-only commands
+select the BDD marker and require email authentication automatically.
+The runner reaches Mailpit at its Compose-internal address. The traffic runner and load-test stand
 retain their password-only configuration. Each E2E fixture removes only its
 own messages by exact recipient in addition to database and cache cleanup.
+The two non-isolated BDD commands require an already running email-enabled
+stand with Mailpit; they never activate or restart the API. CI always selects
+the complete E2E suite.
 
 Runs retain their stages' Go JSONL/JUnit, Python infrastructure JUnit, native pytest
 Allure results, stage statuses, server logs, revision metadata and fixture manifests.

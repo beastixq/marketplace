@@ -496,6 +496,7 @@ class ControllerTests(unittest.TestCase):
                     def __init__(self, *args):
                         self.run = root
                         self.artifacts = root
+                        self.env = {}
                     def source(self): pass
                     def runner(self, stage):
                         events.append(stage)
@@ -593,6 +594,7 @@ class ControllerTests(unittest.TestCase):
                     self.run = root / "runs" / run_id
                     self.run.mkdir()
                     self.artifacts = self.run
+                    self.env = {}
                 def lock(self, **kwargs):
                     raise AssertionError("shared runs must not acquire the stand lock")
                 def source(self): pass
@@ -678,13 +680,14 @@ class ControllerTests(unittest.TestCase):
             stand.run, stand.env = Path(directory), {}
             (stand.run / "recovery.json").write_text(json.dumps({
                 "run": stand.run_id, "stand": stand.id, "project": stand.project,
-                "mode": "shared", "snapshot_ready": False, "restored": False,
+                "mode": "shared", "snapshot_ready": False, "restored": False, "email_auth": True,
             }))
             own, manual = stand.run / "own-fixture", stand.run / "manual-fixture"
             own.touch()
             manual.touch()
             def runner(stage):
                 if stage != "cleanup": raise AssertionError(f"unexpected stage: {stage}")
+                self.assertEqual(stand.env.get("TEST_EMAIL_REQUIRED"), "true")
                 own.unlink()
             with patch.object(controller.subprocess, "run"), patch.object(stand, "ready", side_effect=AssertionError("shared cleanup must not wait for API")), patch.object(stand, "runner", runner), patch.object(stand, "compose", side_effect=AssertionError("shared recovery must not stop API, restore PostgreSQL or flush Redis")):
                 stand.restore()
