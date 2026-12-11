@@ -83,7 +83,7 @@ README, а `/status` показывает показатели `/status/raw` с 
 
 ## Active Coursework Context
 
-- `TAD-Lab2` is the current Testing and Debugging branch. It contains
+- `TAD-Lab2` is a historical Testing and Debugging branch. It contains
   the testing work committed in `84df6ad` and the WebLab#1 project updates merged
   from `lab1` (`1e503b4`) by synchronization commit `ec1d828`.
 - Testing Lab1 provides component-organized unit tests, tagged PostgreSQL
@@ -100,6 +100,13 @@ README, а `/status` показывает показатели `/status/raw` с 
   Future commit/push still requires approval. Evidence belongs in ignored
   `artifacts/lab2/`, not business code.
   Do not create OpenAPI, SPA, or later WebLabs artifacts for a testing task.
+- Testing Lab5 was submitted on 2026-12-11. The `TAD-Lab5` branch adds Russian
+  pytest-bdd authentication scenarios, optional email confirmation through SMTP,
+  persistent lockout and recovery, temporary technical users and GitHub Actions
+  Secrets. The [submitted CI run](https://github.com/beastixq/marketplace/actions/runs/48741804650)
+  passed all 20 E2E cases. The post-submission policy configuration and SMTP
+  acceptance handling are described in [setup](setup.md) and [testing](testing.md).
+  The historical branch remains available; no subsequent testing lab has been selected.
 - The WebLabs context and accepted decisions below are retained as product and
   architecture context. Historical acceptance/check records are not new checks
   on the merged testing branch.

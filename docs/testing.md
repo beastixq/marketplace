@@ -496,6 +496,8 @@ the confirmation is single-use, password and code attempts share a limit,
 and recovery restores sign-in without issuing a JWT. Integration tests use
 the controlled service clock to verify the exact lock and code-expiration
 boundaries and concurrent single-use confirmation without sleeping for minutes.
+They also check the configurable policy with non-default values, SMTP failures,
+and completion of an earlier send after its challenge has been replaced.
 
 The shared E2E command still supports a password-only stand. Only scenarios
 tagged `@email_auth` require the mail configuration; CI fails if that mode
