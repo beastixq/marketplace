@@ -40,7 +40,7 @@ func (wh *WebHandler) ProfilePasswordUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	err := wh.api(r).ChangeCurrentPassword(r.Context(), api.PasswordPatch{CurrentPassword: r.FormValue("old_password"), NewPassword: r.FormValue("new_password")})
 	if err != nil {
-		wh.redirectMessage(w, r, "/profile", "error", err.Error())
+		wh.redirectMessage(w, r, "/profile", "error", passwordChangeError(err))
 		return
 	}
 	wh.redirectMessage(w, r, "/profile", "success", "Password changed")

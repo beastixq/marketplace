@@ -1,11 +1,51 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 
 	api "github.com/beastixq/marketplace/internal/api/v2"
 	client "github.com/beastixq/marketplace/internal/apiclient/v2"
 )
+
+func signInError(err error) string {
+	var problem *client.Error
+	if errors.As(err, &problem) {
+		switch problem.Status {
+		case http.StatusUnauthorized, http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return "Sign-in failed. Check your email and password or recover access."
+		case http.StatusServiceUnavailable:
+			return "Email confirmation is temporarily unavailable. Try again later."
+		}
+	}
+	return "Sign-in is temporarily unavailable. Try again later."
+}
+
+func registrationError(err error) string {
+	var problem *client.Error
+	if errors.As(err, &problem) {
+		switch problem.Status {
+		case http.StatusConflict:
+			return "This email is already registered. Sign in or recover access."
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return "Check your registration details and password requirements."
+		}
+	}
+	return "Unable to register right now. Try again later."
+}
+
+func passwordChangeError(err error) string {
+	var problem *client.Error
+	if errors.As(err, &problem) {
+		switch problem.Status {
+		case http.StatusUnauthorized:
+			return "Current password is incorrect."
+		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+			return "The new password must contain 8–72 printable ASCII characters."
+		}
+	}
+	return "Unable to change your password right now. Try again later."
+}
 
 func (wh *WebHandler) LoginPage(w http.ResponseWriter, r *http.Request) {
 	user, err := wh.userFromCookie(r)
@@ -25,7 +65,7 @@ func (wh *WebHandler) LoginSubmit(w http.ResponseWriter, r *http.Request) {
 	email := r.FormValue("email")
 	token, err := wh.client.IssueToken(r.Context(), api.Credentials{Email: email, Password: r.FormValue("password")})
 	if err != nil {
-		wh.render(w, "login", map[string]any{"Email": email, "Error": err.Error(), "User": nil})
+		wh.render(w, "login", map[string]any{"Email": email, "Error": signInError(err), "User": nil})
 		return
 	}
 	wh.finishLogin(w, r, token)
@@ -42,7 +82,7 @@ func (wh *WebHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
 	email, name, phone, role := r.FormValue("email"), r.FormValue("full_name"), r.FormValue("phone"), r.FormValue("role")
 	body := api.UserRegistration{Email: email, FullName: name, Role: role, Password: r.FormValue("password"), Phone: optionalString(phone)}
 	renderErr := func(err error) {
-		wh.render(w, "register", map[string]any{"Email": email, "FullName": name, "Phone": phone, "Role": role, "Error": err.Error(), "User": nil})
+		wh.render(w, "register", map[string]any{"Email": email, "FullName": name, "Phone": phone, "Role": role, "Error": registrationError(err), "User": nil})
 	}
 	if _, err := wh.client.RegisterUser(r.Context(), body); err != nil {
 		renderErr(err)
@@ -50,7 +90,7 @@ func (wh *WebHandler) RegisterSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := wh.client.IssueToken(r.Context(), api.Credentials{Email: email, Password: body.Password})
 	if err != nil {
-		wh.render(w, "login", map[string]any{"Email": email, "Error": "Account created. Sign in: " + err.Error(), "User": nil})
+		wh.render(w, "login", map[string]any{"Email": email, "Error": "Account created. " + signInError(err), "User": nil})
 		return
 	}
 	wh.finishLogin(w, r, token)
