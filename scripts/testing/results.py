@@ -16,7 +16,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 SECRET_KEYS = {
     "password", "password_hash", "current_password", "new_password", "old_password",
-    "token", "access_token", "authorization", "jwt_secret",
+    "token", "access_token", "authorization", "jwt_secret", "challenge_id",
 }
 
 
@@ -61,7 +61,9 @@ def collect_ci_results(inputs: Path, output: Path, jobs: dict, environment: dict
 
 def redact(value):
     if isinstance(value, dict):
-        return {key: "<redacted>" if key.lower() in SECRET_KEYS else redact(item)
+        return {key: "<redacted>" if key.lower() in SECRET_KEYS or
+                (key.lower() == "code" and ("challenge_id" in value or "email" in value or
+                 isinstance(item, str) and re.fullmatch(r"[0-9]{6}", item))) else redact(item)
                 for key, item in value.items()}
     if isinstance(value, list):
         return [redact(item) for item in value]

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 from tests.e2e.client import API
+from tests.e2e.mailbox import Mailbox, email_required
 
 
 class Manifest(TypedDict):
@@ -69,7 +70,21 @@ class AccountData:
         return user
 
     def issue_token(self, role: str, password: str | None = None) -> str:
+        if email_required():
+            challenge = self.api.call("POST", "/tokens", 202, body=self.credentials(role, password))
+            if "access_token" in challenge:
+                raise AssertionError("JWT issued before email confirmation")
+            code = Mailbox().code(self.manifest["emails"][role], challenge["challenge_id"])
+            return self.confirm_token(role, challenge["challenge_id"], code)
         result = self.api.call("POST", "/tokens", 201, body=self.credentials(role, password))
+        return self.remember_token(role, result)
+
+    def confirm_token(self, role: str, challenge_id: str, code: str) -> str:
+        result = self.api.call("POST", "/tokens/confirmations", 201,
+                               body={"challenge_id": challenge_id, "code": code})
+        return self.remember_token(role, result)
+
+    def remember_token(self, role: str, result: dict) -> str:
         token = result["access_token"]
         assert isinstance(token, str) and token, "login did not return an access token"
         self.tokens[role] = token
@@ -146,6 +161,10 @@ def cleanup_manifest(path: str | Path, api: API | None = None) -> None:
             connection.sendall(request)
             if not connection.recv(100).startswith(b":"):
                 raise RuntimeError("owned cache-key cleanup failed")
+    if os.getenv("TEST_MAIL_URL"):
+        mailbox = Mailbox()
+        for email in manifest["emails"].values():
+            mailbox.cleanup(email)
     manifest["cleaned"] = True
     save_manifest(path, manifest)
     verify_deleted_tokens(path, api)

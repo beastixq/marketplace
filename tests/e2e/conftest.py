@@ -1,9 +1,18 @@
 import os
 
+import allure
 import pytest
 
 from tests.e2e.client import API
 from tests.e2e.data import AccountData, PurchaseData
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "email_auth: requires email authentication and Mailpit")
+
+
+def pytest_bdd_before_scenario(request, feature, scenario):
+    allure.dynamic.title(scenario.name)
 
 
 def configured_api() -> API:

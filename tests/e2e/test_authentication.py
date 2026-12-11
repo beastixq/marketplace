@@ -5,6 +5,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from tests.e2e.data import AccountData
+from tests.e2e.mailbox import Mailbox
 
 
 pytestmark = allure.parent_suite("E2E")
@@ -113,3 +114,98 @@ def reject_change(auth_data: AccountData, current_token: str, new_password: str,
 @when("покупатель удаляет аккаунт")
 def delete_account(auth_data: AccountData, current_token: str, registered_user: dict) -> None:
     auth_data.api.call("DELETE", f"/users/{registered_user['id']}", 204, token=current_token)
+
+
+@when(parsers.parse("покупатель вводит неверный пароль, число попыток — {count:d}"))
+def password_failures(auth_data: AccountData, count: int) -> None:
+    for _ in range(count):
+        auth_data.api.call("POST", "/tokens", 401,
+                           body=auth_data.credentials("buyer", secrets.token_urlsafe(32)))
+
+
+@when("покупатель начинает вход с подтверждением по email", target_fixture="login_challenge")
+def start_email_sign_in(auth_data: AccountData) -> str:
+    result = auth_data.api.call("POST", "/tokens", 202, body=auth_data.credentials("buyer"))
+    if "access_token" in result:
+        pytest.fail("JWT issued before code confirmation")
+    return result["challenge_id"]
+
+
+@then("запрос подтверждения не предоставляет доступ к профилю")
+def challenge_is_not_token(auth_data: AccountData, login_challenge: str) -> None:
+    auth_data.api.call("GET", "/users/me", 401, token=login_challenge)
+
+
+@then("код входа приходит по email", target_fixture="login_code")
+def login_email(auth_data: AccountData, login_challenge: str) -> str:
+    return Mailbox().code(auth_data.manifest["emails"]["buyer"], login_challenge)
+
+
+@when("покупатель подтверждает код входа", target_fixture="current_token")
+def confirm_login(auth_data: AccountData, login_challenge: str, login_code: str) -> str:
+    return auth_data.confirm_token("buyer", login_challenge, login_code)
+
+
+def incorrect_code(code: str) -> str:
+    return "000000" if code != "000000" else "000001"
+
+
+def refused_confirmation(auth_data: AccountData, path: str, body: dict[str, str]) -> None:
+    result = auth_data.api.call("POST", path, 401, body=body)
+    if "access_token" in result:
+        pytest.fail("rejected confirmation returned a JWT")
+
+
+@then("неверный код входа отклонён")
+def reject_login_code(auth_data: AccountData, login_challenge: str, login_code: str) -> None:
+    refused_confirmation(auth_data, "/tokens/confirmations",
+                         {"challenge_id": login_challenge, "code": incorrect_code(login_code)})
+
+
+@then("код входа нельзя использовать повторно")
+@then("код входа не позволяет войти заблокированному покупателю")
+def reject_used_or_locked_login(auth_data: AccountData, login_challenge: str, login_code: str) -> None:
+    refused_confirmation(auth_data, "/tokens/confirmations",
+                         {"challenge_id": login_challenge, "code": login_code})
+
+
+@when("покупатель запрашивает восстановление доступа")
+def request_recovery(auth_data: AccountData) -> None:
+    result = auth_data.api.call("POST", "/account-recoveries", 202,
+                                body={"email": auth_data.manifest["emails"]["buyer"]})
+    if result is not None:
+        pytest.fail("recovery request must return an empty response")
+
+
+@then("код восстановления приходит по email", target_fixture="recovery_code")
+def recovery_email(auth_data: AccountData) -> str:
+    return Mailbox().code(auth_data.manifest["emails"]["buyer"])
+
+
+@when("покупатель подтверждает код восстановления")
+def confirm_recovery(auth_data: AccountData, recovery_code: str) -> None:
+    result = auth_data.api.call("POST", "/account-recoveries/confirmations", 204,
+                                body={"email": auth_data.manifest["emails"]["buyer"], "code": recovery_code})
+    assert result is None
+
+
+@when(parsers.parse("покупатель вводит неверный код восстановления, число попыток — {count:d}"))
+def recovery_failures(auth_data: AccountData, recovery_code: str, count: int) -> None:
+    for _ in range(count):
+        refused_confirmation(auth_data, "/account-recoveries/confirmations", {
+            "email": auth_data.manifest["emails"]["buyer"], "code": incorrect_code(recovery_code),
+        })
+
+
+@then("код восстановления нельзя использовать повторно")
+@then("код восстановления отклонён")
+def reject_recovery_code(auth_data: AccountData, recovery_code: str) -> None:
+    refused_confirmation(auth_data, "/account-recoveries/confirmations", {
+        "email": auth_data.manifest["emails"]["buyer"], "code": recovery_code,
+    })
+
+
+@then("письмо для восстановления не отправляется")
+def no_recovery_mail(auth_data: AccountData) -> None:
+    if Mailbox().messages(auth_data.manifest["emails"]["buyer"]):
+        pytest.fail("recovery mail was delivered for an ineligible account")

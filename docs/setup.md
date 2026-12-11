@@ -104,6 +104,9 @@ Important config values:
 | `database.dsn` | local PostgreSQL DSN | `DATABASE_URL` |
 | `auth.jwt_secret` | dev secret | `JWT_SECRET` |
 | `auth.jwt_ttl` | `24h` | edit config |
+| `auth.email_required` | `false` | `AUTH_EMAIL_REQUIRED` |
+| `auth.smtp_addr` | unset | `AUTH_SMTP_ADDR` |
+| `auth.smtp_from` | unset | `AUTH_SMTP_FROM` |
 | `payment.ttl` | `2m` | edit config |
 | `payment.gateway_url` | `http://localhost:8080` | edit config |
 | `logging.file` | `logs/marketplace.log` | edit config |
@@ -228,7 +231,8 @@ The same server mounts:
 - Demo Mock Bank: `/mock_bank/payment`.
 
 The default origin is `http://localhost:8080`. Swagger Authorize accepts the
-JWT returned by `POST /api/v2/tokens`. Its requests go to the current server,
+JWT returned by `POST /api/v2/tokens` or email confirmation at
+`POST /api/v2/tokens/confirmations`. Its requests go to the current server,
 not Prism. Local assets are committed; reproducible restoration commands are in
 [tools/swagger/README.md](../tools/swagger/README.md).
 
@@ -238,6 +242,64 @@ Host headers. `payment.gateway_url` is the origin only, for example
 `http://localhost:8080`; the gateway appends `/mock_bank/payment` itself.
 
 Redis is required for authentication; the server checks connectivity at startup. Preserve the Redis volume for revocation; see [cache.md](cache.md).
+Password and email-code failures are counted in PostgreSQL. Five consecutive
+failures block new sign-ins for 15 minutes; existing sessions remain valid.
+Successful sign-in or email recovery clears the failure counter. A password
+change still requires the current password and invalidates pending confirmations.
+
+The optional `mail` Compose profile runs Mailpit. It accepts SMTP on
+`mailpit:1025` within the project network and displays received messages in
+its web inbox on loopback port `8025` (override with `MAIL_PORT`). It does
+not deliver messages to external accounts. For manual testing, enable
+`AUTH_EMAIL_REQUIRED=true`, set `AUTH_SMTP_ADDR=mailpit:1025` and
+`AUTH_SMTP_FROM=marketplace@example.test`, and start the profile with
+the API. Register with a synthetic address ending in `@example.test`.
+The sign-in confirmation page asks for the six-digit code visible in the
+Mailpit inbox. If email delivery is not configured, automatic lock expiration
+remains available even though email recovery is not.
+
+### Manual email demonstration
+
+Use a separate Compose project so the normal Marketplace stand and its
+database are not changed. The following commands use fresh local containers
+and volumes; choose other ports if any of the four are already occupied.
+Run them in a separate terminal from the repository root:
+
+```bash
+export COMPOSE_PROJECT_NAME=marketplace-auth-demo
+export API_CONTAINER_NAME=marketplace-auth-demo-api
+export DB_CONTAINER_NAME=marketplace-auth-demo-db
+export CACHE_CONTAINER_NAME=marketplace-auth-demo-cache
+export API_IMAGE=marketplace-api:mail-demo
+export DB_PORT=15435 CACHE_PORT=16385 UI_PORT=18085 MAIL_PORT=18025
+export AUTH_EMAIL_REQUIRED=true
+export AUTH_SMTP_ADDR=mailpit:1025 AUTH_SMTP_FROM=marketplace@example.test
+
+docker compose --profile mail up -d --wait db cache mailpit
+DATABASE_URL='postgres://postgres:postgres@127.0.0.1:15435/marketplace?sslmode=disable' make migrate
+docker compose --profile mail up -d --build api
+```
+
+1. Open [Marketplace registration](http://127.0.0.1:18085/register) and
+   register a buyer using a synthetic address such as `u1@example.test`,
+   name `u1`, and a password you create. The confirmation form appears
+   instead of an authenticated session.
+2. Open [Mailpit](http://127.0.0.1:18025/). Select the newest
+   **Marketplace sign-in code** message for that recipient. The message
+   body contains `Code:` followed by six digits. Mailpit accepts the
+   message locally, so no real mailbox must be created.
+3. Return to Marketplace, enter the code and sign in. The profile becomes
+   accessible. If the code expires, start sign-in again.
+
+After the demonstration, remove only this dedicated disposable project and
+its data. Do not run this command against the regular Marketplace project:
+
+```bash
+docker compose -p marketplace-auth-demo --profile mail down --volumes
+```
+
+Close the demonstration terminal to discard its environment overrides.
+
 For a fresh lab dataset, use a new database rather than trying to reconstruct
 historical checkout snapshots. Historical order records remain readable.
 

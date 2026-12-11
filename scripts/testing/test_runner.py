@@ -35,7 +35,29 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(json.loads((output / "environment.json").read_text())["go"], "version")
 
 
+class E2ETests(unittest.TestCase):
+    def test_ci_requires_full_email_suite(self):
+        with patch.dict(os.environ, CI="true", TEST_EMAIL_REQUIRED="false"), patch.object(runner, "command") as run:
+            with self.assertRaisesRegex(RuntimeError, "CI E2E must exercise email authentication"):
+                runner.main("e2e")
+            run.assert_not_called()
+        with patch.dict(os.environ, CI="true", TEST_EMAIL_REQUIRED="true"), patch.object(runner, "command") as run:
+            runner.main("e2e")
+            self.assertNotIn("-m", run.call_args.args[0])
+
+    def test_password_only_stand_does_not_select_email_scenarios(self):
+        with patch.dict(os.environ, CI="", TEST_EMAIL_REQUIRED="false"), patch.object(runner, "command") as run:
+            runner.main("e2e")
+            self.assertEqual(run.call_args.args[0][-2:], ["-m", "not email_auth"])
+
+
 class TrafficTests(unittest.TestCase):
+    def test_capture_refuses_email_confirmation_mode(self):
+        with patch.dict(os.environ, TEST_EMAIL_REQUIRED="true"), patch.object(runner.subprocess, "Popen") as start:
+            with self.assertRaisesRegex(RuntimeError, "password-only"):
+                runner.main("traffic")
+            start.assert_not_called()
+
     def test_traffic_capture_finishes_without_sending_http_probes(self):
         capture = Mock()
         capture.poll.side_effect = [None, None, 0, 0]

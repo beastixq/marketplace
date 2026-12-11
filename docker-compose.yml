@@ -45,6 +45,9 @@ services:
         API_DIRTY: ${API_DIRTY:-unknown}
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/marketplace?sslmode=disable
+      AUTH_EMAIL_REQUIRED:
+      AUTH_SMTP_ADDR:
+      AUTH_SMTP_FROM:
     volumes:
       - ./config/docker.yaml:/etc/marketplace/config.yaml:ro
     ports:
@@ -54,6 +57,12 @@ services:
         condition: service_healthy
       cache:
         condition: service_healthy
+
+  mailpit:
+    image: axllent/mailpit:v1.27.4
+    profiles: [mail]
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
 
 volumes:
   db-data:

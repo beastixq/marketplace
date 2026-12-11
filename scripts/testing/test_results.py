@@ -124,10 +124,14 @@ class ResultTests(unittest.TestCase):
         value = {"password": "private", "headers": {"Authorization": "Bearer private"},
                  "current_password": "private-current", "new_password": "private-new",
                  "old_password": "private-old",
+                 "confirmation": {"challenge_id": "private-reference", "code": "private-code"},
+                 "recovery": {"email": "u1@example.test", "code": "private-recovery"},
+                 "problem": {"code": "unauthorized"},
                  "url": "http://api/mock?token=private&order_id=9", "amount": "249.00"}
         cleaned = results.redact(value)
         self.assertNotIn("private", json.dumps(cleaned))
         self.assertEqual(cleaned["amount"], "249.00")
+        self.assertEqual(cleaned["problem"]["code"], "unauthorized")
         self.assertIn("order_id=9", cleaned["url"])
 
     def test_public_report_excludes_attachments_traces_environment_and_history_secrets(self):

@@ -79,14 +79,21 @@ def main(stage):
         go_tests(stage, ["-count=1", "-shuffle=on", "-p=1", "-tags=integration", "-run", "_Integration$",
                          *INTEGRATION_PACKAGES])
     elif stage == "e2e":
-        command(["pytest", "-q", "tests/e2e", "--alluredir", "/run/allure-results",
-                 "--junitxml", "/run/raw/e2e.xml"])
+        args = ["pytest", "-q", "tests/e2e", "--alluredir", "/run/allure-results",
+                "--junitxml", "/run/raw/e2e.xml"]
+        if os.getenv("TEST_EMAIL_REQUIRED") != "true":
+            if os.getenv("CI"):
+                raise RuntimeError("CI E2E must exercise email authentication")
+            args.extend(["-m", "not email_auth"])
+        command(args)
     elif stage == "cleanup":
         command(["python3", "-m", "tests.e2e.data", "cleanup-all"])
     elif stage == "guard-cleanup":
         from tests.e2e.data import check_cleanup_guards
         check_cleanup_guards()
     elif stage == "traffic":
+        if os.getenv("TEST_EMAIL_REQUIRED") == "true":
+            raise RuntimeError("traffic capture requires a password-only stand; confirmation codes must not be captured")
         capture = subprocess.Popen(["tcpdump", "--immediate-mode", "-U", "-n", "-i", "eth0",
                                     "-w", "/run/purchase.pcap", "tcp port 8080"],
                                    stdout=subprocess.DEVNULL, stderr=(OUTPUT / "capture.log").open("wb"))

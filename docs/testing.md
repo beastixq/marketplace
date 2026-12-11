@@ -454,7 +454,7 @@ redacted HTTP exchanges. `purchase.py --curl` invokes the same pytest scenario
 with curl, including fixtures and finalization. Crash checkpoints live in
 `tests/e2e/faults.py` and `internal/service/v2/stand_recovery_integration_test.go`.
 
-`tests/e2e/features/authentication.feature` defines Gherkin scenarios for
+`tests/e2e/features/authentication.feature` defines Russian-language Gherkin scenarios for
 registration and sign-in, incorrect credentials, protected profile access,
 session-specific logout, scheduled password change, rejected password changes,
 and deletion of an account. The pytest-bdd steps in
@@ -467,7 +467,22 @@ and example tables contain only non-secret labels.
 The authentication scenarios are automatically collected by the existing
 `e2e` job together with the purchase scenario. To run both suites locally
 with a private Compose environment and an Allure report, use
-`make test-e2e-isolated-report`.
+`make test-e2e-isolated-report`. The isolated E2E stand and CI require email
+confirmation and start Mailpit on a private Docker network. The runner uses
+SMTP-delivered mail rather than reading confirmation data from PostgreSQL.
+The E2E tests also prove that the initial challenge grants no bearer access,
+the confirmation is single-use, password and code attempts share a limit,
+and recovery restores sign-in without issuing a JWT. Integration tests use
+the controlled service clock to verify the exact lock and code-expiration
+boundaries and concurrent single-use confirmation without sleeping for minutes.
+
+The shared E2E command still supports a password-only stand. Only scenarios
+tagged `@email_auth` require the mail configuration; CI fails if that mode
+is not enabled. To select the full suite on a manually prepared private
+email-enabled stand, supply `AUTH_EMAIL_REQUIRED=true` and
+`TEST_MAIL_URL=http://mailpit:8025`. The traffic runner and load-test stand
+retain their password-only configuration. Each E2E fixture removes only its
+own messages by exact recipient in addition to database and cache cleanup.
 
 Runs retain their stages' Go JSONL/JUnit, Python infrastructure JUnit, native pytest
 Allure results, stage statuses, server logs, revision metadata and fixture manifests.

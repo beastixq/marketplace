@@ -136,6 +136,8 @@ class Stand:
         self.env["RUNNER_IMAGE"] = record.get("image", "marketplace-test-runner:lab2") if record and existing else runner_image()
         self.env["API_IMAGE"] = record.get("api_image", "marketplace-api:unbuilt") if record else "marketplace-api:unbuilt"
         self.env["API_REVISION"] = record.get("api_revision", "unknown") if record else "unknown"
+        if record and record.get("email_auth"):
+            self.email_environment()
         if record is None:
             # Persist ownership before Docker creation, including failures during preparation.
             save_json(self.metadata, {"stand": self.id, "project": self.project, "port": None, "image": self.env["RUNNER_IMAGE"]})
@@ -204,15 +206,28 @@ class Stand:
         self.compose("config", "-q")
         self.runner("prepare")
 
-    def ensure(self, *, integration_only=False):
+    def email_environment(self):
+        self.env.update(AUTH_EMAIL_REQUIRED="true", AUTH_SMTP_ADDR="mailpit:1025",
+                        AUTH_SMTP_FROM="marketplace@example.test", TEST_MAIL_URL="http://mailpit:8025",
+                        MAIL_PORT="0", COMPOSE_PROFILES="mail")
+
+    def ensure(self, *, integration_only=False, email_auth=False):
+        if email_auth:
+            self.email_environment()
+            record = json.loads(self.metadata.read_text())
+            record["email_auth"] = True
+            save_json(self.metadata, record)
         self.prepare_tools()
         self.compose("up", "-d", "--wait", "--wait-timeout", "90", "db", "cache")
+        if email_auth:
+            self.compose("up", "-d", "--wait", "--wait-timeout", "30", "mailpit")
         self.migrate()
         if integration_only:
             return
         if self.id != "local":
             self.seed_e2e_category()
         environment = json.loads((self.run / "environment.json").read_text())
+        environment["email_auth"] = self.env.get("AUTH_EMAIL_REQUIRED") == "true"
         dirty = environment["working_tree_dirty"]
         image, source_hash = api_image(Path(self.env["API_SOURCE_DIR"]), environment["commit"], environment["branch"], dirty)
         self.env.update(API_IMAGE=image, API_SOURCE_SHA256=source_hash, API_DIRTY=str(dirty).lower())
@@ -264,6 +279,9 @@ class Stand:
             save_json(self.metadata, metadata)
         self.ready()
         print(f"UI: http://127.0.0.1:{port}", flush=True)
+        if self.env.get("TEST_MAIL_URL") == "http://mailpit:8025":
+            mail_port = self.compose("port", "mailpit", "8025", capture_output=True, text=True).stdout.strip().rsplit(":", 1)[1]
+            print(f"Mailpit: http://127.0.0.1:{mail_port}", flush=True)
 
     def ready(self):
         # Read-only: shared E2E must not recreate the server used by manual testers.
@@ -398,7 +416,7 @@ def ci_phase(phase: str, stage: str, run_id: str) -> int:
             if stage == "unit":
                 stand.prepare_tools()
             else:
-                stand.ensure(integration_only=stage == "integration")
+                stand.ensure(integration_only=stage == "integration", email_auth=stage == "e2e")
                 stand.snapshot([stage], services=["db", "cache"] if stage == "integration" else None)
                 if stage == "e2e":
                     stand.start_api()
@@ -493,6 +511,8 @@ def run(args, *, owned_stand=None, exclusive=False):
                     stand.prepare_tools()
                 elif command == "integration" and isolated:
                     stand.ensure(integration_only=True)
+                elif command == "e2e" and isolated:
+                    stand.ensure(email_auth=True)
                 else:
                     stand.ensure()
             if command == "stand-up":
