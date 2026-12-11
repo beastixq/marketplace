@@ -2,7 +2,7 @@ PLANTUML = java -DPLANTUML_LIMIT_SIZE=16384 -jar plantuml.jar
 SRC_DIR  := diagrams/src
 OUT_DIR  := diagrams/out
 ARTIFACT_DIR := artifacts/lab1
-UNIT_PACKAGES := ./internal/service ./internal/service/v2 ./internal/repository ./internal/config ./internal/logging ./internal/middleware ./internal/web
+UNIT_PACKAGES := ./internal/service ./internal/service/v2 ./internal/repository ./internal/config ./internal/logging ./internal/middleware ./internal/web ./internal/adapter/mail
 CORE_PACKAGES := ./internal/service ./internal/service/v2 ./internal/repository
 MIGRATIONS_DIR ?= migrations
 GOOSE ?= goose

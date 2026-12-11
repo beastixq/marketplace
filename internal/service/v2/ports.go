@@ -47,7 +47,7 @@ type AuthRepo interface {
 type AuthMailer interface {
 	// SendCode delivers one confirmation to the account's email without
 	// writing the raw code to application logs.
-	SendCode(context.Context, string, d.ChallengePurpose, string, string) error
+	SendCode(context.Context, string, d.ChallengePurpose, string, string, time.Time) error
 }
 type SellerRepo interface {
 	// GetSeller returns the existing profile by profile ID, including owner ID for policy checks.
@@ -189,16 +189,20 @@ type realClock struct{}
 func (realClock) Now() time.Time { return time.Now() }
 
 type Config struct {
-	ProductCache    ProductCache
-	ProductMetadata ProductMetadataReader
-	ReceiptCache    ReceiptCache
-	BcryptCost      int
-	JWTSecret       string
-	TokenTTL        time.Duration
-	PaymentTTL      time.Duration
-	Clock           Clock
-	EmailRequired   bool
-	AuthMailer      AuthMailer
+	ProductCache       ProductCache
+	ProductMetadata    ProductMetadataReader
+	ReceiptCache       ReceiptCache
+	BcryptCost         int
+	JWTSecret          string
+	TokenTTL           time.Duration
+	PaymentTTL         time.Duration
+	Clock              Clock
+	EmailRequired      bool
+	AuthMaxAttempts    int
+	AuthLockDuration   time.Duration
+	AuthCodeTTL        time.Duration
+	AuthResendInterval time.Duration
+	AuthMailer         AuthMailer
 }
 type Service struct {
 	repo        Repository
@@ -219,6 +223,18 @@ func New(repo Repository, revocations Revocations, gateway port.PaymentGateway, 
 	}
 	if cfg.PaymentTTL <= 0 {
 		cfg.PaymentTTL = 30 * time.Minute
+	}
+	if cfg.AuthMaxAttempts <= 0 {
+		cfg.AuthMaxAttempts = 5
+	}
+	if cfg.AuthLockDuration <= 0 {
+		cfg.AuthLockDuration = 15 * time.Minute
+	}
+	if cfg.AuthCodeTTL <= 0 {
+		cfg.AuthCodeTTL = 5 * time.Minute
+	}
+	if cfg.AuthResendInterval <= 0 {
+		cfg.AuthResendInterval = time.Minute
 	}
 	return &Service{repo: repo, revocations: revocations, gateway: gateway, config: cfg}
 }

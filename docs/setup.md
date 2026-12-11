@@ -105,8 +105,13 @@ Important config values:
 | `auth.jwt_secret` | dev secret | `JWT_SECRET` |
 | `auth.jwt_ttl` | `24h` | edit config |
 | `auth.email_required` | `false` | `AUTH_EMAIL_REQUIRED` |
+| `auth.max_attempts` | `5` | edit config |
+| `auth.lock_duration` | `15m` | edit config |
+| `auth.code_ttl` | `5m` | edit config |
+| `auth.resend_interval` | `1m` | edit config |
 | `auth.smtp_addr` | unset | `AUTH_SMTP_ADDR` |
 | `auth.smtp_from` | unset | `AUTH_SMTP_FROM` |
+| `auth.smtp_timeout` | `5s` | edit config |
 | `payment.ttl` | `2m` | edit config |
 | `payment.gateway_url` | `http://localhost:8080` | edit config |
 | `logging.file` | `logs/marketplace.log` | edit config |
@@ -242,8 +247,11 @@ Host headers. `payment.gateway_url` is the origin only, for example
 `http://localhost:8080`; the gateway appends `/mock_bank/payment` itself.
 
 Redis is required for authentication; the server checks connectivity at startup. Preserve the Redis volume for revocation; see [cache.md](cache.md).
-Password and email-code failures are counted in PostgreSQL. Five consecutive
-failures block new sign-ins for 15 minutes; existing sessions remain valid.
+Password and email-code failures are counted in PostgreSQL. By default, five
+consecutive failures block new sign-ins for 15 minutes; existing sessions remain valid.
+Configure the attempt limit, lock duration, code lifetime, resend interval and SMTP
+timeout in the `auth` section. The interval between sends must not exceed the code
+lifetime. All API instances sharing the database must use the same policy.
 Successful sign-in or email recovery clears the failure counter. A password
 change still requires the current password and invalidates pending confirmations.
 

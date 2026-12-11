@@ -115,6 +115,29 @@ func TestLoad_RejectsBadDuration(t *testing.T) {
 	}
 }
 
+func TestLoad_AuthPolicy(t *testing.T) {
+	defaults, err := config.Load(writeConfig(t, validYAML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaults.Auth.MaxAttempts != 5 || defaults.Auth.LockDuration.Std() != 15*time.Minute || defaults.Auth.CodeTTL.Std() != 5*time.Minute || defaults.Auth.ResendInterval.Std() != time.Minute || defaults.Auth.SMTPTimeout.Std() != 5*time.Second {
+		t.Fatal("unexpected default authentication policy")
+	}
+	custom := strings.Replace(validYAML, "  bcrypt_cost: 10", `  bcrypt_cost: 10
+  max_attempts: 7
+  lock_duration: "20m"
+  code_ttl: "3m"
+  resend_interval: "30s"
+  smtp_timeout: "8s"`, 1)
+	cfg, err := config.Load(writeConfig(t, custom))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Auth.MaxAttempts != 7 || cfg.Auth.LockDuration.Std() != 20*time.Minute || cfg.Auth.CodeTTL.Std() != 3*time.Minute || cfg.Auth.ResendInterval.Std() != 30*time.Second || cfg.Auth.SMTPTimeout.Std() != 8*time.Second {
+		t.Fatal("custom authentication policy was not loaded")
+	}
+}
+
 func TestValidate(t *testing.T) {
 	base := func() *config.Config {
 		return &config.Config{
@@ -122,9 +145,14 @@ func TestValidate(t *testing.T) {
 			Server:   config.ServerConfig{Addr: ":8080"},
 			Database: config.DatabaseConfig{DSN: "postgres://x"},
 			Auth: config.AuthConfig{
-				JWTSecret:  "s",
-				JWTTTL:     config.Duration(time.Hour),
-				BcryptCost: 10,
+				JWTSecret:      "s",
+				JWTTTL:         config.Duration(time.Hour),
+				BcryptCost:     10,
+				MaxAttempts:    5,
+				LockDuration:   config.Duration(15 * time.Minute),
+				CodeTTL:        config.Duration(5 * time.Minute),
+				ResendInterval: config.Duration(time.Minute),
+				SMTPTimeout:    config.Duration(5 * time.Second),
 			},
 			Payment: config.PaymentConfig{
 				TTL:        config.Duration(time.Minute),
@@ -153,6 +181,12 @@ func TestValidate(t *testing.T) {
 		{"zero JWT TTL", func(c *config.Config) { c.Auth.JWTTTL = 0 }, "auth.jwt_ttl"},
 		{"bcrypt below min", func(c *config.Config) { c.Auth.BcryptCost = 1 }, "auth.bcrypt_cost"},
 		{"bcrypt above max", func(c *config.Config) { c.Auth.BcryptCost = 99 }, "auth.bcrypt_cost"},
+		{"zero max attempts", func(c *config.Config) { c.Auth.MaxAttempts = 0 }, "auth.max_attempts"},
+		{"invalid lock duration", func(c *config.Config) { c.Auth.LockDuration = 0 }, "auth.lock_duration"},
+		{"invalid code duration", func(c *config.Config) { c.Auth.CodeTTL = -1 }, "auth.code_ttl"},
+		{"invalid resend interval", func(c *config.Config) { c.Auth.ResendInterval = 0 }, "auth.resend_interval"},
+		{"resend exceeds expiration", func(c *config.Config) { c.Auth.ResendInterval = c.Auth.CodeTTL + 1 }, "auth.resend_interval"},
+		{"invalid SMTP timeout", func(c *config.Config) { c.Auth.SMTPTimeout = 0 }, "auth.smtp_timeout"},
 		{"email required without relay", func(c *config.Config) { c.Auth.EmailRequired = true }, "auth.email_required"},
 		{"invalid relay address", func(c *config.Config) { c.Auth.SMTPAddr = "mailpit" }, "auth.smtp_addr"},
 		{"missing relay sender", func(c *config.Config) { c.Auth.SMTPAddr = "mailpit:1025" }, "auth.smtp_from"},

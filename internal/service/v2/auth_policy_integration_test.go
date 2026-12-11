@@ -35,6 +35,44 @@ func TestAuthLockout_Integration(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestConfiguredAuthPolicy_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	cfg := f.cfg
+	cfg.AuthMaxAttempts, cfg.AuthLockDuration = 7, 20*time.Minute
+	cfg.AuthCodeTTL, cfg.AuthResendInterval = 3*time.Minute, 30*time.Second
+	s := v2.New(f.repository, nil, nil, cfg)
+	for range 6 {
+		_, err := s.IssueToken(f.ctx, u.Email, "wrong-password")
+		require.ErrorIs(t, err, v2.ErrUnauthorized)
+	}
+	state := must(f.repository.GetAuthState(f.ctx, u.ID))
+	require.Equal(t, 6, state.FailedAttempts)
+	require.Nil(t, state.LockedUntil)
+	_, err := s.IssueToken(f.ctx, u.Email, "wrong-password")
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+	state = must(f.repository.GetAuthState(f.ctx, u.ID))
+	require.Equal(t, 7, state.FailedAttempts)
+	require.NotNil(t, state.LockedUntil)
+	require.WithinDuration(t, f.clock.Now().Add(20*time.Minute), *state.LockedUntil, 0)
+	f.clock.Set(*state.LockedUntil)
+	_, err = s.IssueToken(f.ctx, u.Email, "password1")
+	require.NoError(t, err)
+
+	mailer := &authMailRecorder{}
+	cfg.EmailRequired, cfg.AuthMailer = true, mailer
+	s = v2.New(f.repository, nil, nil, cfg)
+	first := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.WithinDuration(t, f.clock.Now().Add(3*time.Minute), first.ExpiresAt, 0)
+	f.clock.Set(f.clock.Now().Add(29 * time.Second))
+	require.Equal(t, first.ChallengeID, must(s.IssueToken(f.ctx, u.Email, "password1")).ChallengeID)
+	f.clock.Set(f.clock.Now().Add(time.Second))
+	second := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.NotEqual(t, first.ChallengeID, second.ChallengeID)
+	require.WithinDuration(t, f.clock.Now().Add(3*time.Minute), second.ExpiresAt, 0)
+	require.Len(t, mailer.messages, 2)
+}
+
 func TestAuthStoragePermissions_Integration(t *testing.T) {
 	f := fresh(t)
 	var usage, stateRead, challengeRead, catalogRead bool
@@ -63,7 +101,7 @@ type authMailRecorder struct {
 	err      error
 }
 
-func (m *authMailRecorder) SendCode(_ context.Context, _ string, purpose d.ChallengePurpose, id, code string) error {
+func (m *authMailRecorder) SendCode(_ context.Context, _ string, purpose d.ChallengePurpose, id, code string, _ time.Time) error {
 	m.messages = append(m.messages, deliveredCode{id: id, code: code, purpose: purpose})
 	return m.err
 }

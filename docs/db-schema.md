@@ -193,8 +193,8 @@ UPDATE receipt запрещён триггером. Истёкший receipt м�
 | Поле | Тип | Ограничения |
 | --- | --- | --- |
 | user_id | BIGINT | PK, FK → public.users(id) ON DELETE CASCADE |
-| failed_attempts | INTEGER | NOT NULL, 0–5 |
-| locked_until | TIMESTAMPTZ | Не NULL только при 5 неудачных попытках |
+| failed_attempts | INTEGER | NOT NULL, ≥ 0 |
+| locked_until | TIMESTAMPTZ | Не NULL при блокировке; число попыток > 0 |
 
 ### `authentication.auth_challenges`
 
@@ -206,8 +206,9 @@ UPDATE receipt запрещён триггером. Истёкший receipt м�
 | digest | BYTEA | NOT NULL, 32 байта; HMAC, не исходный код |
 | created_at | TIMESTAMPTZ | NOT NULL |
 | expires_at | TIMESTAMPTZ | NOT NULL, позже created_at |
-| failed_attempts | INTEGER | NOT NULL, 0–5 (подтверждение восстановления) |
+| failed_attempts | INTEGER | NOT NULL, ≥ 0 (подтверждение восстановления) |
 
 Запись состояния и подтверждения изменяется в транзакции под блокировкой
 строки пользователя. На один аккаунт допускается одно подтверждение каждого
 назначения; физическое удаление аккаунта каскадно удаляет обе записи.
+Лимит попыток задаёт конфигурация приложения, а не ограничение таблицы.

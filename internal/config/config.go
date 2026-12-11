@@ -61,12 +61,17 @@ type RedisConfig struct {
 }
 
 type AuthConfig struct {
-	JWTSecret     string   `yaml:"jwt_secret"`
-	JWTTTL        Duration `yaml:"jwt_ttl"`
-	BcryptCost    int      `yaml:"bcrypt_cost"`
-	EmailRequired bool     `yaml:"email_required"`
-	SMTPAddr      string   `yaml:"smtp_addr"`
-	SMTPFrom      string   `yaml:"smtp_from"`
+	JWTSecret      string   `yaml:"jwt_secret"`
+	JWTTTL         Duration `yaml:"jwt_ttl"`
+	BcryptCost     int      `yaml:"bcrypt_cost"`
+	EmailRequired  bool     `yaml:"email_required"`
+	MaxAttempts    int      `yaml:"max_attempts"`
+	LockDuration   Duration `yaml:"lock_duration"`
+	CodeTTL        Duration `yaml:"code_ttl"`
+	ResendInterval Duration `yaml:"resend_interval"`
+	SMTPAddr       string   `yaml:"smtp_addr"`
+	SMTPFrom       string   `yaml:"smtp_from"`
+	SMTPTimeout    Duration `yaml:"smtp_timeout"`
 }
 
 type PaymentConfig struct {
@@ -108,7 +113,10 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
 
-	var cfg Config
+	cfg := Config{Auth: AuthConfig{
+		MaxAttempts: 5, LockDuration: Duration(15 * time.Minute), CodeTTL: Duration(5 * time.Minute),
+		ResendInterval: Duration(time.Minute), SMTPTimeout: Duration(5 * time.Second),
+	}}
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true)
 	if err := dec.Decode(&cfg); err != nil {
@@ -177,6 +185,25 @@ func (c *Config) Validate() error {
 	if c.Auth.BcryptCost < bcrypt.MinCost || c.Auth.BcryptCost > bcrypt.MaxCost {
 		return fmt.Errorf("auth.bcrypt_cost must be in [%d, %d], got %d",
 			bcrypt.MinCost, bcrypt.MaxCost, c.Auth.BcryptCost)
+	}
+	if c.Auth.MaxAttempts < 1 || c.Auth.MaxAttempts > 1<<31-1 {
+		return errors.New("auth.max_attempts must be a positive PostgreSQL integer")
+	}
+	for _, field := range []struct {
+		name  string
+		value Duration
+	}{
+		{"auth.lock_duration", c.Auth.LockDuration},
+		{"auth.code_ttl", c.Auth.CodeTTL},
+		{"auth.resend_interval", c.Auth.ResendInterval},
+		{"auth.smtp_timeout", c.Auth.SMTPTimeout},
+	} {
+		if field.value.Std() < time.Microsecond {
+			return fmt.Errorf("%s must be at least one microsecond", field.name)
+		}
+	}
+	if c.Auth.ResendInterval > c.Auth.CodeTTL {
+		return errors.New("auth.resend_interval must not exceed auth.code_ttl")
 	}
 	if c.Auth.EmailRequired && c.Auth.SMTPAddr == "" {
 		return errors.New("auth.email_required requires auth.smtp_addr")

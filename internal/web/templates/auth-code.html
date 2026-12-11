@@ -3,7 +3,7 @@
 {{define "content"}}
 <div class="auth-container">
     <h1>{{if .Recovery}}Confirm recovery{{else}}Confirm sign-in{{end}}</h1>
-    <p>{{if .Recovery}}If recovery is available, a code has been sent to your email.{{else}}Enter the six-digit code sent to your email.{{end}} The code is valid for 5 minutes.</p>
+    <p>{{if .Recovery}}If recovery is available, a code has been sent to your email.{{else}}Enter the six-digit code sent to your email.{{end}} Check its expiry time in the email.</p>
     {{if .Error}}
     <div class="alert alert--error">{{.Error}}</div>
     {{end}}

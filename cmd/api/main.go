@@ -82,9 +82,16 @@ func run() (int, error) {
 	v2Repo := repo.NewV2Repository(pool, paymentTTL)
 	var authMailer svcv2.AuthMailer
 	if cfg.Auth.SMTPAddr != "" {
-		authMailer = mail.NewSMTP(cfg.Auth.SMTPAddr, cfg.Auth.SMTPFrom)
+		authMailer = mail.NewSMTP(cfg.Auth.SMTPAddr, cfg.Auth.SMTPFrom, cfg.Auth.SMTPTimeout.Std())
 	}
-	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), PaymentTTL: paymentTTL, BcryptCost: cfg.Auth.BcryptCost, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout), ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout), EmailRequired: cfg.Auth.EmailRequired, AuthMailer: authMailer})
+	v2Service := svcv2.New(v2Repo, cache.NewV2TokenBlocklist(v2Redis, operationTimeout), gateway, svcv2.Config{
+		JWTSecret: cfg.Auth.JWTSecret, TokenTTL: cfg.Auth.JWTTTL.Std(), BcryptCost: cfg.Auth.BcryptCost,
+		PaymentTTL: paymentTTL, ReceiptCache: cache.NewV2ReceiptCache(v2Redis, operationTimeout),
+		ProductMetadata: v2Repo, ProductCache: cache.NewV2ProductCache(v2Redis, cfg.Database.DSN, operationTimeout),
+		EmailRequired: cfg.Auth.EmailRequired, AuthMailer: authMailer,
+		AuthMaxAttempts: cfg.Auth.MaxAttempts, AuthLockDuration: cfg.Auth.LockDuration.Std(),
+		AuthCodeTTL: cfg.Auth.CodeTTL.Std(), AuthResendInterval: cfg.Auth.ResendInterval.Std(),
+	})
 
 	webHandler := web.NewWebHandler(clientv2.New(cfg.Server.LoopbackURL(), &http.Client{Timeout: 10 * time.Second}), cfg.Server.WebBasePath)
 	webRouter := web.NewWebRouter(webHandler)

@@ -15,13 +15,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-const (
-	authAttempts   = 5
-	authLockTTL    = 15 * time.Minute
-	challengeTTL   = 5 * time.Minute
-	resendInterval = time.Minute
-)
-
 func (s *Service) lockAuthUser(ctx context.Context, email string) (d.User, error) {
 	u, err := s.repo.FindUserByEmail(ctx, email)
 	if errors.Is(err, ErrNotFound) || (err == nil && u.DeletedAt != nil) {
@@ -56,9 +49,11 @@ func (s *Service) authState(ctx context.Context, userID int64, now time.Time) (d
 }
 
 func (s *Service) failedLogin(ctx context.Context, state d.AuthState, now time.Time) error {
-	state.FailedAttempts++
-	if state.FailedAttempts == authAttempts {
-		until := now.Add(authLockTTL)
+	if state.FailedAttempts < s.config.AuthMaxAttempts {
+		state.FailedAttempts++
+	}
+	if state.FailedAttempts >= s.config.AuthMaxAttempts {
+		until := now.Add(s.config.AuthLockDuration)
 		state.LockedUntil = &until
 		if err := s.repo.DeleteAuthChallenges(ctx, state.UserID); err != nil {
 			return err
@@ -94,7 +89,7 @@ func (s *Service) codeDigest(c d.AuthChallenge, code string) []byte {
 
 func (s *Service) prepareChallenge(ctx context.Context, u d.User, purpose d.ChallengePurpose, now time.Time) (d.Confirmation, *codeDelivery, error) {
 	current, err := s.repo.GetAuthChallenge(ctx, u.ID, purpose)
-	if err == nil && now.Before(current.ExpiresAt) && now.Before(current.CreatedAt.Add(resendInterval)) {
+	if err == nil && now.Before(current.ExpiresAt) && now.Before(current.CreatedAt.Add(s.config.AuthResendInterval)) {
 		return confirmation(current), nil, nil
 	}
 	if err != nil && !errors.Is(err, ErrNotFound) {
@@ -106,7 +101,7 @@ func (s *Service) prepareChallenge(ctx context.Context, u d.User, purpose d.Chal
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
 	c := d.AuthChallenge{ID: uuid.NewString(), UserID: u.ID, Purpose: purpose,
-		CreatedAt: now, ExpiresAt: now.Add(challengeTTL)}
+		CreatedAt: now, ExpiresAt: now.Add(s.config.AuthCodeTTL)}
 	c.Digest = s.codeDigest(c, code)
 	if err := s.repo.SaveAuthChallenge(ctx, c); err != nil {
 		return d.Confirmation{}, nil, err
@@ -119,7 +114,7 @@ func (s *Service) deliverCode(ctx context.Context, delivery *codeDelivery) error
 	if delivery == nil {
 		return nil
 	}
-	if err := s.config.AuthMailer.SendCode(ctx, delivery.email, delivery.challenge.Purpose, delivery.challenge.ID, delivery.code); err != nil {
+	if err := s.config.AuthMailer.SendCode(ctx, delivery.email, delivery.challenge.Purpose, delivery.challenge.ID, delivery.code, delivery.challenge.ExpiresAt); err != nil {
 		// Keep the cooldown on delivery failure; this also bounds retries.
 		return ErrAuthMailUnavailable
 	}
@@ -286,7 +281,7 @@ func (s *Service) ConfirmAccountRecovery(ctx context.Context, email, code string
 // recorded failure before the public operation returns an authentication error.
 func (s *Service) confirmLockedCode(ctx context.Context, c d.AuthChallenge, code string) (bool, error) {
 	now := s.config.Clock.Now().UTC().Truncate(time.Microsecond)
-	if !now.Before(c.ExpiresAt) || c.FailedAttempts >= authAttempts {
+	if !now.Before(c.ExpiresAt) || c.FailedAttempts >= s.config.AuthMaxAttempts {
 		return false, nil
 	}
 	state, err := s.authState(ctx, c.UserID, now)

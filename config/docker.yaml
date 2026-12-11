@@ -13,6 +13,12 @@ auth:
   jwt_secret: "synthetic-test-stand-only"
   jwt_ttl: "24h"
   bcrypt_cost: 4
+  email_required: false
+  max_attempts: 5
+  lock_duration: "15m"
+  code_ttl: "5m"
+  resend_interval: "1m"
+  smtp_timeout: "5s"
 payment:
   ttl: "2m"
   gateway_url: "http://api:8080"
