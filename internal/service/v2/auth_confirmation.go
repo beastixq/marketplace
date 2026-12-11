@@ -75,10 +75,6 @@ type codeDelivery struct {
 	code      string
 }
 
-func confirmation(c d.AuthChallenge) d.Confirmation {
-	return d.Confirmation{ChallengeID: c.ID, ExpiresAt: c.ExpiresAt}
-}
-
 // The digest is keyed and bound to both the challenge and its purpose. A
 // database dump alone does not provide a way to validate a guessed code.
 func (s *Service) codeDigest(c d.AuthChallenge, code string) []byte {
@@ -87,26 +83,26 @@ func (s *Service) codeDigest(c d.AuthChallenge, code string) []byte {
 	return mac.Sum(nil)
 }
 
-func (s *Service) prepareChallenge(ctx context.Context, u d.User, purpose d.ChallengePurpose, now time.Time) (d.Confirmation, *codeDelivery, error) {
+func (s *Service) prepareChallenge(ctx context.Context, u d.User, purpose d.ChallengePurpose, now time.Time) (d.AuthChallenge, *codeDelivery, error) {
 	current, err := s.repo.GetAuthChallenge(ctx, u.ID, purpose)
 	if err == nil && now.Before(current.ExpiresAt) && now.Before(current.CreatedAt.Add(s.config.AuthResendInterval)) {
-		return confirmation(current), nil, nil
+		return current, nil, nil
 	}
 	if err != nil && !errors.Is(err, ErrNotFound) {
-		return d.Confirmation{}, nil, err
+		return d.AuthChallenge{}, nil, err
 	}
 	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
-		return d.Confirmation{}, nil, err
+		return d.AuthChallenge{}, nil, err
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
 	c := d.AuthChallenge{ID: uuid.NewString(), UserID: u.ID, Purpose: purpose,
 		CreatedAt: now, ExpiresAt: now.Add(s.config.AuthCodeTTL)}
 	c.Digest = s.codeDigest(c, code)
 	if err := s.repo.SaveAuthChallenge(ctx, c); err != nil {
-		return d.Confirmation{}, nil, err
+		return d.AuthChallenge{}, nil, err
 	}
-	return confirmation(c), &codeDelivery{email: u.Email, challenge: c, code: code}, nil
+	return c, &codeDelivery{email: u.Email, challenge: c, code: code}, nil
 }
 
 // Delivery occurs after commit. A failed delivery never produces a JWT.
@@ -118,12 +114,17 @@ func (s *Service) deliverCode(ctx context.Context, delivery *codeDelivery) error
 		// Keep the cooldown on delivery failure; this also bounds retries.
 		return ErrAuthMailUnavailable
 	}
-	return nil
+	err := s.repo.MarkAuthChallengeSent(ctx, delivery.challenge.ID)
+	if errors.Is(err, ErrNotFound) {
+		// A later request or an account change superseded this confirmation.
+		return ErrAuthMailUnavailable
+	}
+	return err
 }
 
 func (s *Service) IssueToken(ctx context.Context, email, password string) (d.Token, error) {
 	var u d.User
-	var challenge d.Confirmation
+	var challenge d.AuthChallenge
 	var delivery *codeDelivery
 	var denied bool
 	err := s.repo.WithinTx(ctx, func(ctx context.Context) error {
@@ -161,10 +162,13 @@ func (s *Service) IssueToken(ctx context.Context, email, password string) (d.Tok
 		return d.Token{}, ErrUnauthorized
 	}
 	if s.config.EmailRequired {
+		if delivery == nil && !challenge.Sent {
+			return d.Token{}, ErrAuthMailUnavailable
+		}
 		if err := s.deliverCode(ctx, delivery); err != nil {
 			return d.Token{}, err
 		}
-		return d.Token{ChallengeID: challenge.ChallengeID, ExpiresAt: challenge.ExpiresAt}, nil
+		return d.Token{ChallengeID: challenge.ID, ExpiresAt: challenge.ExpiresAt}, nil
 	}
 	return s.mintToken(u)
 }
@@ -281,7 +285,7 @@ func (s *Service) ConfirmAccountRecovery(ctx context.Context, email, code string
 // recorded failure before the public operation returns an authentication error.
 func (s *Service) confirmLockedCode(ctx context.Context, c d.AuthChallenge, code string) (bool, error) {
 	now := s.config.Clock.Now().UTC().Truncate(time.Microsecond)
-	if !now.Before(c.ExpiresAt) || c.FailedAttempts >= s.config.AuthMaxAttempts {
+	if !c.Sent || !now.Before(c.ExpiresAt) || c.FailedAttempts >= s.config.AuthMaxAttempts {
 		return false, nil
 	}
 	state, err := s.authState(ctx, c.UserID, now)

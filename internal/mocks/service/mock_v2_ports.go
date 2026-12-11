@@ -679,6 +679,20 @@ func (mr *MockRepositoryMockRecorder) LockUser(arg0, arg1 any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockUser", reflect.TypeOf((*MockRepository)(nil).LockUser), arg0, arg1)
 }
 
+// MarkAuthChallengeSent mocks base method.
+func (m *MockRepository) MarkAuthChallengeSent(arg0 context.Context, arg1 string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "MarkAuthChallengeSent", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// MarkAuthChallengeSent indicates an expected call of MarkAuthChallengeSent.
+func (mr *MockRepositoryMockRecorder) MarkAuthChallengeSent(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "MarkAuthChallengeSent", reflect.TypeOf((*MockRepository)(nil).MarkAuthChallengeSent), arg0, arg1)
+}
+
 // OrderDynamics mocks base method.
 func (m *MockRepository) OrderDynamics(arg0 context.Context, arg1 v2.ReportFilter) (v2.List[v2.DynamicsPoint], error) {
 	m.ctrl.T.Helper()

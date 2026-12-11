@@ -29,12 +29,12 @@ func (r *V2Repository) SaveAuthState(ctx context.Context, state d.AuthState) err
 
 func scanAuthChallenge(row pgx.Row) (d.AuthChallenge, error) {
 	var v d.AuthChallenge
-	err := row.Scan(&v.ID, &v.UserID, &v.Purpose, &v.Digest, &v.CreatedAt, &v.ExpiresAt, &v.FailedAttempts)
+	err := row.Scan(&v.ID, &v.UserID, &v.Purpose, &v.Digest, &v.CreatedAt, &v.ExpiresAt, &v.FailedAttempts, &v.Sent)
 	return v, err
 }
 
 func authChallengeQuery() sq.SelectBuilder {
-	return v2Select("id", "user_id", "purpose", "digest", "created_at", "expires_at", "failed_attempts").From("authentication.auth_challenges")
+	return v2Select("id", "user_id", "purpose", "digest", "created_at", "expires_at", "failed_attempts", "sent").From("authentication.auth_challenges")
 }
 
 func (r *V2Repository) GetAuthChallenge(ctx context.Context, userID int64, purpose d.ChallengePurpose) (d.AuthChallenge, error) {
@@ -49,9 +49,13 @@ func (r *V2Repository) SaveAuthChallenge(ctx context.Context, c d.AuthChallenge)
 	if err := v2RequireTx(ctx); err != nil {
 		return err
 	}
-	return r.exec(ctx, v2Insert("authentication.auth_challenges").Columns("id", "user_id", "purpose", "digest", "created_at", "expires_at", "failed_attempts").
-		Values(c.ID, c.UserID, c.Purpose, c.Digest, c.CreatedAt, c.ExpiresAt, c.FailedAttempts).
-		Suffix("ON CONFLICT (user_id, purpose) DO UPDATE SET id = EXCLUDED.id, digest = EXCLUDED.digest, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at, failed_attempts = EXCLUDED.failed_attempts"))
+	return r.exec(ctx, v2Insert("authentication.auth_challenges").Columns("id", "user_id", "purpose", "digest", "created_at", "expires_at", "failed_attempts", "sent").
+		Values(c.ID, c.UserID, c.Purpose, c.Digest, c.CreatedAt, c.ExpiresAt, c.FailedAttempts, c.Sent).
+		Suffix("ON CONFLICT (user_id, purpose) DO UPDATE SET id = EXCLUDED.id, digest = EXCLUDED.digest, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at, failed_attempts = EXCLUDED.failed_attempts, sent = EXCLUDED.sent"))
+}
+
+func (r *V2Repository) MarkAuthChallengeSent(ctx context.Context, id string) error {
+	return r.exec(ctx, v2Update("authentication.auth_challenges").Set("sent", true).Where(sq.Eq{"id": id}))
 }
 
 func (r *V2Repository) DeleteAuthChallenges(ctx context.Context, userID int64) error {

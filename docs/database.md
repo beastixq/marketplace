@@ -40,6 +40,7 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5432/marketplace?ssl
 | `018_read_only_role.sql` | Read-only replica role. |
 | `019_authentication.sql` | Private `authentication` schema, lockout state and email-code digests. |
 | `020_auth_policy_limits.sql` | Keep non-negative attempt counters while allowing the application to configure the threshold. |
+| `021_auth_challenge_sent.sql` | Persist SMTP acceptance of each challenge; pre-existing challenges require a new code. |
 
 Run:
 

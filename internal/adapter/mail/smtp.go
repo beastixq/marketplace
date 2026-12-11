@@ -79,5 +79,7 @@ func (s *SMTP) SendCode(ctx context.Context, to string, purpose d.ChallengePurpo
 	if err = w.Close(); err != nil {
 		return err
 	}
-	return c.Quit()
+	// DATA has been accepted by the relay; a failed QUIT cannot undo that.
+	_ = c.Quit()
+	return nil
 }

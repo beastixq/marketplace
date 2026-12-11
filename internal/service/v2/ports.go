@@ -28,8 +28,8 @@ type UserRepo interface {
 	DeleteUser(context.Context, int64) error
 }
 
-// AuthRepo persists login state. Calls which mutate state or replace a challenge
-// run while the corresponding active user is locked in WithinTx.
+// AuthRepo persists login state. State changes and challenge replacement run
+// under the user lock in WithinTx. SMTP acceptance is recorded by challenge ID.
 type AuthRepo interface {
 	// GetAuthState returns ErrNotFound if no attempts have been recorded yet.
 	GetAuthState(context.Context, int64) (d.AuthState, error)
@@ -40,6 +40,9 @@ type AuthRepo interface {
 	FindAuthChallenge(context.Context, string) (d.AuthChallenge, error)
 	// SaveAuthChallenge replaces the previous challenge of the same purpose.
 	SaveAuthChallenge(context.Context, d.AuthChallenge) error
+	// MarkAuthChallengeSent records SMTP acceptance after commit, only for the
+	// exact challenge; a replaced or deleted challenge returns ErrNotFound.
+	MarkAuthChallengeSent(context.Context, string) error
 	// Deletion is idempotent.
 	DeleteAuthChallenges(context.Context, int64) error
 }

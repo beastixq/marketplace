@@ -254,6 +254,9 @@ timeout in the `auth` section. The interval between sends must not exceed the co
 lifetime. All API instances sharing the database must use the same policy.
 Successful sign-in or email recovery clears the failure counter. A password
 change still requires the current password and invalidates pending confirmations.
+If SMTP has not accepted the sign-in message, sign-in returns HTTP 503 and
+does not pretend that a code was sent. Another delivery can be attempted after
+the resend interval. Recovery requests keep their uniform acceptance response.
 
 The optional `mail` Compose profile runs Mailpit. It accepts SMTP on
 `mailpit:1025` within the project network and displays received messages in

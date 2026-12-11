@@ -106,7 +106,7 @@ func (m *authMailRecorder) SendCode(_ context.Context, _ string, purpose d.Chall
 	return m.err
 }
 
-func emailService(f *fixture, mailer *authMailRecorder) *v2.Service {
+func emailService(f *fixture, mailer v2.AuthMailer) *v2.Service {
 	cfg := f.cfg
 	cfg.EmailRequired, cfg.AuthMailer = true, mailer
 	return v2.New(f.repository, nil, nil, cfg)
@@ -195,12 +195,109 @@ func TestAuthChallengeInvalidatedByCredentialChanges_Integration(t *testing.T) {
 func TestAuthDeliveryFailureDoesNotIssueToken_Integration(t *testing.T) {
 	f := fresh(t)
 	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
-	s := emailService(f, &authMailRecorder{err: errors.New("SMTP unavailable")})
+	mailer := &authMailRecorder{err: errors.New("SMTP unavailable")}
+	s := emailService(f, mailer)
 	result, err := s.IssueToken(f.ctx, u.Email, "password1")
 	require.ErrorIs(t, err, v2.ErrAuthMailUnavailable)
-	if result.AccessToken != "" {
-		t.Fatal("mail delivery failure issued a token")
+	require.Empty(t, result.AccessToken)
+	require.Empty(t, result.ChallengeID)
+	// A new service instance must respect the persisted failed delivery and cooldown.
+	s = emailService(f, mailer)
+	result, err = s.IssueToken(f.ctx, u.Email, "password1")
+	require.ErrorIs(t, err, v2.ErrAuthMailUnavailable)
+	require.Empty(t, result.ChallengeID)
+	require.Len(t, mailer.messages, 1)
+	require.False(t, must(f.repository.FindAuthChallenge(f.ctx, mailer.messages[0].id)).Sent)
+
+	f.clock.Set(f.clock.Now().Add(time.Minute))
+	mailer.err = nil
+	result = must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.Len(t, mailer.messages, 2)
+	require.NotEqual(t, mailer.messages[0].id, result.ChallengeID)
+	require.True(t, must(f.repository.FindAuthChallenge(f.ctx, result.ChallengeID)).Sent)
+	token := must(s.ConfirmToken(f.ctx, result.ChallengeID, mailer.messages[1].code))
+	require.NotEmpty(t, token.AccessToken)
+}
+
+type authMailFunc func(context.Context, string, d.ChallengePurpose, string, string, time.Time) error
+
+func (fn authMailFunc) SendCode(ctx context.Context, email string, purpose d.ChallengePurpose, id, code string, expiresAt time.Time) error {
+	return fn(ctx, email, purpose, id, code, expiresAt)
+}
+
+func TestAuthDeliveryReplacedDuringSend_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	firstService := emailService(f, authMailFunc(func(ctx context.Context, _ string, _ d.ChallengePurpose, _, _ string, _ time.Time) error {
+		close(started)
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}))
+	ctx, cancel := context.WithTimeout(f.ctx, 5*time.Second)
+	firstResult := make(chan error, 1)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	defer func() {
+		finish()
+		cancel()
+		wg.Wait()
+	}()
+	go func() {
+		defer wg.Done()
+		_, err := firstService.IssueToken(ctx, u.Email, "password1")
+		firstResult <- err
+	}()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("first delivery did not start")
 	}
+	mailer := &authMailRecorder{}
+	secondService := emailService(f, mailer)
+	_, err := secondService.IssueToken(ctx, u.Email, "password1")
+	require.ErrorIs(t, err, v2.ErrAuthMailUnavailable)
+	require.Empty(t, mailer.messages)
+	f.clock.Set(f.clock.Now().Add(time.Minute))
+	second := must(secondService.IssueToken(ctx, u.Email, "password1"))
+	finish()
+	select {
+	case err := <-firstResult:
+		require.ErrorIs(t, err, v2.ErrAuthMailUnavailable)
+	case <-ctx.Done():
+		t.Fatal("first delivery did not finish")
+	}
+	require.Len(t, mailer.messages, 1)
+	token := must(secondService.ConfirmToken(f.ctx, second.ChallengeID, mailer.messages[0].code))
+	require.NotEmpty(t, token.AccessToken)
+}
+
+func TestAuthRecoveryDeliveryFailureKeepsUniformResponse_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	mailer := &authMailRecorder{err: errors.New("SMTP unavailable")}
+	s := emailService(f, mailer)
+	for range 5 {
+		_, err := s.IssueToken(f.ctx, u.Email, "wrong-password")
+		require.ErrorIs(t, err, v2.ErrUnauthorized)
+	}
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.Len(t, mailer.messages, 1)
+	require.False(t, must(f.repository.FindAuthChallenge(f.ctx, mailer.messages[0].id)).Sent)
+	f.clock.Set(f.clock.Now().Add(time.Minute))
+	mailer.err = nil
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.Len(t, mailer.messages, 2)
+	require.True(t, must(f.repository.FindAuthChallenge(f.ctx, mailer.messages[1].id)).Sent)
+	require.NoError(t, s.ConfirmAccountRecovery(f.ctx, u.Email, mailer.messages[1].code))
 }
 
 func TestAuthRecoveryLifetime_Integration(t *testing.T) {

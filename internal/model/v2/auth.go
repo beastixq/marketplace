@@ -24,9 +24,5 @@ type AuthChallenge struct {
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	FailedAttempts int
-}
-
-type Confirmation struct {
-	ChallengeID string
-	ExpiresAt   time.Time
+	Sent           bool
 }

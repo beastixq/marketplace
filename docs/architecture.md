@@ -4,7 +4,10 @@ This project is an online marketplace backend and server-rendered web app writte
 PostgreSQL is the source of truth, including failed authentication attempts and
 pending confirmation digests. Redis stores v2 token revocations and caches
 checkout receipts and product aggregates. The service owns the authentication
-policy; the SMTP adapter delivers codes without deciding how to authenticate.
+policy; the SMTP adapter sends codes without deciding how to authenticate.
+Challenges are persisted before the send. Once the relay accepts a message,
+the repository records acceptance for that exact challenge ID; a late send
+cannot mark a replacement challenge as sent.
 
 ## Runtime Flow Vs Source Dependencies
 
