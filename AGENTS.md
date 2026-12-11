@@ -2,8 +2,8 @@
 
 Current API: `/api/v2` only; `api/openapi.yaml` is authoritative. Go monolith,
 PostgreSQL, Redis, server-rendered MPA and TUI over the same typed HTTP client.
-WebLabs and TAD coursework are distinct. WebLab#4 is complete; WebLab#5
-is the current web lab and starts from `lab4`. Preserve `ppo-final` and
+WebLabs and TAD coursework are distinct. WebLab#4 and WebLab#5 are complete;
+the student has not yet selected a subsequent web lab. Preserve `ppo-final` and
 historical lab branches. Keep implementation within the active lab's scope.
 
 ## Skills and working rules
