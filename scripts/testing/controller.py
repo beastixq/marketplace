@@ -189,13 +189,14 @@ class Stand:
     def runner(self, stage, *args):
         self.active = f"{self.project}-{self.run_id}-{stage}"
         print(f"[{self.run_id}] {stage}", flush=True)
+        secret_env = ["-e", "E2E_TECHNICAL_PASSWORD"] if stage == "e2e" and self.env.get("E2E_TECHNICAL_PASSWORD") else []
         with (self.run / f"{stage}.log").open("wb") as output:
             try:
                 present = subprocess.run(["docker", "image", "inspect", self.env["RUNNER_IMAGE"]],
                                          env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if present.returncode:
                     self.compose("build", "runner", log=output)
-                self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", self.active, "runner", stage, *args,
+                self.compose("run", "--rm", "--no-deps", "--pull", "never", "--name", self.active, *secret_env, "runner", stage, *args,
                              log=output)
             finally:
                 subprocess.run(["docker", "rm", "-f", self.active], env=self.env,

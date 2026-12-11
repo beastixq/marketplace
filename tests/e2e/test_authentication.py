@@ -1,3 +1,4 @@
+import os
 import secrets
 
 import allure
@@ -15,6 +16,14 @@ scenarios("features/authentication.feature")
 @pytest.fixture
 def new_password() -> str:
     return secrets.token_urlsafe(32)
+
+
+@given("для технического покупателя задан пароль из защищённой переменной окружения")
+def technical_password(auth_data: AccountData) -> None:
+    password = os.getenv("E2E_TECHNICAL_PASSWORD")
+    if not password:
+        pytest.skip("E2E_TECHNICAL_PASSWORD is not configured")
+    auth_data.passwords["buyer"] = password
 
 
 @given("зарегистрирован покупатель", target_fixture="registered_user")

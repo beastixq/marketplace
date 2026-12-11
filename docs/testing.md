@@ -465,9 +465,25 @@ session-specific logout, scheduled password change, rejected password changes,
 and deletion of an account. The pytest-bdd steps in
 `tests/e2e/test_authentication.py` drive the real v2 HTTP API. Each scenario
 owns its account and uses the same manifest-based cleanup as purchase E2E.
-All test account passwords in these E2E scenarios are generated at runtime; HTTP
-attachments redact password fields and bearer credentials. The scenario names
-and example tables contain only non-secret labels.
+Most test account passwords in these E2E scenarios are generated at runtime.
+One technical-account scenario instead reads `E2E_TECHNICAL_PASSWORD` from the
+environment, registers a unique temporary buyer, signs in and checks its profile.
+It uses the same guaranteed fixture cleanup. HTTP attachments redact password
+fields and bearer credentials; scenario names and example tables contain only
+non-secret labels.
+
+In GitHub, configure a repository secret named `E2E_TECHNICAL_PASSWORD` under
+**Settings → Secrets and variables → Actions → New repository secret**. Use a
+dedicated random test password (8–72 printable ASCII characters), never a real
+account password. The E2E job passes the secret only to the test execution step
+and its temporary runner container through the environment. A missing secret
+fails trusted CI runs; pull requests from forks, Dependabot events and local
+runs without the variable skip only this scenario. To run it locally with a
+separate generated test password (without entering the value into shell history):
+
+```bash
+E2E_TECHNICAL_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" make test-bdd-isolated
+```
 
 The authentication scenarios are automatically collected by the existing
 `e2e` job together with the purchase scenario. To run both suites locally

@@ -55,6 +55,7 @@ jobs:
       - uses: ./.github/actions/run-tests
         with:
           stage: e2e
+          technical-password: ${{ secrets.E2E_TECHNICAL_PASSWORD }}
 
   report:
     needs: [unit, integration, e2e]

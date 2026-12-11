@@ -121,6 +121,23 @@ class ControllerTests(unittest.TestCase):
                 else:
                     self.assertIsNone(error)
 
+    def test_technical_password_is_forwarded_only_to_e2e_runner_by_name(self):
+        for stage, provided in (("e2e", True), ("e2e", False), ("unit", True), ("cleanup", True)):
+            with self.subTest(stage=stage, provided=provided), tempfile.TemporaryDirectory() as directory:
+                stand = controller.Stand.__new__(controller.Stand)
+                stand.run, stand.run_id, stand.project = Path(directory), "r1", "p1"
+                stand.env = {"RUNNER_IMAGE": "p1"}
+                if provided:
+                    stand.env["E2E_TECHNICAL_PASSWORD"] = "synthetic-test-value"
+                with patch.object(controller.subprocess, "run", return_value=SimpleNamespace(returncode=0)), patch.object(stand, "compose") as compose:
+                    stand.runner(stage)
+                args = compose.call_args.args
+                forward = stage == "e2e" and provided
+                self.assertEqual("E2E_TECHNICAL_PASSWORD" in args, forward)
+                if forward:
+                    self.assertEqual(args[args.index("E2E_TECHNICAL_PASSWORD") - 1], "-e")
+                self.assertNotIn("synthetic-test-value", " ".join(args))
+
     def test_host_migration_uses_working_sql_and_published_database_port(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

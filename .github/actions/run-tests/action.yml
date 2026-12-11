@@ -4,6 +4,10 @@ inputs:
   stage:
     description: unit, integration or e2e
     required: true
+  technical-password:
+    description: Optional Actions secret for the technical E2E account
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -59,7 +63,14 @@ runs:
       shell: bash
       env:
         TEST_STAGE: ${{ inputs.stage }}
-      run: python3 -m scripts.testing.controller ci-test --stage "$TEST_STAGE"
+        E2E_TECHNICAL_PASSWORD: ${{ inputs.technical-password }}
+        REQUIRE_TECHNICAL_PASSWORD: ${{ inputs.stage == 'e2e' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      run: |
+        if [[ "$REQUIRE_TECHNICAL_PASSWORD" == "true" && -z "$E2E_TECHNICAL_PASSWORD" ]]; then
+          echo "::error::Configure the E2E_TECHNICAL_PASSWORD repository Actions secret."
+          exit 1
+        fi
+        python3 -m scripts.testing.controller ci-test --stage "$TEST_STAGE"
     - name: Recover and remove ${{ inputs.stage }} environment
       if: always()
       shell: bash
