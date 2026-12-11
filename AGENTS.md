@@ -12,6 +12,22 @@ historical lab branches. Keep implementation within the active lab's scope.
   speculative abstractions, duplicate behavior, and unnecessary infrastructure.
   Prefer clear, idiomatic, maintainable code even when it is longer than a
   compressed alternative; preserve Clean Architecture and project style.
+- Implement agreed functionality with production-quality engineering practices,
+  including in coursework. Limit feature scope, not correctness, reliability,
+  security, operability or maintainability. This rule takes priority over
+  simplification guidance in `lean-build` and other skills. For example:
+  - Use the existing configuration mechanism for tunable runtime policies
+    (timeouts, limits, retry intervals, security settings), with startup
+    validation. Keep genuinely invariant domain and protocol values in code.
+  - Use appropriate transactions and persistent/shared state when correctness
+    depends on concurrency, restarts or multiple instances; do not substitute
+    process-local state merely to reduce implementation effort.
+  - Handle relevant failure paths, cancellation and resource cleanup. Preserve
+    real authorization and validation in tests instead of adding test-only
+    bypasses.
+  Reusing existing standard mechanisms for these purposes is not overengineering.
+  Do not introduce speculative features, abstractions or infrastructure merely
+  to imitate production deployments.
 - Name code, files, configuration, profiles and runtime resources by their
   purpose, not coursework lab numbers. Keep lab identifiers in coursework
   documentation and historical compatibility surfaces.
