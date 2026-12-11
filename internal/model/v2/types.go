@@ -120,6 +120,7 @@ type Receipt struct {
 type Token struct {
 	AccessToken string
 	ExpiresAt   time.Time
+	ChallengeID string
 }
 type PaymentLink struct {
 	OrderID    int64

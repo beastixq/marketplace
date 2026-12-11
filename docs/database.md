@@ -37,6 +37,8 @@ export DATABASE_URL='postgres://postgres:postgres@localhost:5432/marketplace?ssl
 | `015_v2_order_snapshot.sql` | Immutable checkout snapshot, payment policy, deadlines and order indexes. |
 | `016_v2_checkout_receipts.sql` | Checkout receipts, immutability trigger, expiry index and grants. |
 | `017_v2_phone.sql` | V2 phone length. |
+| `018_read_only_role.sql` | Read-only replica role. |
+| `019_authentication.sql` | Private `authentication` schema, lockout state and email-code digests. |
 
 Run:
 

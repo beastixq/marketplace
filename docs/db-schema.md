@@ -1,4 +1,4 @@
-# Схема базы данных (10 таблиц)
+# Схема базы данных
 
 ## `users` — Пользователи системы
 | Поле          | Тип          | Ограничения                                             |
@@ -181,3 +181,33 @@ UPDATE receipt запрещён триггером. Истёкший receipt м�
 Миграция 017 расширяет `users.phone` до `VARCHAR(30)` для v2. Legacy-адаптер
 сохраняет прежнюю границу 20 символов. На `checkout_receipts` явно выданы
 `ALL PRIVILEGES` роли `marketplace_admin` и `SELECT` роли `marketplace_analyst`.
+
+## Схема `authentication`
+
+В той же базе `marketplace` выделено отдельное пространство имён для
+служебных данных аутентификации. Роль `marketplace_reader` не имеет доступа
+к этой схеме, а прежнее право чтения каталога сохранено.
+
+### `authentication.auth_state`
+
+| Поле | Тип | Ограничения |
+| --- | --- | --- |
+| user_id | BIGINT | PK, FK → public.users(id) ON DELETE CASCADE |
+| failed_attempts | INTEGER | NOT NULL, 0–5 |
+| locked_until | TIMESTAMPTZ | Не NULL только при 5 неудачных попытках |
+
+### `authentication.auth_challenges`
+
+| Поле | Тип | Ограничения |
+| --- | --- | --- |
+| id | UUID | NOT NULL, UNIQUE |
+| user_id | BIGINT | Часть PK, FK → public.users(id) ON DELETE CASCADE |
+| purpose | TEXT | Часть PK, login или recovery |
+| digest | BYTEA | NOT NULL, 32 байта; HMAC, не исходный код |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| expires_at | TIMESTAMPTZ | NOT NULL, позже created_at |
+| failed_attempts | INTEGER | NOT NULL, 0–5 (подтверждение восстановления) |
+
+Запись состояния и подтверждения изменяется в транзакции под блокировкой
+строки пользователя. На один аккаунт допускается одно подтверждение каждого
+назначения; физическое удаление аккаунта каскадно удаляет обе записи.

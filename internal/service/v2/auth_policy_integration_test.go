@@ -1,0 +1,191 @@
+//go:build integration
+
+package v2_test
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	d "github.com/beastixq/marketplace/internal/model/v2"
+	"github.com/beastixq/marketplace/internal/service/v2"
+	"github.com/stretchr/testify/require"
+)
+
+func TestAuthLockout_Integration(t *testing.T) {
+	f := fresh(t)
+	user := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+
+	for i := 0; i < 5; i++ {
+		_, err := f.s.IssueToken(f.ctx, user.Email, "wrong-password")
+		require.ErrorIs(t, err, v2.ErrUnauthorized)
+	}
+	// A separately constructed service must observe the same stored lock.
+	s := v2.New(f.repository, nil, nil, f.cfg)
+	_, err := s.IssueToken(f.ctx, user.Email, "password1")
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+
+	f.clock.Set(f.clock.Now().Add(15*time.Minute - time.Second))
+	_, err = f.s.IssueToken(f.ctx, user.Email, "password1")
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+	f.clock.Set(f.clock.Now().Add(time.Second))
+	_, err = f.s.IssueToken(f.ctx, user.Email, "password1")
+	require.NoError(t, err)
+}
+
+func TestAuthStoragePermissions_Integration(t *testing.T) {
+	f := fresh(t)
+	var usage, stateRead, challengeRead, catalogRead bool
+	err := f.pool.QueryRow(f.ctx, `SELECT
+		has_schema_privilege('marketplace_reader', 'authentication', 'USAGE'),
+		has_table_privilege('marketplace_reader', 'authentication.auth_state', 'SELECT'),
+		has_table_privilege('marketplace_reader', 'authentication.auth_challenges', 'SELECT'),
+		has_table_privilege('marketplace_reader', 'public.products', 'SELECT')`).Scan(&usage, &stateRead, &challengeRead, &catalogRead)
+	require.NoError(t, err)
+	require.False(t, usage)
+	require.False(t, stateRead)
+	require.False(t, challengeRead)
+	require.True(t, catalogRead)
+}
+
+type deliveredCode struct {
+	id      string
+	code    string
+	purpose d.ChallengePurpose
+}
+
+// SMTP delivery is exercised by the actual Mailpit E2E suite. Here the
+// controlled clock and captured messages isolate the persistence boundaries.
+type authMailRecorder struct {
+	messages []deliveredCode
+	err      error
+}
+
+func (m *authMailRecorder) SendCode(_ context.Context, _ string, purpose d.ChallengePurpose, id, code string) error {
+	m.messages = append(m.messages, deliveredCode{id: id, code: code, purpose: purpose})
+	return m.err
+}
+
+func emailService(f *fixture, mailer *authMailRecorder) *v2.Service {
+	cfg := f.cfg
+	cfg.EmailRequired, cfg.AuthMailer = true, mailer
+	return v2.New(f.repository, nil, nil, cfg)
+}
+
+func TestAuthChallengeLifetimeAndConsumption_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	mailer := &authMailRecorder{}
+	s := emailService(f, mailer)
+
+	first := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	if first.AccessToken != "" || first.ChallengeID == "" {
+		t.Fatal("first factor must return only a challenge")
+	}
+	repeated := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.Equal(t, first.ChallengeID, repeated.ChallengeID)
+	require.Len(t, mailer.messages, 1)
+
+	f.clock.Set(f.clock.Now().Add(time.Minute))
+	second := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.NotEqual(t, first.ChallengeID, second.ChallengeID)
+	require.Len(t, mailer.messages, 2)
+	_, err := s.ConfirmToken(f.ctx, first.ChallengeID, mailer.messages[0].code)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+
+	f.clock.Set(second.ExpiresAt)
+	_, err = s.ConfirmToken(f.ctx, second.ChallengeID, mailer.messages[1].code)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+
+	third := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	code := mailer.messages[2].code
+	// A challenge can authorize just one session even when requests overlap.
+	var wg sync.WaitGroup
+	results := make(chan error, 2)
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			token, err := s.ConfirmToken(f.ctx, third.ChallengeID, code)
+			if err == nil && token.AccessToken == "" {
+				err = errors.New("successful confirmation did not issue a token")
+			}
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	successes, rejected := 0, 0
+	for err := range results {
+		if err == nil {
+			successes++
+		} else {
+			require.ErrorIs(t, err, v2.ErrUnauthorized)
+			rejected++
+		}
+	}
+	require.Equal(t, 1, successes)
+	require.Equal(t, 1, rejected)
+}
+
+func TestAuthChallengeInvalidatedByCredentialChanges_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	mailer := &authMailRecorder{}
+	s := emailService(f, mailer)
+
+	first := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	require.NoError(t, s.ChangeCurrentPassword(f.ctx, f.buyer, "password1", "password2"))
+	_, err := s.ConfirmToken(f.ctx, first.ChallengeID, mailer.messages[0].code)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+
+	second := must(s.IssueToken(f.ctx, u.Email, "password2"))
+	newEmail := "changed-" + u.Email
+	_, err = s.PatchUser(f.ctx, f.buyer, u.ID, d.UserPatch{Email: field(newEmail)})
+	require.NoError(t, err)
+	_, err = s.ConfirmToken(f.ctx, second.ChallengeID, mailer.messages[1].code)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+
+	third := must(s.IssueToken(f.ctx, newEmail, "password2"))
+	require.NoError(t, s.DeleteUser(f.ctx, f.buyer, u.ID))
+	_, err = s.ConfirmToken(f.ctx, third.ChallengeID, mailer.messages[2].code)
+	require.ErrorIs(t, err, v2.ErrUnauthorized)
+}
+
+func TestAuthDeliveryFailureDoesNotIssueToken_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	s := emailService(f, &authMailRecorder{err: errors.New("SMTP unavailable")})
+	result, err := s.IssueToken(f.ctx, u.Email, "password1")
+	require.ErrorIs(t, err, v2.ErrAuthMailUnavailable)
+	if result.AccessToken != "" {
+		t.Fatal("mail delivery failure issued a token")
+	}
+}
+
+func TestAuthRecoveryLifetime_Integration(t *testing.T) {
+	f := fresh(t)
+	u := must(f.repository.GetUser(f.ctx, f.buyer.UserID))
+	mailer := &authMailRecorder{}
+	s := emailService(f, mailer)
+	for range 5 {
+		_, err := s.IssueToken(f.ctx, u.Email, "wrong-password")
+		require.ErrorIs(t, err, v2.ErrUnauthorized)
+	}
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.Len(t, mailer.messages, 1)
+	f.clock.Set(f.clock.Now().Add(5 * time.Minute))
+	require.ErrorIs(t, s.ConfirmAccountRecovery(f.ctx, u.Email, mailer.messages[0].code), v2.ErrUnauthorized)
+
+	require.NoError(t, s.RequestAccountRecovery(f.ctx, u.Email))
+	require.Len(t, mailer.messages, 2)
+	require.NoError(t, s.ConfirmAccountRecovery(f.ctx, u.Email, mailer.messages[1].code))
+	require.ErrorIs(t, s.ConfirmAccountRecovery(f.ctx, u.Email, mailer.messages[1].code), v2.ErrUnauthorized)
+	result := must(s.IssueToken(f.ctx, u.Email, "password1"))
+	if result.ChallengeID == "" || result.AccessToken != "" {
+		t.Fatal("recovery must not replace subsequent email authentication")
+	}
+}

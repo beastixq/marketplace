@@ -28,6 +28,10 @@ func (r *domainRepo) WithinTx(ctx context.Context, fn func(context.Context) erro
 }
 func (r *domainRepo) LockUser(context.Context, int64) (d.User, error)      { return r.user, nil }
 func (r *domainRepo) SaveUser(_ context.Context, u d.User) (d.User, error) { r.user = u; return u, nil }
+func (r *domainRepo) GetAuthState(context.Context, int64) (d.AuthState, error) {
+	return d.AuthState{}, v2.ErrNotFound
+}
+func (r *domainRepo) DeleteAuthChallenges(context.Context, int64) error { return nil }
 func (r *domainRepo) GetCategory(context.Context, int64) (d.Category, error) {
 	return d.Category{}, r.categoryErr
 }
@@ -63,7 +67,7 @@ func TestDomain_LegacyPasswordLoginAndCurrentPassword(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r := &domainRepo{user: d.User{ID: 1, Role: m.RoleBuyer, PasswordHash: string(hash)}}
+	r := &domainRepo{user: d.User{ID: 1, Role: m.RoleBuyer, Email: "u1@example.test", PasswordHash: string(hash)}}
 	s := v2.New(r, nil, nil, v2.Config{BcryptCost: 4, JWTSecret: "qa"})
 	if _, e := s.IssueToken(ctx, "u1@example.test", "пароль123"); e != nil {
 		t.Fatalf("legacy login: %v", e)
@@ -78,7 +82,7 @@ func TestDomain_LegacyPasswordLoginAndCurrentPassword(t *testing.T) {
 func TestDomain_RevocationFailureDeniesBeforeProfileRead(t *testing.T) {
 	ctx := context.Background()
 	hash, _ := bcrypt.GenerateFromPassword([]byte("password1"), 4)
-	r := &domainRepo{user: d.User{ID: 1, Role: m.RoleBuyer, PasswordHash: string(hash)}}
+	r := &domainRepo{user: d.User{ID: 1, Role: m.RoleBuyer, Email: "u1@example.test", PasswordHash: string(hash)}}
 	down := errors.New("redis unavailable")
 	s := v2.New(r, brokenRevocations{err: down}, nil, v2.Config{BcryptCost: 4, JWTSecret: "qa"})
 	token, e := s.IssueToken(ctx, "u1@example.test", "password1")

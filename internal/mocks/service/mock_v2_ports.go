@@ -87,6 +87,20 @@ func (mr *MockRepositoryMockRecorder) DeleteAddress(arg0, arg1 any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteAddress", reflect.TypeOf((*MockRepository)(nil).DeleteAddress), arg0, arg1)
 }
 
+// DeleteAuthChallenges mocks base method.
+func (m *MockRepository) DeleteAuthChallenges(arg0 context.Context, arg1 int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteAuthChallenges", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteAuthChallenges indicates an expected call of DeleteAuthChallenges.
+func (mr *MockRepositoryMockRecorder) DeleteAuthChallenges(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteAuthChallenges", reflect.TypeOf((*MockRepository)(nil).DeleteAuthChallenges), arg0, arg1)
+}
+
 // DeleteCartItem mocks base method.
 func (m *MockRepository) DeleteCartItem(arg0 context.Context, arg1, arg2 int64) error {
 	m.ctrl.T.Helper()
@@ -186,6 +200,21 @@ func (mr *MockRepositoryMockRecorder) EnsureCart(arg0, arg1 any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "EnsureCart", reflect.TypeOf((*MockRepository)(nil).EnsureCart), arg0, arg1)
 }
 
+// FindAuthChallenge mocks base method.
+func (m *MockRepository) FindAuthChallenge(arg0 context.Context, arg1 string) (v2.AuthChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "FindAuthChallenge", arg0, arg1)
+	ret0, _ := ret[0].(v2.AuthChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// FindAuthChallenge indicates an expected call of FindAuthChallenge.
+func (mr *MockRepositoryMockRecorder) FindAuthChallenge(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "FindAuthChallenge", reflect.TypeOf((*MockRepository)(nil).FindAuthChallenge), arg0, arg1)
+}
+
 // FindSellerByUser mocks base method.
 func (m *MockRepository) FindSellerByUser(arg0 context.Context, arg1 int64) (v2.Seller, error) {
 	m.ctrl.T.Helper()
@@ -229,6 +258,36 @@ func (m *MockRepository) GetAddress(arg0 context.Context, arg1 int64) (v2.Addres
 func (mr *MockRepositoryMockRecorder) GetAddress(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAddress", reflect.TypeOf((*MockRepository)(nil).GetAddress), arg0, arg1)
+}
+
+// GetAuthChallenge mocks base method.
+func (m *MockRepository) GetAuthChallenge(arg0 context.Context, arg1 int64, arg2 v2.ChallengePurpose) (v2.AuthChallenge, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAuthChallenge", arg0, arg1, arg2)
+	ret0, _ := ret[0].(v2.AuthChallenge)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAuthChallenge indicates an expected call of GetAuthChallenge.
+func (mr *MockRepositoryMockRecorder) GetAuthChallenge(arg0, arg1, arg2 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthChallenge", reflect.TypeOf((*MockRepository)(nil).GetAuthChallenge), arg0, arg1, arg2)
+}
+
+// GetAuthState mocks base method.
+func (m *MockRepository) GetAuthState(arg0 context.Context, arg1 int64) (v2.AuthState, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAuthState", arg0, arg1)
+	ret0, _ := ret[0].(v2.AuthState)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAuthState indicates an expected call of GetAuthState.
+func (mr *MockRepositoryMockRecorder) GetAuthState(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuthState", reflect.TypeOf((*MockRepository)(nil).GetAuthState), arg0, arg1)
 }
 
 // GetCart mocks base method.
@@ -663,6 +722,34 @@ func (m *MockRepository) SaveAddress(arg0 context.Context, arg1 v2.Address) (v2.
 func (mr *MockRepositoryMockRecorder) SaveAddress(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveAddress", reflect.TypeOf((*MockRepository)(nil).SaveAddress), arg0, arg1)
+}
+
+// SaveAuthChallenge mocks base method.
+func (m *MockRepository) SaveAuthChallenge(arg0 context.Context, arg1 v2.AuthChallenge) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveAuthChallenge", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveAuthChallenge indicates an expected call of SaveAuthChallenge.
+func (mr *MockRepositoryMockRecorder) SaveAuthChallenge(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveAuthChallenge", reflect.TypeOf((*MockRepository)(nil).SaveAuthChallenge), arg0, arg1)
+}
+
+// SaveAuthState mocks base method.
+func (m *MockRepository) SaveAuthState(arg0 context.Context, arg1 v2.AuthState) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveAuthState", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveAuthState indicates an expected call of SaveAuthState.
+func (mr *MockRepositoryMockRecorder) SaveAuthState(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveAuthState", reflect.TypeOf((*MockRepository)(nil).SaveAuthState), arg0, arg1)
 }
 
 // SaveCategory mocks base method.

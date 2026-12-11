@@ -82,7 +82,15 @@ func TestIssueToken(t *testing.T) {
 				user.DeletedAt = &now
 			}
 			ctx := t.Context()
-			r.EXPECT().FindUserByEmail(ctx, user.Email).Return(user, tc.findErr)
+			tx := expectTx(r, ctx)
+			r.EXPECT().FindUserByEmail(tx, user.Email).Return(user, tc.findErr)
+			if tc.findErr == nil && !tc.deleted {
+				r.EXPECT().LockUser(tx, user.ID).Return(user, nil)
+				r.EXPECT().GetAuthState(tx, user.ID).Return(d.AuthState{}, v2.ErrNotFound)
+				if tc.wantErr == v2.ErrUnauthorized {
+					r.EXPECT().SaveAuthState(tx, d.AuthState{UserID: user.ID, FailedAttempts: 1}).Return(nil)
+				}
+			}
 			token, err := s.IssueToken(ctx, user.Email, tc.password)
 			require.ErrorIs(t, err, tc.wantErr)
 			if err == nil {
@@ -126,7 +134,10 @@ func TestAuthenticate(t *testing.T) {
 			if tc.badToken == "wrong secret" {
 				cfg.JWTSecret = "qa-other"
 			}
-			r.EXPECT().FindUserByEmail(ctx, user.Email).Return(user, nil)
+			tx := expectTx(r, ctx)
+			r.EXPECT().FindUserByEmail(tx, user.Email).Return(user, nil)
+			r.EXPECT().LockUser(tx, user.ID).Return(user, nil)
+			r.EXPECT().GetAuthState(tx, user.ID).Return(d.AuthState{}, v2.ErrNotFound)
 			issued, err := v2.New(r, nil, nil, cfg).IssueToken(ctx, user.Email, "password1")
 			require.NoError(t, err)
 			cfg.JWTSecret = "qa"

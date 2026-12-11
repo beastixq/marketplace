@@ -97,17 +97,7 @@ type tokenClaims struct {
 	Role   string
 }
 
-func (s *Service) IssueToken(ctx context.Context, email, password string) (d.Token, error) {
-	u, e := s.repo.FindUserByEmail(ctx, email)
-	if e != nil {
-		if errors.Is(e, ErrNotFound) {
-			return d.Token{}, ErrUnauthorized
-		}
-		return d.Token{}, e
-	}
-	if u.DeletedAt != nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
-		return d.Token{}, ErrUnauthorized
-	}
+func (s *Service) mintToken(u d.User) (d.Token, error) {
 	exp := s.config.Clock.Now().Add(s.config.TokenTTL)
 	c := tokenClaims{RegisteredClaims: jwt.RegisteredClaims{ID: uuid.NewString(), ExpiresAt: jwt.NewNumericDate(exp)}, UserID: u.ID, Role: string(u.Role)}
 	raw, e := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString([]byte(s.config.JWTSecret))
@@ -197,6 +187,7 @@ func (s *Service) PatchUser(ctx context.Context, a Actor, id int64, p d.UserPatc
 		if e != nil {
 			return e
 		}
+		emailChanged := p.Email.Set && u.Email != p.Email.Value
 		if p.Email.Set {
 			u.Email = p.Email.Value
 		}
@@ -208,6 +199,9 @@ func (s *Service) PatchUser(ctx context.Context, a Actor, id int64, p d.UserPatc
 			u.Role = p.Role.Value
 		}
 		out, e = s.repo.SaveUser(ctx, u)
+		if e == nil && emailChanged {
+			e = s.repo.DeleteAuthChallenges(ctx, u.ID)
+		}
 		return e
 	})
 	return publicUser(out), err
@@ -238,8 +232,10 @@ func (s *Service) ChangeCurrentPassword(ctx context.Context, a Actor, current, n
 			return fmt.Errorf("hash new password: %w", e)
 		}
 		u.PasswordHash = string(hash)
-		_, e = s.repo.SaveUser(ctx, u)
-		return e
+		if _, e = s.repo.SaveUser(ctx, u); e != nil {
+			return e
+		}
+		return s.repo.DeleteAuthChallenges(ctx, u.ID)
 	})
 }
 

@@ -27,6 +27,28 @@ type UserRepo interface {
 	// DeleteUser soft-deletes an active user; histories remain; absent/deleted is ErrNotFound.
 	DeleteUser(context.Context, int64) error
 }
+
+// AuthRepo persists login state. Calls which mutate state or replace a challenge
+// run while the corresponding active user is locked in WithinTx.
+type AuthRepo interface {
+	// GetAuthState returns ErrNotFound if no attempts have been recorded yet.
+	GetAuthState(context.Context, int64) (d.AuthState, error)
+	SaveAuthState(context.Context, d.AuthState) error
+	// GetAuthChallenge returns the most recent challenge for the given purpose.
+	GetAuthChallenge(context.Context, int64, d.ChallengePurpose) (d.AuthChallenge, error)
+	// FindAuthChallenge identifies the owner; re-read under the user lock before confirmation.
+	FindAuthChallenge(context.Context, string) (d.AuthChallenge, error)
+	// SaveAuthChallenge replaces the previous challenge of the same purpose.
+	SaveAuthChallenge(context.Context, d.AuthChallenge) error
+	// Deletion is idempotent.
+	DeleteAuthChallenges(context.Context, int64) error
+}
+
+type AuthMailer interface {
+	// SendCode delivers one confirmation to the account's email without
+	// writing the raw code to application logs.
+	SendCode(context.Context, string, d.ChallengePurpose, string, string) error
+}
 type SellerRepo interface {
 	// GetSeller returns the existing profile by profile ID, including owner ID for policy checks.
 	GetSeller(context.Context, int64) (d.Seller, error)
@@ -138,6 +160,7 @@ type ReportRepo interface {
 // WithinTx propagates a transaction through ctx and rolls back on callback errors.
 type Repository interface {
 	UserRepo
+	AuthRepo
 	SellerRepo
 	CategoryRepo
 	ProductRepo
@@ -174,6 +197,8 @@ type Config struct {
 	TokenTTL        time.Duration
 	PaymentTTL      time.Duration
 	Clock           Clock
+	EmailRequired   bool
+	AuthMailer      AuthMailer
 }
 type Service struct {
 	repo        Repository

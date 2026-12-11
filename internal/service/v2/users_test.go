@@ -104,6 +104,9 @@ func TestPatchAndDeleteUser(t *testing.T) {
 				r.EXPECT().LockUser(tx, user.ID).Return(user, tc.lockErr)
 				if tc.lockErr == nil {
 					r.EXPECT().SaveUser(tx, tc.updated).Return(tc.updated, tc.writeErr)
+					if tc.writeErr == nil && tc.patch.Email.Set && tc.patch.Email.Value != user.Email {
+						r.EXPECT().DeleteAuthChallenges(tx, user.ID).Return(nil)
+					}
 				}
 			}
 			got, err := s.PatchUser(ctx, tc.who, user.ID, tc.patch)
@@ -171,6 +174,9 @@ func TestChangeCurrentPassword(t *testing.T) {
 						require.Equal(t, user, got, "only the hash changes")
 						return updated, tc.writeErr
 					})
+					if tc.writeErr == nil {
+						r.EXPECT().DeleteAuthChallenges(tx, user.ID).Return(nil)
+					}
 				}
 			}
 			require.ErrorIs(t, s.ChangeCurrentPassword(ctx, actor(user.ID, user.Role), tc.current, tc.newPass), tc.wantErr)

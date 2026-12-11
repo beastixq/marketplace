@@ -13,6 +13,7 @@ var (
 	ErrNotFound               = errors.New("not_found")
 	ErrForbidden              = errors.New("forbidden")
 	ErrUnauthorized           = errors.New("unauthorized")
+	ErrAuthMailUnavailable    = errors.New("auth_mail_unavailable")
 	ErrValidation             = errors.New("validation_error")
 	ErrConflict               = errors.New("conflict")
 	ErrInsufficientStock      = errors.New("insufficient_stock")
