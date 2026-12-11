@@ -25,6 +25,9 @@ server dependencies. The old v1 runtime has been removed after WebLab#3.
 | `docker-compose.mirror.yml`, `config/nginx/mirror-*.conf` | Separate mirror application pool, public prefix and primary/standby routing |
 | `docker-compose.metrics.yml`, `docker-compose.monitoring.yml`, `config/monitoring` | Shared container metrics and WebLab observability, Grafana dashboards and log collection |
 | `static` | Welcome page, sketches, route directory, README and status views served by NGINX |
+| `scripts/testing/` | Test stand controller, container runner and result processing |
+| `tests/unit/` | Python unit tests of the testing infrastructure |
+| `tests/e2e/` | HTTP end-to-end tests of Marketplace |
 | `tests/stand/check_proxy_routes.py`, `tests/stand/check_balance.py` | Proxy route checks and isolated balancing/role verification |
 | `tests/stand/check_replication.py` | Isolated verification of physical replication, lag and read-only standby |
 | `tests/stand/check_mirror.py` | Mirror routes, distribution, lag and payment checks |

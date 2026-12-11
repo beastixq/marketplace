@@ -68,7 +68,7 @@ def main(stage):
         (OUTPUT / "environment.json").write_text(json.dumps(environment, indent=2))
     elif stage == "unit":
         (OUTPUT / "raw").mkdir(exist_ok=True)
-        command([sys.executable, "-m", "pytest", "-q", "scripts/testing", "--junitxml", str(OUTPUT / "raw/python-unit.xml")])
+        command([sys.executable, "-m", "pytest", "-q", "tests/unit", "--junitxml", str(OUTPUT / "raw/python-unit.xml")])
         go_tests(stage, ["-count=1", "-shuffle=on", "./..."])
         if os.getenv("TEST_FAULT") == "unit":
             command(["python3", "-c", "import unittest; case = unittest.FunctionTestCase(lambda: unittest.TestCase().fail('injected unit failure')); result = unittest.TextTestRunner().run(unittest.TestSuite([case])); raise SystemExit(not result.wasSuccessful())"])

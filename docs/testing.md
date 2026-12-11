@@ -187,12 +187,13 @@ not duplicate coverage of the same boundary.
 
 ## Python Infrastructure Tests
 
-`scripts/testing/` contains the host controller, container runner, result
-processing and their unit tests. Extend the tests next to the code you change. Match the
-existing `unittest.TestCase` and `unittest.mock` conventions where they are used.
-The unit stage collects these tests with pytest. With the project's test
-dependencies available, run a focused check such as
-`python3 -m pytest -q scripts/testing/test_runner.py`.
+`scripts/testing/` contains the host controller, container runner and result
+processing. Their Python infrastructure unit tests live in `tests/unit/`.
+Match the existing `unittest.TestCase` and `unittest.mock` conventions where
+they are used. The unit stage collects these tests with pytest. With the
+project's test dependencies available, run the full Python unit suite with
+`python3 -m pytest -q tests/unit` or a focused check such as
+`python3 -m pytest -q tests/unit/test_runner.py`.
 
 Use subprocess doubles to check commands, stage ordering and failure handling.
 Use an owned isolated stand when the change needs to prove Docker lifecycle,
